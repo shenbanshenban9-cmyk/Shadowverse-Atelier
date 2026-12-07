@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-07",
+  "python": "3.13.2 Windows x64",
+  "checks": [
+    "Copied runtime Python files match canonical PC source",
+    "Syntax, required assets and dependency imports passed",
+    "Copied Craft.spec built EXE successfully with the existing pinned environment",
+    "Fresh output directory initialized and packaged by copied build script",
+    "Generated EXE/ZIP/SHA256 verification passed in temporary repository",
+    "Git copy script passed in empty temporary repository and rejected dirty worktree",
+    "Git ignore rules retain required audio binaries and exclude private state",
+    "Existing delivered Windows EXE/ZIP/SHA256 untouched and verified"
+  ],
+  "limitation": "Dependencies reused the audited local environment; a fresh network pip install was not tested."
+}

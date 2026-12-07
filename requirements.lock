@@ -1,0 +1,26 @@
+# Windows x64 / CPython 3.13; versions from the verified v1.1 build.
+archspec==0.2.7
+astc-encoder-py==0.1.12
+attrs==26.1.0
+bottle==0.13.4
+brotli==1.2.1
+cffi==2.1.1
+clr_loader==0.3.1
+etcpak==0.9.15
+fmod_toolkit==0.1.3
+fsspec==2026.9.0
+lz4==4.4.5
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+pip==24.3.1
+proxy_tools==0.1.0
+pycparser==3.12
+pycryptodomex==3.24.2
+pyfmodex==0.7.2
+pythonnet==3.2.1
+pywebview==6.2.1
+texture2ddecoder==1.0.6
+tpk_ar==0.2.4
+typing_extensions==4.16.0
+UnityPy==1.25.4

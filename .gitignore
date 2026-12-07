@@ -1,0 +1,35 @@
+# Local Python environments and dependencies
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+/desktop_app/lib/
+.pytest_cache/
+.ruff_cache/
+# Generated packages and build caches
+/.work/
+/build/
+/dist/
+/release-v1.1-fix/
+# Personal settings, resource caches, backups and diagnostic reports
+/desktop_app/用户数据/
+/desktop_app/影之工坊数据/
+影之工坊数据/
+影之工坊数据备份/
+*.log
+*.dmp
+*.update
+# Credentials and signing material
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.pfx
+*.p12
+*.pem
+# Editor and OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
