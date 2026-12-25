@@ -661,7 +661,9 @@ mod tests {
     #[test]
     fn named_presets_survive_reopen_and_reject_stale_edits() {
         let tmp = tempfile::tempdir().unwrap();
-        let open = || AtelierContext::open(tmp.path().into(), vec![]).unwrap();
+        // macOS temp paths may start with a symlink, which backup validation rejects.
+        let root = tmp.path().canonicalize().unwrap();
+        let open = || AtelierContext::open(root.clone(), vec![]).unwrap();
         let list = || {
             serde_json::from_slice::<Value>(&presets(&open(), &json!({"action":"list"})).unwrap())
                 .unwrap()

@@ -201,8 +201,8 @@
     },
     {
       "path": "crates/atelier-core/src/foil/custom.rs",
-      "size": 27080,
-      "sha256": "69434eed57406dda236b2092caa13741ae9cbbc6f0ba609b897be05de6e1cbc2"
+      "size": 27217,
+      "sha256": "f8f464896d0f9c97ada152f2248e47aea0c49d4637af10aadd67096d4951f136"
     },
     {
       "path": "crates/atelier-core/src/foil/native.rs",
@@ -366,8 +366,8 @@
     },
     {
       "path": "crates/atelier-core/tests/recovery.rs",
-      "size": 21156,
-      "sha256": "a8dd64384145e5b8759656e6f2c44ddcfc39da1a058e5b7125fd4f7943866a79"
+      "size": 21238,
+      "sha256": "aeecd129aa0878cb1d4b1089cb88094e7f54a30d72666fd17983b25aeee8e5a5"
     },
     {
       "path": "crates/atelier-core/tests/stages.rs",

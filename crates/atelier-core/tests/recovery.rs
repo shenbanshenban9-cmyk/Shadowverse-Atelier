@@ -463,7 +463,8 @@ fn missing_legacy_donor_never_replays_only_text() -> Result<()> {
 #[test]
 fn snapshot_reuse_never_links_game_or_merges_different_content() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let root = tmp.path();
+    let root = tmp.path().canonicalize()?;
+    let root = root.as_path();
     let source = root.join("game");
     let path = |id| root.join(format!("backup/{id}/AB1234567890123456"));
     for (id, body) in [(1, "first"), (2, "first"), (3, "other"), (2, "third")] {
@@ -491,7 +492,8 @@ fn snapshot_reuse_never_links_game_or_merges_different_content() -> Result<()> {
 #[test]
 fn duplicate_preview_is_read_only_and_excludes_unrelated_or_changed_files() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let root = tmp.path();
+    let root = tmp.path().canonicalize()?;
+    let root = root.as_path();
     let path = |owner: &str| root.join(owner).join("AB1234567890123456");
     for name in ["1001", "主战者-1200", "战场-7", "其他"] {
         fs::create_dir(root.join(name))?;
@@ -524,8 +526,8 @@ fn duplicate_preview_is_read_only_and_excludes_unrelated_or_changed_files() -> R
     let ticket = scan(None)?;
     assert_eq!(scan(ticket["ticket"].as_str())?["merged"], 1);
     assert!(same_file::is_same_file(path("1001"), &renamed)?);
-    let new_root = tmp.path().join("moved");
-    let old_root = tmp.path().join("old");
+    let new_root = root.join("moved");
+    let old_root = root.join("old");
     fs::create_dir(&old_root)?;
     fs::create_dir(old_root.join("1"))?;
     fs::create_dir(old_root.join("2"))?;
