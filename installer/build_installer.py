@@ -1,6 +1,7 @@
 """Build a standalone UTF-8 BAT with an embedded Windows PowerShell GUI."""
 from pathlib import Path
 import hashlib
+import argparse
 
 root=Path(__file__).resolve().parent
 core=(root/'install-core.ps1').read_text('utf8')
@@ -13,9 +14,18 @@ if errorlevel 1 echo Installer could not start. Windows PowerShell 5.1 is requir
 exit /b
 :__ATELIER_POWERSHELL__
 '''
-target=root.parent/'release-v1.1-fix'/'影之工坊安装器.bat'
+parser = argparse.ArgumentParser()
+parser.add_argument('--standalone', type=Path, help='Only build the installer in this output directory')
+standalone = parser.parse_args().standalone
+folder = standalone or root.parent / 'release-v1.1-fix'
+folder.mkdir(parents=True, exist_ok=True)
+target = folder / '影之工坊安装器.bat'
+
 target.write_bytes((header+core+'\n#==ATELIER_UI==\n'+ui).replace('\r\n','\n').replace('\n','\r\n').encode('utf8'))
 (target.parent/'Shadowverse-Atelier-Installer.bat').write_bytes(target.read_bytes())
+if standalone:
+    print(target)
+    raise SystemExit(0)
 packages=list(target.parent.glob('Shadowverse-Atelier*Windows*.zip'))
 canonical=target.parent/'Shadowverse-Atelier-v1.1.1-Windows.zip'
 if canonical.is_file():

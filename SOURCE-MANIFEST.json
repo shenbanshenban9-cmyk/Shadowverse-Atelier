@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": "Shadowverse-Atelier",
-  "version": "v1.2.0",
+  "version": "v1.2.1",
   "scope": "Windows 1.2 source + legacy installer",
   "files": [
     {
@@ -32,12 +32,12 @@
     {
       "path": "Cargo.lock",
       "size": 162665,
-      "sha256": "e06203b410750758e38d90beb6f628a9e82376b1d79525f4670afd146e3f0e4a"
+      "sha256": "e7bafc70e3ed04b3eb9a74336cb087c99d69a32c3a517d857aaccd135a3dfdae"
     },
     {
       "path": "Cargo.toml",
       "size": 386,
-      "sha256": "fb334e33d8958927ee38b3ec56fb02a53a74d3683cfe726e8bf0a9fe8e94b832"
+      "sha256": "e06be44d36027e73f55e684252b01b6072d54ae1a0656de488b197b65b8b17f1"
     },
     {
       "path": "README.md",
@@ -51,8 +51,8 @@
     },
     {
       "path": "V1.2.md",
-      "size": 1610,
-      "sha256": "591f3bfc195ce11b784356559b50ae0048560019637074bd06dc005007049d7e"
+      "size": 1731,
+      "sha256": "ae2300ba98f8f2cc4c92585238758887ed1287a6315385ffc1c1808022edc42f"
     },
     {
       "path": "crates/atelier-audio/Cargo.toml",
@@ -346,8 +346,8 @@
     },
     {
       "path": "crates/atelier-core/src/texture_io.rs",
-      "size": 18216,
-      "sha256": "10d8df9c0b7b15c4863e08f9d86bbfb016120943c094f10b41560329d95e6a84"
+      "size": 20739,
+      "sha256": "b268ff7f23cede71c118f5f0e19cd40d28dc38dde18f10eb2af63b28e15e0965"
     },
     {
       "path": "crates/atelier-core/src/transaction.rs",
@@ -617,7 +617,7 @@
     {
       "path": "crates/atelier-preview/Cargo.toml",
       "size": 185,
-      "sha256": "a32e5062285347136784c1f035f591326a35c3574d9ec6310e6968247686aacc"
+      "sha256": "85e63d24b7a2e52f443bc7f613ff021993478f40d331086ea753c563803154fe"
     },
     {
       "path": "crates/atelier-preview/src/lib.rs",
@@ -712,7 +712,7 @@
     {
       "path": "crates/atelier-web/Cargo.toml",
       "size": 1341,
-      "sha256": "0909021a311aef7a021d881eb4abd250b2001f6f69e74df7254662ab715ba3f6"
+      "sha256": "097039ef43f22e7d9815bc5bf6fec66fb300bb59347d0478589e85188ece9b9f"
     },
     {
       "path": "crates/atelier-web/build.rs",
@@ -741,13 +741,13 @@
     },
     {
       "path": "crates/atelier-web/src/host.rs",
-      "size": 4876,
-      "sha256": "2118abac6d25b63df5ae3b33bc863f1ce37a0e71030b1cd590be2f023625a3cd"
+      "size": 4907,
+      "sha256": "5169c4fa1a67871ac9e4d1efd8f509a2a8d8d8cb03f346ab3928571bfc7aec8d"
     },
     {
       "path": "crates/atelier-web/src/host_instance.rs",
-      "size": 1774,
-      "sha256": "0f72b189770618236d2a4e65d4a6650a9b69b3e366ee1a317e6671d2090f805c"
+      "size": 1805,
+      "sha256": "f838a0b852ecefc8aeac52867568186d2dc5ee45ee5158a0b11f7f0de56439b3"
     },
     {
       "path": "crates/atelier-web/src/host_link.rs",
@@ -796,8 +796,8 @@
     },
     {
       "path": "crates/atelier-web/src/updates.rs",
-      "size": 17355,
-      "sha256": "1f6272e83d1b1275b537c39b166f21848f378e92a7c03183f64a85b74e8b2a48"
+      "size": 20289,
+      "sha256": "354ef7e60d10f9fc68d8d5d82f2fe3683c048632af50c329f82274ee0c4227fe"
     },
     {
       "path": "crates/atelier-web/src/usb.rs",
@@ -1071,8 +1071,8 @@
     },
     {
       "path": "desktop_app/index.html",
-      "size": 99744,
-      "sha256": "ceecc5335d22da63e9e97d3d4b29518401d4f199cd5e29ca1f67604bd340531a"
+      "size": 101967,
+      "sha256": "3e3b06ed00b6079ae97a0b1df1e41553124007601417d8de0a63643fae5595b8"
     },
     {
       "path": "desktop_app/leader_entry.png",
@@ -1231,23 +1231,23 @@
     },
     {
       "path": "installer/README.md",
-      "size": 5084,
-      "sha256": "353e29f945246f464a0e0cd20d4abed0fa73aa2f60865a4242a097e144ad09cf"
+      "size": 5173,
+      "sha256": "ea6ea48b4a71d703a32aedd991db61004573194212da3ad51d4a9134e92b207d"
     },
     {
       "path": "installer/build_installer.py",
-      "size": 1813,
-      "sha256": "03d598562470d1e367aa87a65e862d93b2dc55c85f795949032f6a9fdf0a28ab"
+      "size": 2149,
+      "sha256": "4734c26a3d4af3e34b5d4fccfdc99d5705cce2494d02627947030c40411aeacd"
     },
     {
       "path": "installer/install-core.ps1",
-      "size": 23120,
-      "sha256": "2c165d9d49df5b4cd8709593dbf91f0ac8675366df3d4c216c11f14be00e6f6c"
+      "size": 25540,
+      "sha256": "45bb4579c3253cfbec2f094eca74c9d8909f810eb94aec689b064317e93f23be"
     },
     {
       "path": "installer/install-ui.ps1",
-      "size": 9779,
-      "sha256": "d254f71a002b59d6ef4191b669989340783fe9a6362069c0b59b3c0c995ca015"
+      "size": 9781,
+      "sha256": "3bacfea57321c8c6a366f29e03ee6681c17678a823d98ee5ec5033a83eb9f0f3"
     },
     {
       "path": "licenses/python-packages.json",
@@ -1441,8 +1441,8 @@
     },
     {
       "path": "maintenance/build-native-release.py",
-      "size": 5713,
-      "sha256": "b2cc7369f4777e21728d120fa03fca892545991c208cfe212a41c525582acf43"
+      "size": 6875,
+      "sha256": "99ca600e213f6644696c7a5bc0784c5ff8460dda7c0a96b0a75da49680d5e9c0"
     },
     {
       "path": "maintenance/build-preview.py",
@@ -1536,8 +1536,8 @@
     },
     {
       "path": "maintenance/verify-native-release.py",
-      "size": 3828,
-      "sha256": "a64a85ad3a379e97386c8fbe8c941274f573a6efab9425dd8d5b19da7ec05317"
+      "size": 3850,
+      "sha256": "36556c09f69a766fc06b4ff0f59facc6650d55e0d12645dce416cf83cf68f709"
     },
     {
       "path": "maintenance/verify-release.py",

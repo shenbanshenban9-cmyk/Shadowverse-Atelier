@@ -38,7 +38,7 @@ pub fn acquire(data: &Path) -> Result<Option<Instance>> {
     let exists = unsafe { GetLastError() } == 183;
     let guard = Instance(handle);
     if exists {
-        let title = "影之工坊 v1.2.0"
+        let title = concat!("影之工坊 v", env!("CARGO_PKG_VERSION"))
             .encode_utf16()
             .chain([0])
             .collect::<Vec<_>>();

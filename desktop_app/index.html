@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>影之工坊 v1.2.0</title><style>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>影之工坊 v1.2.1</title><style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#253d4d,#101e2a 48%,#09121c);color:#eee6d5;font:16px "Microsoft YaHei",sans-serif;min-height:100vh}header,main{max-width:1400px;margin:auto;padding:28px 5vw}header{display:flex;align-items:center;gap:20px;border-bottom:1px solid #96876755;letter-spacing:.2em;color:#d8bb80}button,input:not([type=range]),select{font:inherit;color:inherit;background:#192c3b;border:1px solid #85765788;border-radius:4px;padding:9px 15px}button{cursor:pointer;transition:transform .2s,border-color .2s,background .2s}button:hover{border-color:#e9c680;transform:translateY(-2px);background-color:#294558}h1,h2,.tile{font-family:"STKaiti","KaiTi",serif}h1{font-size:clamp(38px,5vw,72px);font-weight:500;margin:26px 0 38px;letter-spacing:.08em}small{color:#b6a784}section{animation:rise .35s ease-out}@keyframes rise{from{opacity:.3;transform:translateY(8px)}}.home,.grid,.slots{display:grid;gap:16px}.home{grid-template-columns:repeat(2,1fr)}.tile{background-size:cover;background-position:center;text-align:left;height:175px;padding:32px;font-size:35px;color:#f6e6c8;border:1px solid #a99871}.grid{grid-template-columns:repeat(auto-fill,minmax(225px,1fr));margin:22px 0}.card,.slot{text-align:left;padding:0;overflow:hidden}.card img,.slot img{width:100%;display:block;object-fit:cover}.card img{height:auto;aspect-ratio:5;object-fit:fill}.card b,.slot b{display:block;padding:12px}.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.slots{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.slot img{height:170px;object-fit:contain;background:#0b1722}.apply{position:sticky;bottom:12px;margin:24px 0 0 auto;display:block;background:#927147;color:white}dialog{background:#172b39;color:#eee4d1;border:1px solid #968459;max-width:90vw}dialog::backdrop{background:#060b11cc}canvas{display:block;max-width:76vw;touch-action:none;cursor:grab}label{display:inline-block;padding:5px}input[type=checkbox]{accent-color:#ba9b65}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.compare figure{margin:0}.compare figcaption{margin:0 0 8px;color:#ddc591}.pane{width:min(32vw,32vh,330px);aspect-ratio:848/1024;display:block;background:#0a1721;overflow:hidden}.pane img,.pane canvas{width:100%;height:100%;display:block}.addart{width:100%;height:100%;font-size:52px;border-style:dashed;color:#dec497}.slot[disabled]{cursor:default;transform:none;opacity:1}.triple{grid-template-columns:repeat(3,minmax(0,1fr))}.triple .pane{width:min(24vw,45vh,320px)}.triple.withField{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(150px,.85fr)}.withField .pane{width:min(18vw,42vh,300px)}.fieldPanel canvas{width:100%;max-width:240px;background:#0a1721;touch-action:none}.fieldPanel input{width:95%}.fieldPanel h3{margin-top:0}@media(max-width:780px){.triple.withField{grid-template-columns:repeat(2,1fr)}.withField .pane{width:min(35vw,240px)}}.voice-scroll{overflow-x:auto}.voice-columns{display:grid;grid-template-columns:repeat(5,minmax(174px,1fr));gap:14px}.voice-columns h3{color:#dec497}.voice-columns audio{display:block;width:100%;margin:8px 0 18px}.fieldPanel button{padding:7px 8px}.fieldPanel p{display:flex;gap:4px;flex-wrap:wrap}.stage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}.stage-grid img{width:100%;display:block}.stage-grid button{padding:0 0 10px;overflow:hidden}.stage-work{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}.stage-work img,.stage-work canvas{width:100%;height:250px;object-fit:contain;background:#0a1721}.stage-work canvas{touch-action:none}.stage-toolbar{margin:18px 0}.stage-toolbar select{max-width:100%}input[type=range]{padding:0;border:0;background:transparent;vertical-align:middle}.voice-wave{width:100%;height:76px;background:#0a1721;border:1px solid #49616d;border-radius:6px;display:block}.voice-tools{margin:8px 0 22px}.voice-tools label{display:flex;align-items:center;gap:7px;font-size:14px}.voice-tools input{min-width:0;flex:1}.voice-tools output{min-width:42px}.voice-tools button{padding:7px 10px;font-size:14px}.voice-status{font-size:12px;min-height:18px;color:#ddc591}
 :root{--ink:#101b1c;--paper:#eee9db;--gold:#d7b984;--edge:#9d906456;color-scheme:dark}
@@ -262,7 +262,37 @@ async function askUpdate(action,params={}){
  return data
 }
 let launchChecked=false,updateFlight=null,manualCheck=false,pendingUpdate=null;
+function programReleaseNotes(body){
+ const lines=String(body||'').slice(0,16384).replace(/<!--[\s\S]*?-->/g,'').split(/\r?\n/);
+ const clip=(value,n)=>Array.from(value).length>n?Array.from(value).slice(0,n).join('')+'…':value;
+ let heading='',omit=false,fence=false,items=0,result='';
+ for(let line of lines){
+  line=line.trim();
+  if(/^(?:\x60{3}|~~~)/.test(line)){fence=!fence;continue}
+  if(fence||!line||line.startsWith('!['))continue;
+  const title=/^(?:#|\*\*[^*]{1,32}\*\*[:：]?$)/.test(line);
+  line=line.replace(/^#+\s*/,'').replace(/^\s*(?:[-+*•]|\d+[.)、])\s+/,'')
+   .replace(/!?\[([^\]]{0,240})\]\([^)]{0,1024}\)/g,'$1')
+   .replace(/<[^>]{0,512}>|\*\*|__|\x60|[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim();
+  if(title){
+   const useful=/更新内容|本次更新|功能|新增|优化|变化|调整|问题修复|修复|改进|变更|What's New|What's Changed|Fixes|Features|Changes|Improvements/i.test(line);
+   omit=!useful&&/^(?:快速开始|更新方法|更新方式|安装|升级方法|升级方式|使用说明|使用方法|下载|校验|注意事项|鸣谢|致谢|反馈|相关链接|影之工坊|Shadowverse|SHA[- ]?256|Checksums?|Downloads?|Installation|Full Changelog)/i.test(line);
+   heading=useful&&!line.startsWith('影之工坊')?clip(line,32):'';
+   continue
+  }
+  if(omit||!line||/^(?:下载地址|下载链接|更新方法|安装方法|校验码|Full Changelog)|https?:\/\/|sha[- ]?256|[a-f0-9]{48,}|^[-=_* ]+$/i.test(line))continue;
+  if(items>=20||result.length>=1800){result+='\n…';break}
+  if(heading){result+=(result?'\n\n':'')+heading;heading=''}
+  result+=(result?'\n':'')+'• '+clip(line,220);items++;
+ }
+ return result||'此版本未附更新说明。'
+}
 function showUpdateResult(data,manual){
+ if(!manual){
+  data={...data};
+  if(data.program===data.ignoredProgram)delete data.program;
+  if(data.next===data.ignoredResource)delete data.next;
+ }
  const issues=(data.issues||[]).join('\n');
  const available=!!(data.program||data.next);
  if(!available&&!manual)return;
@@ -272,16 +302,17 @@ function showUpdateResult(data,manual){
  }
  pendingUpdate=null;
  const dlg=document.createElement('dialog');dlg.id='updatesView';
- dlg.style.cssText='width:min(460px,90vw);color:#15233d';
+ dlg.style.cssText='width:min(540px,92vw);max-height:90vh;color:#15233d;box-sizing:border-box';
  dlg.innerHTML='<h2>发现更新</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6"></p><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"></div>';
- if(!available)dlg.querySelector('h2').textContent='检查更新';
+ dlg.querySelector('h2').textContent=data.program?'发现新版本 · v'+data.program:available?'发现更新':'检查更新';
+ dlg.querySelector('p').style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;color:#34435f;max-height:min(49vh,420px);overflow:auto;padding-right:6px';
  dlg.querySelector('p').textContent=[
-   data.program&&'影之工坊 v'+data.program+' 可下载，下载后请手动安装。',
+   data.program&&programReleaseNotes(data.programNotes),
    data.next&&'资源 r'+data.next+' · '+data.description+'\n应用资源将刷新工坊，请先保存更改。',
    manual&&issues,
    !available&&!issues&&'检查完成，暂无程序或资源更新。'
  ].filter(Boolean).join('\n\n');
- function action(title,fn){
+ function action(title,fn,primary=true){
   const button=document.createElement('button');button.textContent=title;
   button.onclick=async()=>{
    if(!fn){dlg.close();return}
@@ -289,10 +320,11 @@ function showUpdateResult(data,manual){
    dlg.inert=true;
    try{await fn();dlg.close()}catch(e){dlg.inert=false;dlg.querySelector('p').textContent=e.message||'更新未完成，请稍后重新检查。'}
   };
-  if(fn)button.className='apply';
+  if(fn&&primary)button.className='apply';
   dlg.querySelector('div').append(button)
  }
- action(available?'稍后':'确定');
+ if(available)action('忽略本次更新',()=>askUpdate('ignore',{program:data.program,sequence:data.next}),false);
+ else action('确定');
  if(data.next)action('应用资源',async()=>{await askUpdate('activate',{sequence:data.next});location.reload()});
  if(data.program)action('下载新版',()=>askUpdate('download',{program:data.program}));
  dlg.onclose=()=>dlg.remove();document.body.append(dlg);dlg.showModal()

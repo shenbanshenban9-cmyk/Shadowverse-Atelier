@@ -451,6 +451,21 @@ pub(crate) fn import_texture_image(
     )
 }
 
+// Card faces use the entire UV rectangle. The editor displays this rectangle
+// at 53:64 while Unity stores it in a square. Do not crop or add side bars.
+fn card_face_layout(name: &str, source: (u32, u32), target: (u32, u32)) -> bool {
+    let id = name.strip_prefix(TEXTURES).or_else(|| {
+        name.strip_prefix(MATERIALS)
+            .and_then(|s| s.strip_suffix("_M"))
+    });
+    if !id.is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())) {
+        return false;
+    }
+    let display = |size| matches!(size, (424, 512) | (848, 1024) | (1696, 2048));
+    let storage = |(w, h)| w == h && matches!(h, 512 | 1024 | 2048);
+    (display(source) && storage(target)) || (storage(source) && display(target))
+}
+
 fn fit_texture(
     image: RgbaImage,
     (width, height): (u32, u32),
@@ -461,12 +476,12 @@ fn fit_texture(
     if (w, h) == (width, height) {
         return Ok(image);
     }
-    // Allow at most 1% aspect ratio drift for rounded texture sizes. Editor
-    // crops still have to match exactly. Never crop an imported composition.
+    // Other portable textures may differ by up to 1% due to rounding.
     let x = u64::from(w) * u64::from(height);
     let y = u64::from(h) * u64::from(width);
     ensure!(
-        portable && x.abs_diff(y).saturating_mul(100) <= x.max(y),
+        card_face_layout(name, (w, h), (width, height))
+            || (portable && x.abs_diff(y).saturating_mul(100) <= x.max(y)),
         "裁切尺寸不匹配（{name}）：图片 {w}×{h}，游戏贴图 {width}×{height}。请按目标比例重新裁切。"
     );
     Ok(atelier_tex::resize_lanczos3(&image, width, height)?)
@@ -549,4 +564,54 @@ fn finish<'a>(
         target.texture.rgba()?;
     }
     crypt(ctx, name, &packed)
+}
+
+#[cfg(test)]
+mod face_layout_tests {
+    use super::*;
+
+    #[test]
+    fn face_coordinates_keep_the_full_frame_in_both_directions() {
+        let name = format!("{TEXTURES}109311100");
+        let art = RgbaImage::from_fn(848, 1024, |x, y| {
+            image::Rgba([(x / 4) as u8, (y / 4) as u8, 80, 255])
+        });
+        let converted = fit_texture(art.clone(), (1024, 1024), false, &name).unwrap();
+        assert_eq!(converted.dimensions(), (1024, 1024));
+        let restored = fit_texture(converted, (848, 1024), true, &name).unwrap();
+        for (x, y) in [(0, 0), (847, 0), (424, 512), (0, 1023), (847, 1023)] {
+            for (a, b) in restored[(x, y)].0.into_iter().zip(art[(x, y)].0) {
+                assert!(a.abs_diff(b) <= 1);
+            }
+        }
+    }
+
+    #[test]
+    fn only_recognized_card_layouts_are_converted() {
+        for name in [
+            format!("{TEXTURES}109311100"),
+            format!("{MATERIALS}109311101_M"),
+        ] {
+            for size in [512, 1024, 2048] {
+                for src in [(424, 512), (848, 1024), (1696, 2048)] {
+                    assert!(card_face_layout(&name, src, (size, size)));
+                }
+            }
+            assert!(fit_texture(RgbaImage::new(700, 1024), (1024, 1024), true, &name).is_err());
+        }
+        for name in [
+            "Card/Header/log_109311100",
+            "UI/Emblem/109311100",
+            "Card/IconCrest/109311100",
+            "Card/Materials/109311100_mask",
+            "Assets/_Wizard2Resources/Card/Textures/test",
+            "Scenes/BGb00001_Reduction",
+        ] {
+            for portable in [false, true] {
+                assert!(
+                    fit_texture(RgbaImage::new(848, 1024), (1024, 1024), portable, name).is_err()
+                );
+            }
+        }
+    }
 }

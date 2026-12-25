@@ -411,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-audio"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "regex",
  "serde",
@@ -422,7 +422,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-cli"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "atelier-audio",
  "atelier-core",
@@ -438,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-desktop"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "anyhow",
  "atelier-audio",
@@ -499,7 +499,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-master"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64",
  "byteorder",
@@ -520,14 +520,14 @@ dependencies = [
 
 [[package]]
 name = "atelier-preview"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "atelier-tex",
 ]
 
 [[package]]
 name = "atelier-tex"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "bcdec_rs",
  "image",
@@ -539,7 +539,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-unity"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "lz4_flex",
  "lzma-rs",
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-web"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "aes-gcm",
  "anyhow",

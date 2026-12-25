@@ -22,7 +22,7 @@ function Add-SetupLabel([string]$Text,[int]$X,[int]$Y,[int]$W,[int]$H) {
     $label=[Windows.Forms.Label]::new();$label.Text=$Text;$label.SetBounds($X,$Y,$W,$H);$form.Controls.Add($label);return $label
 }
 $title=Add-SetupLabel '影之工坊' 28 22 430 48;$title.Font=[Drawing.Font]::new('Microsoft YaHei UI',25,[Drawing.FontStyle]::Bold)
-$null=Add-SetupLabel '安装最新正式版，或更新已有的影之工坊。' 30 76 630 28
+$null=Add-SetupLabel '安装最新正式版。已安装同一版本也可以点“一键更新”修复缺失文件。' 30 76 630 28
 $null=Add-SetupLabel '安装 / 更新目录' 30 122 300 24
 $pathBox=[Windows.Forms.TextBox]::new();$pathBox.SetBounds(30,151,536,32);$pathBox.Text=$default;$form.Controls.Add($pathBox)
 $browse=[Windows.Forms.Button]::new();$browse.Text='选择目录';$browse.SetBounds(580,149,90,34);$form.Controls.Add($browse)
@@ -31,8 +31,8 @@ $null=Add-SetupLabel '下载线路' 30 230 100 26
 $route=[Windows.Forms.ComboBox]::new();$route.SetBounds(133,226,202,32);$route.DropDownStyle='DropDownList';$null=$route.Items.Add('GitHub 直连');$null=$route.Items.Add('GitHub 镜像');$route.SelectedIndex=0;$form.Controls.Add($route)
 $check=[Windows.Forms.Button]::new();$check.Text='检查最新版';$check.SetBounds(522,224,148,35);$form.Controls.Add($check)
 $mirrorLabel=Add-SetupLabel '镜像前缀' 30 276 100 26
-$mirror=[Windows.Forms.TextBox]::new();$mirror.SetBounds(133,272,537,32);$mirror.Text='https://ghfast.top/';$mirror.Enabled=$false;$form.Controls.Add($mirror)
-$hint=Add-SetupLabel '镜像地址可修改；版本信息优先读取 GitHub，失败后尝试镜像。' 30 314 640 26;$hint.ForeColor=[Drawing.Color]::FromArgb(95,105,120)
+$mirror=[Windows.Forms.TextBox]::new();$mirror.SetBounds(133,272,537,32);$mirror.Text='https://gh-proxy.com/';$mirror.Enabled=$false;$form.Controls.Add($mirror)
+$hint=Add-SetupLabel '可修改镜像地址。镜像下载或校验失败时自动切换到 GitHub 直连。' 30 314 640 26;$hint.ForeColor=[Drawing.Color]::FromArgb(95,105,120)
 $shortcut=[Windows.Forms.CheckBox]::new();$shortcut.Text='创建桌面快捷方式';$shortcut.SetBounds(30,353,290,28);$shortcut.Checked=$true;$form.Controls.Add($shortcut)
 $install=[Windows.Forms.Button]::new();$install.Text='一键安装';$install.SetBounds(351,350,150,40);$install.BackColor=[Drawing.Color]::FromArgb(43,73,245);$install.ForeColor=[Drawing.Color]::White;$install.FlatStyle='Flat';$form.Controls.Add($install)
 $update=[Windows.Forms.Button]::new();$update.Text='一键更新';$update.SetBounds(520,350,150,40);$form.Controls.Add($update)
@@ -42,7 +42,7 @@ $logBox=[Windows.Forms.TextBox]::new();$logBox.Multiline=$true;$logBox.ReadOnly=
 $open=[Windows.Forms.Button]::new();$open.Text='打开安装目录';$open.SetBounds(30,597,145,32);$open.Enabled=$false;$form.Controls.Add($open)
 $logs=[Windows.Forms.Button]::new();$logs.Text='查看安装日志';$logs.SetBounds(190,597,145,32);$logs.Enabled=$false;$form.Controls.Add($logs)
 $cancel=[Windows.Forms.Button]::new();$cancel.Text='关闭';$cancel.SetBounds(560,597,110,32);$form.Controls.Add($cancel)
-$tip=[Windows.Forms.ToolTip]::new();$tip.SetToolTip($mirror,'例如 https://ghfast.top/ 或 https://gh-proxy.com/，前缀后自动拼接 GitHub 原始下载地址。')
+$tip=[Windows.Forms.ToolTip]::new();$tip.SetToolTip($mirror,'可使用支持 GitHub Release 下载的 HTTPS 镜像前缀。')
 $browse.Add_Click({
     $dialog=[Windows.Forms.FolderBrowserDialog]::new();$dialog.Description='选择安装文件夹；更新时请选择含有影之工坊.exe 的原目录。';$dialog.ShowNewFolderButton=$true
     if (Test-Path -LiteralPath $pathBox.Text -PathType Container) { $dialog.SelectedPath=$pathBox.Text }

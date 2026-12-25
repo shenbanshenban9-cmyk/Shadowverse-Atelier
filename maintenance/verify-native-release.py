@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT = REPO.parent / 'release-v1.2'
 MANIFEST = 'SOURCE-MANIFEST.json'
-PROGRAMS = {'影之工坊.exe', 'atelier-web.exe', 'legacy-bcn.dll'}
+PROGRAMS = {'影之工坊.exe', 'atelier-web.exe', 'legacy-bcn.dll', 'WebView2Loader.dll'}
 
 
 def require(condition, message):
@@ -25,7 +25,7 @@ def logical(name):
 
 
 def verify(root, installed=None):
-    version = '1.2.0'
+    version = '1.2.1'
     package = f'Shadowverse-Atelier-v{version}-Windows.zip'
     checksums = {}
     for line in (root / 'SHA256.txt').read_text('utf-8-sig').splitlines():

@@ -118,6 +118,12 @@ fn verify(packet: &Value, fresh: bool) -> Result<Value> {
     Ok(manifest)
 }
 
+struct ProgramUpdate {
+    version: String,
+    url: String,
+    notes: String,
+}
+
 pub(crate) struct Updates {
     file: PathBuf,
     state: Map<String, Value>,
@@ -126,7 +132,7 @@ pub(crate) struct Updates {
     warning: &'static str,
     check_ticket: u64,
     launch_checked: bool,
-    release: Option<(String, String)>,
+    release: Option<ProgramUpdate>,
 }
 
 impl Updates {
@@ -268,7 +274,8 @@ impl Updates {
         }
         let mut result = local.action(json!({}))?;
         result["status"]["issues"] = json!(issues);
-        result["status"]["program"] = json!(local.release.as_ref().map(|(v, _)| v));
+        result["status"]["program"] = json!(local.release.as_ref().map(|r| &r.version));
+        result["status"]["programNotes"] = json!(local.release.as_ref().map(|r| &r.notes));
         Ok(result)
     }
 
@@ -279,8 +286,29 @@ impl Updates {
             .and_then(Value::as_u64)
             .unwrap_or(0);
         match req["action"].as_str().unwrap_or("status") {
+            "ignore" => {
+                let mut skipped = Map::new();
+                if let Some(program) = req["program"].as_str() {
+                    ensure!(
+                        self.release.as_ref().is_some_and(|r| r.version == program),
+                        "版本已变化，请重新检查"
+                    );
+                    skipped.insert("ignoredProgram".into(), json!(program));
+                }
+                if let Some(sequence) = req["sequence"].as_u64() {
+                    let candidate = verify(&self.candidate, true)?;
+                    ensure!(
+                        sequence > highest && candidate["sequence"] == sequence,
+                        "版本已变化，请重新检查"
+                    );
+                    skipped.insert("ignoredResource".into(), json!(sequence));
+                }
+                ensure!(!skipped.is_empty(), "没有可忽略的更新");
+                self.save(Value::Object(skipped))?;
+            }
             "download" => {
-                let (version, url) = self.release.as_ref().context("请重新检查更新")?;
+                let ProgramUpdate { version, url, .. } =
+                    self.release.as_ref().context("请重新检查更新")?;
                 ensure!(req["program"] == version.as_str(), "请重新检查更新");
                 let system = std::env::var_os("SystemRoot").context("找不到 Windows 系统目录")?;
                 Command::new(Path::new(&system).join("explorer.exe"))
@@ -334,6 +362,8 @@ impl Updates {
                 "version":self.active["sequence"].as_u64().unwrap_or(0),
                 "note":self.active["note"].as_str().unwrap_or(""),
                 "next":next["sequence"],"description":next["note"].as_str().unwrap_or(""),
+                "ignoredProgram":self.state.get("ignoredProgram"),
+                "ignoredResource":self.state.get("ignoredResource"),
                 "warning":self.warning,
                 "previous":self.state.get("previous").is_some_and(|p| !p.is_null()),
                 "tint":self.active["tint"].as_str().unwrap_or(DEFAULT_TINT),
@@ -360,7 +390,7 @@ fn version_numbers(version: &str) -> Result<[u32; 3]> {
     Ok(parts)
 }
 
-fn program_release(release: &Value) -> Result<Option<(String, String)>> {
+fn program_release(release: &Value) -> Result<Option<ProgramUpdate>> {
     if release.is_null() || release["draft"] == true || release["prerelease"] == true {
         return Ok(None);
     }
@@ -378,7 +408,17 @@ fn program_release(release: &Value) -> Result<Option<(String, String)>> {
                 && a["size"].as_u64().unwrap_or_default() > 0)),
         "该版本缺少 Windows 安装包"
     );
-    Ok(Some((version.to_string(),format!("https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/releases/download/{tag}/{file}"))))
+    let notes = release["body"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .take(16384)
+        .collect();
+    Ok(Some(ProgramUpdate {
+        version: version.to_string(),
+        url: format!("https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/releases/download/{tag}/{file}"),
+        notes,
+    }))
 }
 
 fn fetch_json(url: &str) -> Result<Value> {
@@ -443,10 +483,42 @@ pub fn serve(root: &Path) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn ignore_survives_restart_and_cannot_skip_an_unseen_release() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut updates = Updates::open(dir.path());
+        let ignore = json!({"action":"ignore","program":"8.0.0"});
+        assert!(updates.action(ignore.clone()).is_err());
+        updates.release = Some(ProgramUpdate {
+            version: "8.0.0".into(),
+            url: "test".into(),
+            notes: String::new(),
+        });
+        assert!(updates
+            .action(json!({"action":"ignore","program":"8.1.0"}))
+            .is_err());
+        assert!(updates
+            .action(json!({"action":"ignore","sequence":4}))
+            .is_err());
+        updates.action(ignore).unwrap();
+        let status = Updates::open(dir.path()).action(json!({})).unwrap();
+        assert_eq!(status["status"]["ignoredProgram"], "8.0.0");
+        assert!(status["status"]["ignoredResource"].is_null());
+        assert_eq!(status["status"]["version"], 0);
+    }
+
+    #[test]
     fn only_newer_stable_desktop_releases_with_a_package() {
         let mut r = json!({"tag_name":"v9.10.0","assets":[{"name":"Shadowverse-Atelier-v9.10.0-Windows.zip","size":512,"state":"uploaded"}]});
         assert!(version_numbers("1.10.0").unwrap() > version_numbers("1.9.9").unwrap());
-        assert_eq!(program_release(&r).unwrap().unwrap().0, "9.10.0");
+        let unnamed = program_release(&r).unwrap().unwrap();
+        assert_eq!(unnamed.version, "9.10.0");
+        assert!(unnamed.notes.is_empty());
+        r["body"] = json!("## 问题修复\n- 改进卡面导入");
+        let release = program_release(&r).unwrap().unwrap();
+        assert_eq!(release.notes, r["body"].as_str().unwrap());
+        assert!(release
+            .url
+            .ends_with("/v9.10.0/Shadowverse-Atelier-v9.10.0-Windows.zip"));
         r["prerelease"] = json!(true);
         assert!(program_release(&r).unwrap().is_none());
         r["prerelease"] = json!(false);

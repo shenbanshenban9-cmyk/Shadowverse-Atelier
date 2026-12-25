@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import zipfile
 
 repo = Path(__file__).resolve().parents[1]
@@ -20,7 +21,28 @@ env['CARGO_TARGET_DIR'] = str(Path(env.get('CARGO_TARGET_DIR', work / 'target'))
 target = Path(env['CARGO_TARGET_DIR']) / 'release'
 parser = argparse.ArgumentParser()
 parser.add_argument('--package-only', action='store_true')
+parser.add_argument('--output', type=Path, default=out, help='Stage a full build in an isolated directory')
 args = parser.parse_args()
+out = args.output.resolve()
+
+
+def copy_webview_loader(stage):
+    # Use the SDK in the locked Cargo dependency, never an unrelated copy on PATH.
+    lock = tomllib.loads((repo / 'Cargo.lock').read_text('utf8'))
+    [version] = [p['version'] for p in lock['package'] if p['name'] == 'webview2-com-sys']
+    name = 'WebView2Loader.dll'
+    homes = [Path(env.get('CARGO_HOME', Path.home() / '.cargo')), work / 'cargo']
+    candidates = [p for home in homes for p in (home / 'registry' / 'src').glob(
+        f'*/webview2-com-sys-{version}/x64/{name}')]
+    candidates.extend((target / 'build').glob(f'webview2-com-sys*/**/out/x64/{name}'))
+    known = {'0.38.2': '8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c'}
+    for path in candidates:
+        if hashlib.sha256(path.read_bytes()).hexdigest() == known.get(version):
+            shutil.copyfile(path, stage / name)
+            return
+    raise RuntimeError(f'No verified x64 {name} for webview2-com-sys {version}')
+
+
 work.mkdir(parents=True, exist_ok=True)
 if not args.package_only:
     zig = env.get('ZIG') or shutil.which('zig') or str(work / 'cc' / 'ziglang' / 'zig.exe')
@@ -42,6 +64,7 @@ with tempfile.TemporaryDirectory(prefix='native-package-', dir=work) as folder:
     shutil.copyfile(target / 'atelier-host.exe', stage / '影之工坊.exe')
     shutil.copyfile(target / 'atelier-web.exe', stage / 'atelier-web.exe')
     shutil.copyfile(target / 'legacy-bcn.dll', stage / 'legacy-bcn.dll')
+    copy_webview_loader(stage)
     front = ['index.html', 'leaders.js', 'mods.css', 'mods.js', 'card_hover.js', 'server_profiles.js',
              'background.js', 'home_background.js', 'field.js', 'voice.js', 'foil.js', 'foil-studio.js', 'foil-studio.css','wallpaper.js','wallpaper.css',
              'candidate.bin', 'home_entry.webp', 'leader_entry.png', 'icon.ico']
@@ -75,11 +98,11 @@ with tempfile.TemporaryDirectory(prefix='native-package-', dir=work) as folder:
     checksums = {str(path.relative_to(stage)): hashlib.sha256(path.read_bytes()).hexdigest()
                  for path in paths}
     (stage / 'SOURCE-MANIFEST.json').write_text(json.dumps({
-        'version': '1.2.0', 'runtime': 'Rust + WebView2',
+        'version': '1.2.1', 'runtime': 'Rust + WebView2',
         'frontend': front, 'files': checksums, 'sizes': sizes,
     }, ensure_ascii=False, indent=2), 'utf8')
     paths.append(stage / 'SOURCE-MANIFEST.json')
-    archive = stage / 'Shadowverse-Atelier-v1.2.0-Windows.zip'
+    archive = stage / 'Shadowverse-Atelier-v1.2.1-Windows.zip'
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=4) as package:
         for path in paths:
             package.write(path, path.relative_to(stage))
@@ -98,7 +121,7 @@ with tempfile.TemporaryDirectory(prefix='native-package-', dir=work) as folder:
     temporary = out / (archive.name + '.update')
     shutil.copyfile(archive, temporary)
     os.replace(temporary, out / archive.name)
-    hashed = ['影之工坊.exe', 'atelier-web.exe', 'legacy-bcn.dll', archive.name]
+    hashed = ['影之工坊.exe', 'atelier-web.exe', 'legacy-bcn.dll', 'WebView2Loader.dll', archive.name]
     (out / 'SHA256.txt').write_text(''.join(
         hashlib.sha256((out / name).read_bytes()).hexdigest() + '  ' + name + '\n'
         for name in hashed), 'utf8')

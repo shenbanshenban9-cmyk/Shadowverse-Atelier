@@ -30,7 +30,7 @@ function New-InstallClient {
     $handler.AutomaticDecompression=[Net.DecompressionMethods]::GZip -bor [Net.DecompressionMethods]::Deflate
     $client=[Net.Http.HttpClient]::new($handler)
     $client.Timeout=[TimeSpan]::FromSeconds(25)
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd('Shadowverse-Atelier-Installer/1.0')
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('Shadowverse-Atelier-Installer/1.2')
     return $client
 }
 function Get-InstallText([string]$Url, $State,[int]$Seconds=20) {
@@ -48,7 +48,7 @@ function Get-InstallText([string]$Url, $State,[int]$Seconds=20) {
 function Get-MirrorPrefix([string]$Prefix) {
     $uri=$null
     if (-not [Uri]::TryCreate($Prefix.Trim(),[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -ne 'https' -or $uri.UserInfo -or $uri.Query -or $uri.Fragment) {
-        throw '镜像地址应是 HTTPS 前缀，例如 https://ghfast.top/，不能包含账号、查询参数或片段。'
+        throw '镜像地址应是 HTTPS 前缀，例如 https://gh-proxy.com/，不能包含账号、查询参数或片段。'
     }
     return $uri.AbsoluteUri.TrimEnd('/')+'/'
 }
@@ -69,6 +69,12 @@ function Select-InstallAssets($Release) {
         if ($uri.Scheme -ne 'https' -or $uri.Host -ne 'github.com' -or -not ($uri.AbsolutePath.StartsWith($repoPrefix+'download/',[StringComparison]::Ordinal) -or $uri.AbsolutePath.StartsWith($repoPrefix+'latest/download/',[StringComparison]::Ordinal))) { throw 'Release 下载地址不属于影之工坊官方仓库。' }
     }
     $checks=@($all | Where-Object { $_.name -match '(?i)^(SHA256(?:SUMS)?(?:\.txt)?|checksums\.txt)$' })
+    # Some API mirrors still have the withdrawn v1.2.0 ZIP in their cache.
+    # Only repair missing metadata and that specific withdrawn revision.
+    if ($Release.tag_name -match '^v?1\.2\.0$' -and $asset.name -eq 'Shadowverse-Atelier-v1.2.0-Windows.zip' -and
+        (-not $asset.digest -or $asset.digest -eq 'sha256:f9aab37d532488e7c232046de24216cb154a0bee85c1e760fbb7a16c54fb3b6e')) {
+        $asset=[pscustomobject]@{name=$asset.name;browser_download_url=$asset.browser_download_url;size=26962280;digest='sha256:1d3cbcf9229d1730e1c1ad26d027ccd8bbaef476871b4fa9204066d56d21ec76'}
+    }
     return @{Tag=[string]$Release.tag_name; Asset=$asset; Checksum=($checks | Select-Object -First 1)}
 }
 function Get-LatestInstallRelease($Options,$State) {
@@ -163,6 +169,46 @@ function Get-InstallExpectedHash($Release,$Options,$State) {
         throw 'Release 提供了校验文件，但其中找不到此 ZIP 的 SHA-256，已取消安装。'
     }
     return $null
+}
+function Save-VerifiedInstallPackage($Release,$Options,[string]$Destination,$State,$Expected) {
+    $official = [string]$Release.Asset.browser_download_url
+    $bytes = [long]$Release.Asset.size
+    $sources = @()
+    if ($Options.Route -eq 'mirror') {
+        # Version the cache key so a republished asset at the same URL cannot reuse a stale mirror entry.
+        $cached = Get-InstallUrl $official $Options
+        if ($Expected) { $cached += '?rev='+$Expected.Substring(0,16) }
+        $sources += @{Name='镜像';Url=$cached;Mirror=$true}
+    }
+    $sources += @{Name='GitHub 直连';Url=$official;Mirror=$false}
+    foreach ($source in $sources) {
+        Test-InstallCancel $State
+        $State.Downloaded=0
+        Write-InstallStatus $State 10 ('正在通过'+$source.Name+'下载…')
+        try {
+            if ($source.Mirror) { Save-InstallDownloadAttempt $source.Url $Destination $State $bytes }
+            else { Save-InstallDownload $source.Url $Destination $State $bytes }
+            Test-InstallCancel $State
+            $actual = Get-InstallFileHash $Destination
+            if ($Expected -and $actual -ne $Expected) { throw 'SHA-256 校验不一致，未安装。' }
+            # A proxy can return a 200 HTML page, or a ZIP from the initial 1.2 release.
+            $probe=[IO.Compression.ZipFile]::OpenRead($Destination)
+            try {
+                $hosts=@($probe.Entries | Where-Object Name -eq $script:AtelierExe)
+                if ($hosts.Count -ne 1) { throw '压缩包中找不到唯一的影之工坊程序。' }
+                if ($Release.Tag -match '^v?1\.2\.0$') {
+                    $dir=$hosts[0].FullName.Substring(0,$hosts[0].FullName.Length-$script:AtelierExe.Length)
+                    $loader=$probe.GetEntry($dir+'WebView2Loader.dll')
+                    if (-not $loader -or $loader.Length -lt 1024) { throw '下载的是缺少 WebView2Loader.dll 的旧包。' }
+                }
+            } finally { $probe.Dispose() }
+            return $actual
+        } catch {
+            Test-InstallCancel $State
+            if (-not $source.Mirror) { throw }
+            Write-InstallStatus $State 9 '镜像下载或校验失败，正在切换至 GitHub 直连…'
+        }
+    }
 }
 function Get-InstallDirectory([string]$Value) {
     if ([string]::IsNullOrWhiteSpace($Value)) { throw '请选择安装目录。' }
@@ -282,6 +328,7 @@ function Invoke-AtelierInstall($Options,$State) {
             $State.Result=@{Success=$true;Checked=$true;Tag=$release.Tag;Asset=$release.Asset.name};return
         }
         Write-InstallStatus $State 5 ('最新正式版：'+$release.Tag+' · '+$release.Asset.name)
+        $localVersion=$null
         $current=Join-Path $destination $script:AtelierExe
         if ([IO.File]::Exists($current)) {
             $installed=[Diagnostics.FileVersionInfo]::GetVersionInfo($current).ProductVersion
@@ -292,9 +339,7 @@ function Invoke-AtelierInstall($Options,$State) {
         $scratch=Join-Path ([IO.Path]::GetTempPath()) ('AtelierSetup-'+[Guid]::NewGuid().ToString('N'));$null=[IO.Directory]::CreateDirectory($scratch)
         $archive=Join-Path $scratch 'package.zip';$payload=Join-Path $scratch 'payload';$rollback=Join-Path $scratch 'rollback'
         $expected=Get-InstallExpectedHash $release $Options $State
-        $url=Get-InstallUrl $release.Asset.browser_download_url $Options
-        Write-InstallStatus $State 10 ('正在从'+$(if($Options.Route -eq 'mirror'){'镜像'}else{'GitHub'})+'下载…')
-        try { Save-InstallDownload $url $archive $State ([long]$release.Asset.size) }
+        try { $hash=Save-VerifiedInstallPackage $release $Options $archive $State $expected }
         catch {
             Test-InstallCancel $State
             if ($_.Exception.Message -notmatch '\b404\b') { throw }
@@ -303,12 +348,9 @@ function Invoke-AtelierInstall($Options,$State) {
             $remoteVersion=Convert-InstallVersion $release.Tag
             if ($remoteVersion -and $localVersion -and $remoteVersion -lt $localVersion) { throw 'Release 版本旧于已安装版本，已阻止降级。' }
             $expected=Get-InstallExpectedHash $release $Options $State
-            $url=Get-InstallUrl $release.Asset.browser_download_url $Options
-            Save-InstallDownload $url $archive $State ([long]$release.Asset.size)
+            $hash=Save-VerifiedInstallPackage $release $Options $archive $State $expected
         }
         Write-InstallStatus $State 66 '下载完成，正在校验与解压…'
-        $hash=Get-InstallFileHash $archive
-        if ($expected -and $hash -ne $expected) { throw 'SHA-256 校验不一致，文件未写入。请切换下载线路后重试。' }
         $null=[IO.Directory]::CreateDirectory($payload);$count=Expand-InstallArchive $archive $payload $State
         $record=@{repository=$script:AtelierRepo;version=$release.Tag;asset=$release.Asset.name;sha256=$hash;installedAt=[DateTimeOffset]::Now.ToString('o')}
         [IO.File]::WriteAllText((Join-Path $payload '.atelier-install.json'),($record|ConvertTo-Json),[Text.Encoding]::UTF8)

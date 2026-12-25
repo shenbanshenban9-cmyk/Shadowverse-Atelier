@@ -71,7 +71,7 @@ fn run() -> Result<()> {
             .with_taskbar_icon(Some(big))
     };
     let window = builder
-        .with_title("影之工坊 v1.2.0")
+        .with_title(concat!("影之工坊 v", env!("CARGO_PKG_VERSION")))
         .with_inner_size(LogicalSize::new(1440.0, 960.0))
         .with_min_inner_size(LogicalSize::new(960.0, 640.0))
         .build(&event_loop)?;
