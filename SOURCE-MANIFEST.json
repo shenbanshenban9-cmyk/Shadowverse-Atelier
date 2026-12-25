@@ -41,13 +41,8 @@
     },
     {
       "path": "README.md",
-      "size": 4010,
-      "sha256": "14298cc1dbc3d4dd7dbba963cf498988bb0bee4774971cd52c2acb266c017421"
-    },
-    {
-      "path": "REWRITE_HANDOFF.md",
-      "size": 8903,
-      "sha256": "823b33eb002445ac90ac5b2237421af43229ebeb8ee8debf52385f3532cc9c33"
+      "size": 1430,
+      "sha256": "21d101cddaab9de621cba5c13bf83142e2faef54095f73452d1ec80cc2120b76"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -1215,11 +1210,6 @@
       "sha256": "564abfa4e4aced6ec0b1b60033ccf42b2c36308f0ad33e0d1d3f499201a9fa04"
     },
     {
-      "path": "docs/Git上传与发布流程.md",
-      "size": 6125,
-      "sha256": "43e89fc18e8d1d855fcbbf8b2f7144febb7aecb4866a0d58bd2846c3d68c571f"
-    },
-    {
       "path": "docs/release/issue核查与修复说明.md",
       "size": 7174,
       "sha256": "c8e0725952b521e20c5b17dd314afc3954cc5c106839a8544ba505c6bb80581b"
@@ -1238,21 +1228,6 @@
       "path": "docs/release/安装器使用与发布说明.md",
       "size": 5084,
       "sha256": "353e29f945246f464a0e0cd20d4abed0fa73aa2f60865a4242a097e144ad09cf"
-    },
-    {
-      "path": "docs/交付验证记录.json",
-      "size": 794,
-      "sha256": "7bfaa98edfd02e1b36a86945e668be83d43a04ba3f718049cd157be6c28987f0"
-    },
-    {
-      "path": "docs/源码整理说明.md",
-      "size": 1594,
-      "sha256": "7923c94a7835d55b401bb6311d8542f6b743c6f18fa038375ce2050d613ae651"
-    },
-    {
-      "path": "docs/源码核对记录.json",
-      "size": 1059,
-      "sha256": "358f9702a57e2146f76be29c2a7cf8931c80a2ab850fae7f95b16a48e0befd23"
     },
     {
       "path": "installer/README.md",
