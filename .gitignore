@@ -12,6 +12,7 @@ __pycache__/
 /dist/
 /release-v1.1-fix/
 # Personal settings, resource caches, backups and diagnostic reports
+/用户数据/
 /desktop_app/用户数据/
 /desktop_app/影之工坊数据/
 影之工坊数据/
@@ -33,3 +34,4 @@ __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+/target/

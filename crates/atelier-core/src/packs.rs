@@ -1,0 +1,360 @@
+//! Workshop ZIPs. A manifest addresses logical resources, never filesystem paths.
+mod export;
+mod import;
+use crate::{
+    backup::{owner_backup, reject_links},
+    card_layers, cards,
+    context::MASTER,
+    home, master_edits, stages,
+    texture_io::{asset, original_path, MATERIALS, TEXTURES},
+    transaction::Transaction,
+    AtelierContext, Result,
+};
+use anyhow::{bail, ensure, Context};
+use atelier_master::{
+    battle_field::{self, FieldEdit, Target},
+    catalog::load_catalog,
+    rename,
+};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PackScope {
+    pub cards: bool,
+    pub stages: bool,
+    pub homes: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackAction {
+    Export,
+    Import,
+    Restore,
+}
+fn digest(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+fn id(owner: &str, prefix: &str) -> Option<u32> {
+    let raw = owner.strip_prefix(prefix)?;
+    let n = raw.parse::<u32>().ok()?;
+    (raw == n.to_string()).then_some(n)
+}
+fn allowed(ctx: &AtelierContext, owner: &str) -> Result<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    if let Some(n) = id(owner, "主界面-") {
+        let name = home::resource(n);
+        ensure!(
+            n > 0 && ctx.assets.contains_key(&name),
+            "当前游戏缺少主界面"
+        );
+        names.extend([name, MASTER.into()]);
+        names.extend(home::resources(ctx, n).into_values());
+    } else if let Some(n) = id(owner, "战场-") {
+        ensure!(
+            stages::discover_stage_ids(&ctx.assets).contains(&n),
+            "未知场地"
+        );
+        names.extend(stages::resources(n));
+    } else {
+        let card = ctx
+            .cards
+            .iter()
+            .find(|c| c.id.to_string() == owner)
+            .context("未知卡牌")?;
+        names.extend([MASTER.into(), cards::voice_pack(card)]);
+        let mut crests: BTreeSet<_> = card.links.iter().map(|(_, s)| s.clone()).collect();
+        for f in cards::variant_faces(ctx, card) {
+            let art = f.art;
+            let material = format!("{MATERIALS}{art}_M");
+            names.extend(card_layers::allowed_layer_resources(
+                &ctx.assets,
+                &ctx.deps,
+                &art,
+            ));
+            names.extend(cards::foil_name(ctx, &art));
+            names.extend(ctx.deps.get(&material).into_iter().flatten().cloned());
+            names.extend([
+                format!("{TEXTURES}{art}"),
+                material,
+                format!("Card/Header/log_{art}"),
+            ]);
+            crests.insert(art);
+        }
+        for art in crests {
+            names.extend([
+                format!("Card/IconCrest/CRT_{art}"),
+                format!("UI/Emblem/utx_tex_em_{art}"),
+            ]);
+        }
+    }
+    Ok(names)
+}
+fn selected(
+    ctx: &AtelierContext,
+    scope: PackScope,
+    single: Option<i64>,
+) -> Result<BTreeSet<String>> {
+    let mut owners = BTreeSet::new();
+    let filter = single
+        .map(|n| ctx.cards.iter().find(|c| c.id == n).context("未知卡牌"))
+        .transpose()?;
+    if scope.cards {
+        for c in &ctx.cards {
+            if filter.is_none_or(|f| f.id == c.id || f.catalog_ids.contains(&c.id)) {
+                owners.insert(c.id.to_string());
+            }
+        }
+    }
+    if single.is_none() && scope.stages {
+        owners.extend(
+            stages::discover_stage_ids(&ctx.assets)
+                .into_iter()
+                .map(|n| format!("战场-{n}")),
+        );
+    }
+    if single.is_none() && scope.homes {
+        owners.extend(
+            ctx.assets
+                .keys()
+                .filter_map(|n| id(n, "Prefabs/UI/HomeIllustration/hi_"))
+                .map(|n| format!("主界面-{n}")),
+        );
+    }
+    Ok(owners)
+}
+struct Record {
+    owner: String,
+    name: String,
+    backup: PathBuf,
+}
+fn legacy_master(ctx: &AtelierContext, owner: &str) -> Option<PathBuf> {
+    ctx.backup_roots()
+        .iter()
+        .map(|p| p.join(owner))
+        .filter(|p| reject_links(p).is_ok())
+        .filter_map(|p| fs::read_dir(p).ok())
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let path = e.path();
+            if !e.file_type().ok()?.is_file() || path.extension().is_some() {
+                return None;
+            }
+            let data = fs::read(&path).ok()?;
+            if let Some(n) = id(owner, "主界面-") {
+                if home::home_text_values(&data, n).ok()?.is_empty() {
+                    return None;
+                }
+            } else {
+                rename::card_name(&data, owner.parse().ok()?).ok()?;
+            }
+            Some((e.metadata().ok()?.modified().ok()?, path))
+        })
+        .min()
+        .map(|(_, p)| p)
+}
+fn records(
+    ctx: &AtelierContext,
+    scope: PackScope,
+    single: Option<i64>,
+    cross: bool,
+) -> Result<Vec<Record>> {
+    let mut rows = vec![];
+    let roots = ctx.backup_roots();
+    for owner in selected(ctx, scope, single)? {
+        if cross && single.map(|i| i.to_string()).as_deref() != Some(&owner) {
+            continue;
+        }
+        if !cross && !roots.iter().any(|r| r.join(&owner).is_dir()) {
+            continue;
+        }
+        for name in allowed(ctx, &owner)? {
+            let Some(a) = ctx.assets.get(&name).filter(|a| a.path.is_file()) else {
+                continue;
+            };
+            let mut backup = if cross {
+                Some(original_path(ctx, &name)?)
+            } else {
+                owner_backup(ctx, &owner, &a.path)
+            };
+            if name == MASTER {
+                backup = backup.or_else(|| legacy_master(ctx, &owner));
+                if backup.is_some() {
+                    backup = master_edits::baseline_path(ctx)?.or(backup);
+                }
+            }
+            if let Some(backup) = backup {
+                rows.push(Record {
+                    owner: owner.clone(),
+                    name,
+                    backup,
+                });
+            }
+        }
+    }
+    Ok(rows)
+}
+fn patch(
+    ctx: &AtelierContext,
+    data: &[u8],
+    owner: &str,
+    kind: &str,
+    group: Option<u32>,
+    value: &Value,
+) -> Result<Vec<u8>> {
+    if kind == "home-text" {
+        return home::apply_home_text(
+            data,
+            id(owner, "主界面-").context("主界面编号无效")?,
+            &serde_json::from_value(value.clone())?,
+        );
+    }
+    let card = ctx
+        .cards
+        .iter()
+        .find(|c| c.id.to_string() == owner)
+        .context("未知卡牌")?;
+    Ok(match kind {
+        "card-name" => {
+            rename::rename_card(data, card.id, value.as_str().context("卡名无效")?, None)?
+        }
+        "summon-name" if card.id == 10734120 => {
+            rename::rename_summon(data, value.as_str().context("召唤物名称无效")?)?
+        }
+        "field" if card.typ == 1 => {
+            let target = match group.context("缺少取景分组")? {
+                0 => Target::Card(card.id),
+                n => Target::Resource(cards::variant_resource(ctx, card, n)?),
+            };
+            let edit = FieldEdit::new(
+                battle_field::fields(data, target)?,
+                serde_json::from_value(value.clone())?,
+            );
+            battle_field::patch_fields(data, target, &edit)?
+        }
+        _ => bail!("无效主表配置项 {kind}"),
+    })
+}
+type Progress<'a> = dyn FnMut(f32, &str) + 'a;
+fn commit(
+    ctx: &mut AtelierContext,
+    tx: &mut Transaction,
+    owners: BTreeSet<String>,
+    progress: &mut Progress<'_>,
+) -> Result<usize> {
+    let cards = if owners.is_empty() {
+        None
+    } else {
+        master_edits::stage_edits(ctx, tx, &owners)?;
+        Some(load_catalog(&tx.current(ctx.master_path()?)?)?)
+    };
+    let n = tx.commit(|p| progress(0.75 + p * 0.25, "正在写入游戏文件"))?;
+    if let Some(cards) = cards {
+        ctx.cards = cards;
+    }
+    Ok(n)
+}
+fn restore(
+    ctx: &mut AtelierContext,
+    rows: Vec<Record>,
+    progress: &mut Progress<'_>,
+) -> Result<usize> {
+    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
+    let mut tx = Transaction::new(scratch.path());
+    let mut owners = BTreeSet::new();
+    let mut clear = BTreeSet::new();
+    for (i, row) in rows.iter().enumerate() {
+        progress(0.75 * i as f32 / rows.len() as f32, &row.owner);
+        let path = &asset(ctx, &row.name)?.path;
+        let old = fs::read(&row.backup)?;
+        let current = tx.current(path)?;
+        if row.name == MASTER {
+            owners.insert(row.owner.clone());
+            let mut data = current.clone();
+            for entry in master_edits::differences(ctx, &row.owner, &old, &current)? {
+                let kind = serde_json::to_value(entry.kind)?;
+                data = patch(
+                    ctx,
+                    &data,
+                    &row.owner,
+                    kind.as_str().unwrap(),
+                    entry.group,
+                    &entry.before,
+                )?;
+            }
+            if data != current {
+                tx.put(path.clone(), data)?;
+            }
+        } else if old != current {
+            tx.put(path.clone(), old)?;
+        }
+        if let Some(n) = id(&row.owner, "战场-") {
+            clear.insert(n);
+        }
+    }
+    for n in clear {
+        stages::clear_recipes(ctx, &mut tx, n)?;
+    }
+    commit(ctx, &mut tx, owners, progress)
+}
+pub fn execute_pack_transfer(
+    ctx: &mut AtelierContext,
+    action: PackAction,
+    scope: PackScope,
+    single_card: Option<i64>,
+    archive_path: Option<&Path>,
+    mut progress: impl FnMut(f32, &str),
+) -> Result<usize> {
+    let lock = ctx.operation_lock.clone();
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    ensure!(ctx.persistent.is_some(), "请先连接游戏");
+    ensure!(
+        scope.cards || scope.homes || scope.stages || action == PackAction::Import,
+        "请选择卡牌或背景"
+    );
+    let archive = || archive_path.context("缺少配置包文件名");
+    let n = match action {
+        PackAction::Export => export::write(
+            ctx,
+            records(ctx, scope, single_card, false)?,
+            archive()?,
+            None,
+            &mut progress,
+        )?,
+        PackAction::Import => {
+            import::read(ctx, scope, single_card, archive()?, false, &mut progress)?
+        }
+        PackAction::Restore => {
+            restore(ctx, records(ctx, scope, single_card, false)?, &mut progress)?
+        }
+    };
+    progress(1., "完成");
+    Ok(n)
+}
+const CARDS: PackScope = PackScope {
+    cards: true,
+    homes: false,
+    stages: false,
+};
+pub(crate) fn export_card(
+    ctx: &AtelierContext,
+    id: i64,
+    path: &Path,
+    tx: &Transaction,
+) -> Result<usize> {
+    export::write(
+        ctx,
+        records(ctx, CARDS, Some(id), true)?,
+        path,
+        Some(tx),
+        &mut |_, _| {},
+    )
+}
+pub(crate) fn import_cross(ctx: &mut AtelierContext, path: &Path) -> Result<usize> {
+    import::read(ctx, CARDS, None, path, true, &mut |_, _| {})
+}

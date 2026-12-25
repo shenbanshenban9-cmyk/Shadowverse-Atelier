@@ -1,0 +1,129 @@
+{
+  "xor": {
+    "base_hex": "666978747572652d6b6579",
+    "header_skip": 256,
+    "cases": [
+      {
+        "file": "xor_encrypted.bin",
+        "seed": -1234567890123456789,
+        "keystream_hex": "8d1870e46d89bb8882177feb6286b48793066efa7397a5969f0a62f67f9ba99a9e0b63f77e9aa89b990c64f0799daf9c8e1b73e76e8ab88bc6533baf26c2f0c380157de96084b6858e1b73e76e8ab88b92076ffb7296a497"
+      },
+      {
+        "file": "xor_encrypted_positive.bin",
+        "seed": 1234567890123456789,
+        "keystream_hex": "73e78f1b927644777ce880149d794b786df991058c685a6961f59d098064566560f49c088165576467f39b0f8662506370e48c189175477438acc450d93d0f3c7eea82169f7b497a70e48c18917547746cf890048d695b68"
+      }
+    ]
+  },
+  "master": {
+    "tables": {
+      "MasterTextLabel": 11,
+      "CardText": 3,
+      "BaseCardMaster": 3,
+      "CardMaster": 5,
+      "CardResourceMaster": 5,
+      "HomeIllustrationMaster": 1,
+      "SkillMaster": 2
+    },
+    "card": 10734120,
+    "linked_cards": [
+      10734120,
+      10734121,
+      86534930,
+      86534931
+    ],
+    "crest": 99000001,
+    "before": [
+      0.0625,
+      0.125,
+      0.1875,
+      0.25,
+      0.3125,
+      0.375,
+      0.4375,
+      0.5,
+      0.5625,
+      0.625,
+      0.6875,
+      0.75
+    ],
+    "after": [
+      -0.03125,
+      -0.0625,
+      -0.09375,
+      -0.125,
+      -0.15625,
+      -0.1875,
+      -0.21875,
+      -0.25,
+      -0.28125,
+      -0.3125,
+      -0.34375,
+      -0.375
+    ],
+    "renamed_labels": {
+      "CN_10734120": "改名后的随从",
+      "ENT_107341200": "蓝纸偶",
+      "ENT_107341250": "蓝纸偶",
+      "CN_86534930": "蓝纸偶",
+      "SD_10734120_01": "召唤『蓝纸偶』。",
+      "SD_86534930_01": "蓝纸偶来自『改名后的随从』。",
+      "SSL_107341205": "生成蓝纸偶",
+      "SSL_865349302": "蓝纸偶来自『<color=blue>改名后的随从</color>』。"
+    }
+  },
+  "voice": {
+    "event": "Play_dx_fixture_1",
+    "event_id": 2866076948,
+    "labels": {
+      "2": "出牌时"
+    },
+    "entries": [
+      [
+        96,
+        48,
+        60,
+        201,
+        16
+      ],
+      [
+        144,
+        167,
+        36,
+        101,
+        16
+      ]
+    ],
+    "slots": [
+      {
+        "key": [
+          201,
+          null
+        ],
+        "sha256": "3a1ecc9d61f31feab7d8a5d18e371863cdfc95f81a34b468030ee2a5bbdb5e02"
+      },
+      {
+        "key": [
+          101,
+          202
+        ],
+        "sha256": "6ad98cce2b4bb0aa8062ed672ac88c08605520a7510d610546767bdcda80a201"
+      }
+    ],
+    "replaced_sha256": "26b8af9891bc6daf6a6288f94359f6d12cdd6c4a6f3c8086ae48d9cc1dd3d0d7"
+  },
+  "pack": {
+    "salt_hex": "000102030405060708090a0b0c0d0e0f",
+    "nonce_hex": "101112131415161718191a1b",
+    "tag_hex": "79a82d51f7f956b425621821d90cfb5b"
+  },
+  "sha256": {
+    "xor_plain.bin": "94a24019cb6ed2baafa241f386207c43a6eed7e07ef43baea4e960c577510d03",
+    "xor_encrypted.bin": "e03bdbf4349bde981463c2ed3d5493ce4652a0acfa2ab5fb8837bf949716e518",
+    "xor_encrypted_positive.bin": "0de8f62efdef6667b877b648d3ce7bff68bbdfaf5d80ca2fe9905c7ffa0ddd4d",
+    "master_memory.bytes": "d2ba79d43e8ab7e2c9c8367ca3b18cb302194d8a7d2fb014f52dc77bec453ff6",
+    "voice_sample.pck": "c33433f9d264b64ca52a34ef1ba3a098b42cc1eadb3019444de7fe4057dbb4ff",
+    "sample_pack.zip": "719d9888b09028485bcf963ac735de17a25a16a8b4f3b72a53cf98b993687adc",
+    "sample_pack.svatelier": "1a728a71bb5557253b1171a47eb9f17484d4646eb6f25d46bbeb0a59033f46ae"
+  }
+}

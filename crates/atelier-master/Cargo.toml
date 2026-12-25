@@ -1,0 +1,28 @@
+[package]
+name = "atelier-master"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+base64 = "0.22"
+byteorder = "1.5"
+lz4_flex = "0.13"
+lzma-rs = "0.3"
+regex = "1"
+rmp = "0.8"
+rmpv = { version = "1", features = ["with-serde"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"
+
+[target.'cfg(windows)'.dependencies]
+libloading = "0.8"
+
+[dev-dependencies]
+hex = "0.4"
+
+[lints]
+workspace = true
