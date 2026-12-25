@@ -1,7 +1,12 @@
 """Discover a supported client and prepare original resources on demand."""
 from pathlib import Path
+from contextlib import closing
 import sqlite3, hashlib, io, os, struct, threading, json, re
 from pip._vendor import msgpack
+try:
+    from msgpack import unpackb as unpack_table
+except ImportError:
+    unpack_table = msgpack.unpackb
 import lz4.block
 import UnityPy
 import wbtool
@@ -29,19 +34,41 @@ def table(data, name):
     offset, length = toc[name]
     block = msgpack.unpackb(data[start+offset:start+offset+length])
     raw = lz4.block.decompress(block.data[5:], int.from_bytes(block.data[1:5], 'big'))
-    return msgpack.unpackb(raw, raw=False, strict_map_key=False)
+    return unpack_table(raw, raw=False, strict_map_key=False)
+
+def face_effects(cid, cards, texts, names):
+    # CardMaster points to CardText by text ID, including evolved forms.
+    def description(key):
+        card = cards.get(key)
+        row = texts.get(card[4]) if card else None
+        return names.get(row[2] if row else '', names.get(f'SD_{key}_01', ''))
+    normal = description(cid)
+    evolved = description(cards[cid][7]) if cid in cards and cards[cid][7] else ''
+    return [normal, evolved] if evolved and evolved != normal else [normal]
+
+def catalog_rows(rows, cards):
+    """Keep original indices stable, then add standalone printings with shared stats."""
+    bases = {row[0]: row for row in rows}
+    yield from bases.values()
+    for cid, card in cards.items():
+        if cid in bases or card[3] >= 80000 or card[5] != 0 or card[6] != cid:
+            continue
+        base = bases.get(card[1])
+        if base is not None:
+            yield [cid, *base[1:]]
+
 
 def connect(value, cache, key):
     persistent = find_persistent(value)
     from client_index import open_index
-    with open_index(persistent, cache) as db:
+    with closing(open_index(persistent, cache)) as db:
         assets = {n:(persistent/'dat'/h[:2]/h,e) for n,h,e in db.execute('select n,h,e from a')}
         deps = {}
         for mat,tex in db.execute("select a.n,b.n from r join a on a.i=r.f join a b on b.i=r.t where a.n like 'Card/Materials/%' and b.n like '%Card/Textures/%'"):
             deps.setdefault(mat,[]).append(tex)
     master = assets['Master/mastermemory.bytes'][0].read_bytes()
     names = dict(table(master,'MasterTextLabel'))
-    texts = {r[0]:r[1] for r in table(master,'CardText')}
+    texts = {r[0]:r for r in table(master,'CardText')}
     rules = {}
     for label, text in names.items():
         match = re.fullmatch(r'SD_(\d+)_(.+)', label)
@@ -54,14 +81,16 @@ def connect(value, cache, key):
         card=cards.get(cid)
         resource=resources.get(card[2]) if card else None
         return str(resource[1]) if resource else ''
-    for row in table(master,'BaseCardMaster'):
+    for row in catalog_rows(table(master,'BaseCardMaster'), cards):
         cid,typ,job,traits,cost,atk,hp,unused,rar,*rest=row
         card=cards.get(cid)
         if card is None:continue
         resource=resources.get(card[2])
         result.append(dict(id=cid,pack=names.get('CPN_'+str(card[3]),'卡组编号 '+str(card[3])),packId=card[3],
-          name=names.get(texts.get(cid,''),names.get('CN_'+str(cid),str(cid))),typ=typ,job=job,cost=cost,rar=rar,
-          catalogStats=[traits,atk,hp,unused],catalogRules=hashlib.sha256(json.dumps(sorted(rules.get(cid,[])),ensure_ascii=False).encode()).hexdigest(),art=rid(cid),evo=rid(card[7]),links=[(j,rid(j)) for j in set(rest[0]+rest[1]+[cid]) if j in cards],
+          name=names.get(texts.get(card[4], (None,None))[1],names.get('CN_'+str(cid),str(cid))),typ=typ,job=job,cost=cost,rar=rar,
+          printingId=cid if cid!=card[1] and card[3]<80000 else None,
+          effects=face_effects(cid,cards,texts,names),
+          catalogStats=[traits,atk,hp,unused],catalogRules=hashlib.sha256(json.dumps(sorted(rules.get(cid,rules.get(card[1],[]))),ensure_ascii=False).encode()).hexdigest(),art=rid(cid),evo=rid(card[7]),links=[(j,rid(j)) for j in set(rest[0]+rest[1]+[cid]) if j in cards],
           voice=resource[38] if resource else '',actions={}))
     update_catalog(result)
     # Verify encryption compatibility before accepting a client.
@@ -76,19 +105,47 @@ def connect(value, cache, key):
     return persistent,assets,deps,result,target,resources,cards
 
 
+def attach_display_names(original, cards, resources):
+    """Keep display metadata separate from the live names used for writes."""
+    names = dict(table(original, 'MasterTextLabel'))
+    texts = {row[0]: row[1] for row in table(original, 'CardText')}
+    text_ids = {row[0]: row[4] for row in table(original, 'CardMaster')}
+    by_id = {c['id']: c for c in cards}
+    for c in cards:
+        c['originalName'] = names.get(texts.get(text_ids.get(c['id'])), '') or names.get('CN_'+str(c['id'])) or c['name']
+        c['variantNames'] = {}
+    for style in table(original, 'CardStyleResource'):
+        card = by_id.get(style[1])
+        resource = resources.get(style[2])
+        title = names.get(texts.get(style[3]))
+        if card and resource and title and title != card['originalName']:
+            card['variantNames'][str(resource[1])] = title
+
+
 def update_catalog(cards):
     # Keep every record available to editors, backups and pack import/export.
     groups = {}
     icons = []
+    # Mode copies may have different skills. Keep their IDs searchable on the
+    # collectible card, without exposing the mode as another expansion.
+    def identity(c):
+        return c['typ'],c['art'],c['evo']
+    originals={identity(c) for c in cards if c.get('packId',0)<80000 and c['art']}
+    copies={}
     for card in cards:
         card['catalogIds'] = [card['id']]
         card['catalogPacks'] = [card['pack']]
         card['catalogNames'] = [card['name']]
-        card['catalogHidden'] = card['typ'] in (5, 6, 7)
-        if card['catalogHidden']:
-            icons.append(card)
+        pack=card.get('packId',0)
+        card['catalogHidden'] = pack==80000 or card['typ'] not in (1,2,3,4)
+        if pack==81001 and identity(card) in originals:
+            copies.setdefault(identity(card),[]).append(card)
+            card['catalogHidden']=True
             continue
-        key = json.dumps([card['name'], card['typ'], card['job'], card['cost'],
+        if card['catalogHidden']:
+            if card['typ'] in (5,6,7):icons.append(card)
+            continue
+        key = json.dumps([card.get('printingId'), card['name'], card['typ'], card['job'], card['cost'],
                           card['rar'], card['art'], card['evo'], card['voice'],
                           card.get('catalogStats'), card.get('catalogRules')], ensure_ascii=False)
         groups.setdefault(key, []).append(card)
@@ -99,7 +156,10 @@ def update_catalog(cards):
         for card in records:
             card['catalogHidden'] = card is not primary
         primary['catalogIds'] = [c['id'] for c in records]
-        primary['catalogPacks'] = list(dict.fromkeys(c['pack'] for c in records))
+        packs=list(dict.fromkeys(c['pack'] for c in records if c.get('packId',0)<80000 and not c['pack'].startswith('卡组编号 ') and c['pack'] not in ('附属卡牌','复数卡牌')))
+        primary['catalogPacks']=packs or ['衍生物']
+        if packs:
+            primary['catalogIds'].extend(c['id'] for c in copies.get(identity(primary),[]))
         visible.append(primary)
     for card in visible:
         related = [icon for icon in icons
@@ -234,7 +294,8 @@ def texture_names(path,seed,key,stamp):
 def card_name_key(data,cid):
     rows=dict((row[0],row[1]) for row in table(data,'CardText'))
     labels=dict(table(data,'MasterTextLabel'))
-    key=rows.get(cid)
+    text_id=next((r[4] for r in table(data,'CardMaster') if r[0]==cid),cid)
+    key=rows.get(text_id)
     return key if key in labels else 'CN_'+str(cid)
 
 

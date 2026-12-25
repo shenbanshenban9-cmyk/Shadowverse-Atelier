@@ -18,66 +18,81 @@ function confirmServerAction(title,message){
 function installServerSelector(config){
  serverMode=config.server||'cn';showServerMode();
  const host=modal.querySelector('#serverSelector');host.className='server-selector';
- host.innerHTML='<p>服务器模式</p><div role=group aria-label="服务器模式"><button data-server=cn>国服</button><button data-server=global>国际服</button></div><p class=server-note>两服的游戏路径、模组、构图、缓存和备份分别保存。</p>';
+ host.innerHTML='<p>服务器模式</p><div role=group aria-label="服务器模式"><button data-server=cn>国服</button><button data-server=global>国际服</button></div>';
  for(const button of host.querySelectorAll('[data-server]')){
   button.setAttribute('aria-pressed',String(button.dataset.server===serverMode));
-  button.onclick=async()=>{
-   if(button.dataset.server===serverMode)return;
-   const name=button.dataset.server==='cn'?'国服':'国际服';
-   if(!await confirmServerAction('切换至'+name+'模式？','切换后会加载该服的独立路径、模组与备份。设置中尚未保存的输入将舍弃，游戏文件不会因切换而改动。'))return;
-   const controls=Array.from(modal.querySelectorAll('button,input'));controls.forEach(b=>b.disabled=true);
-   try{
-    const response=await fetch('server-switch',{method:'POST',body:JSON.stringify({server:button.dataset.server})});
-    if(!response.ok)throw Error(await response.text());
-    // Reload discards all old card indices, pending edits and preview URLs.
-    location.reload();
-   }catch(error){controls.forEach(b=>b.disabled=false);await alert(error.message)}
-  };
+
  }
 }
 function crossButton(kind,identifier){
  return '<button type=button class=cross-import onclick="crossImport(this,\''+kind+'\','+identifier+')">导入'+(serverMode==='cn'?'国际服':'国服')+'</button>';
 }
 let crossImportBusy=false;
+const recoveryShown=new Set();
+let recoveringMaster=false;
 async function masterRecoveryNotice(){
  try{
   const result=await (await fetch('app-status')).json(),state=result.masterRecovery;
-  if(view!=='home'||!state||(!state.restored&&!state.pending.length&&!state.legacyAvailable))return;
-  const notice=document.createElement('aside');notice.className='master-recovery';notice.setAttribute('role','status');
-  notice.textContent=(state.restored?'已恢复 '+state.restored+' 项本地更改。':'')+(state.pending.length?'还有 '+state.pending.length+' 项需要处理。':'');
-  if(state.legacyAvailable)notice.textContent+='检测到旧版备份，可手动检查并迁移。';
-  if(state.pending.length||state.legacyAvailable){const button=document.createElement('button');button.textContent=state.legacyAvailable?'迁移旧版更改':'检查并恢复';button.onclick=retryMasterRecovery;notice.append(button)}
-  main.prepend(notice);
+  if(view!=='home'||!state||recoveringMaster)return;
+  const pending=state.pending||[],homes=state.homeIds||[],key=[serverMode,state.tracked,pending.length,!!state.updateDetected,homes.join(',')].join('/');
+  if(state.updateDetected||homes.length||pending.length){
+   const label=serverMode==='cn'?'国服':'国际服';
+   if(recoveryShown.has(key)||document.querySelector('#recoveryDialog'))return;
+   recoveryShown.add(key);
+   const popup=document.createElement('dialog');popup.id='recoveryDialog';
+   popup.innerHTML='<h2></h2><p></p><p>请先关闭游戏。工坊将保留新版数据，只恢复本地修改。遇到冲突会另行确认。</p><p>稍后可从「设置 → 更改管理」再次恢复。</p><div class="bar"><button value="later">稍后</button><button value="restore" class="apply">一键恢复</button></div>';
+   popup.querySelector('h2').textContent=label+(state.updateDetected||homes.length?'游戏资源已更新':'有未恢复的修改');
+   const changes=[];
+   if(state.textCount)changes.push(state.textCount+' 项文本');
+   if(state.fieldCount)changes.push(state.fieldCount+' 项战场取景');
+   if(homes.length)changes.push(homes.length+' 个主界面（画面、语音和台词）');
+   popup.querySelector('p').textContent=changes.length?'检测到'+changes.join('、')+'需要检查。':'还有 '+pending.length+' 项修改需要处理。';
+   if(homes.length)popup.querySelectorAll('p')[1].textContent='请先关闭游戏。一键恢复会重新应用模组。想保留官方画面并清除旧语音和台词，请选“稍后”，再到主界面编辑页恢复原主界面。';
+   for(const b of popup.querySelectorAll('button'))b.onclick=()=>popup.close(b.value);
+   popup.onclose=()=>{popup.remove();if(popup.returnValue==='restore')retryMasterRecovery()};
+   document.body.append(popup);popup.showModal();
+  }else if(state.legacyAvailable){
+   const link=document.createElement('button');link.textContent='检查旧版备份';link.onclick=retryMasterRecovery;
+   main.querySelector('.hero-copy nav')?.append(link)
+  }
  }catch(error){console.warn(error)}
 }
 async function retryMasterRecovery(){
+ if(recoveringMaster)return;
+ recoveringMaster=true;
  const busy=document.createElement('dialog');
- busy.innerHTML='<h2>正在检查并恢复更改</h2><p>首次迁移旧备份可能需要较长时间，请保持工坊打开。完成前不会提交迁移结果。</p><progress style="width:100%"></progress>';
+ busy.innerHTML='<h2>正在检查并恢复更改</h2><p>首次迁移旧备份可能需要较长时间，请保持工坊打开。</p><progress style="width:100%"></progress>';
  document.body.append(busy);busy.showModal();busy.addEventListener('cancel',event=>event.preventDefault());
  try{
-  const run=async force=>{const response=await fetch('master-replay',{method:'POST',body:JSON.stringify({force,migrate:true})});if(!response.ok)throw Error(await response.text());return response.json()};
-  let result=await run(false);
-  if(result.pending.length&&await confirmServerAction('确认恢复这些本地更改？','以下记录的官方基线已变化或资源暂不可写。确认后将按本地保存的值恢复；缺少的卡牌或台词会保留待处理记录。请先关闭游戏。\n'+result.pending.map(item=>(item.owner||'')+' '+item.reason).join('\n'))){result=await run(true)}
-  await alert('已恢复 '+result.restored+' 项；仍待处理 '+result.pending.length+' 项。');
+  const run=async force=>{const response=await fetch('master-replay',{method:'POST',body:JSON.stringify({force,migrate:!force})});const r=await response.json();if(!response.ok)throw Error(r.error||'恢复失败');return r};
+  let result=await run(false),total=result.restored;
+  if(result.pending.length&&await confirmServerAction('确认恢复这些本地更改？','以下记录的官方基线已变化或资源暂不可写。确认后将按本地保存的值恢复，缺少的卡牌或台词会保留待处理记录。请先关闭游戏。\n'+result.pending.slice(0,12).map(item=>(item.owner||'')+' '+item.reason).join('\n')+(result.pending.length>12?'\n共 '+result.pending.length+' 项':''))){
+   result=await run(true);total+=result.restored
+  }
   cards=await (await fetch('cards')).json();
- }catch(error){await alert(error.message)}
- finally{busy.close();busy.remove()}
+  const issues=Object.entries(result.homeIssues||{}).map(([id,reason])=>'主界面 '+id+' · '+reason);
+  if(typeof homeEntries!=='undefined')homeEntries=[];
+  if(typeof clearHomeTileCache==='function')clearHomeTileCache();
+  if(typeof modShelf!=='undefined')modShelf.invalidate();
+  busy.close();await alert('已恢复 '+total+' 项，仍待处理 '+(result.pending.length+issues.length)+' 项。'+(issues.length?'\n'+issues.join('\n'):''),false);
+ }catch(error){busy.close();await alert(error.message)}
+ finally{busy.remove();recoveringMaster=false}
 }
 async function crossImport(button,kind,identifier){
  if(crossImportBusy)return;
  const name=serverMode==='cn'?'国际服':'国服';
- const content=kind==='stage'?'当前对局资源':kind==='home'?'当前主界面（含语音与台词）':'当前卡牌更改';
+ const content=kind==='leader'?'主战者外观、表情和语音':kind==='stage'?'当前对局资源':kind==='home'?'当前主界面（含语音与台词）':'当前卡牌更改';
  if(!await confirmServerAction('导入'+name+'？','将'+content+'转换并直接写入'+name+'，自动备份目标服的原始数据。请先关闭目标游戏客户端。'))return;
  crossImportBusy=true;button.disabled=true;
  try{
-  const data={kind,id:identifier};
+  const data={kind,id:identifier};if(kind==="leader")Object.assign(data,{donor:leaders.donor,classic:leaders.classic});
   if(kind==='card'){
    if(!await confirmFoilFallbacks())return;
    await prepareVoiceChanges();Object.assign(data,{changes,field:fieldEdit,variantFields:variantFieldEdits,foils:foilEdits,sources:variantTextureSources});
   }
   main.inert=true;button.textContent='正在转换并写入…';
   const response=await fetch('cross-import',{method:'POST',body:JSON.stringify(data)});
-  const text=await response.text();if(!response.ok)throw Error(text);await alert(text);
+  const text=await response.text();if(!response.ok)throw Error(text);await alert(text,false);
  }catch(error){await alert(error.message)}
  finally{crossImportBusy=false;main.inert=false;button.disabled=false;button.textContent='导入'+name}
 }

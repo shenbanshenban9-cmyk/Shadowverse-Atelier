@@ -194,12 +194,16 @@ fn home_payload(ctx: &AtelierContext, id: u32) -> Result<(Vec<u8>, Shaders)> {
         }
     }
     if let Some((i, pid)) = template {
+        let donor = home::saved_home_source(ctx, id)?.unwrap_or(donor);
         let full =
             format!("UI/ArtCollection/Textures/BG/bg_artcollection_home_illustration_{donor}");
         let image = if ctx.assets.get(&full).is_some_and(|a| a.path.is_file()) {
             atelier_tex::write_png(&crate::texture_io::original_rgba(ctx, &full)?)?
         } else {
-            home::home_cover_png(ctx, donor)?
+            // An existing replacement may point at art the catalogue does not index.
+            // Extract the poster from the installed prefab in that case.
+            home::home_preview_png(ctx, id, false)
+                .with_context(|| format!("读取主界面 {id} 当前预览（来源 {donor}）"))?
         };
         ensure!(image.len() <= 8 << 20, "主界面预览数据过大");
         let mut f = SerializedFile::parse(&env.files[i].data)?;
@@ -220,27 +224,46 @@ fn home_payload(ctx: &AtelierContext, id: u32) -> Result<(Vec<u8>, Shaders)> {
 fn transfer_home(source: &AtelierContext, dest: &AtelierContext, id: u32) -> Result<usize> {
     let owner = format!("主界面-{id}");
     let name = home::resource(id);
-    let (plain, shaders) = home_payload(source, id)?;
-    let mut env = BundleArchive::parse(&rebind_material(dest, &plain, &shaders)?)?;
+    let (plain, shaders) = home_payload(source, id).context("读取来源主界面")?;
+    let mut env = BundleArchive::parse(
+        &rebind_material(dest, &plain, &shaders).context("匹配目标服着色器")?,
+    )?;
     // The embedded preview and reachable shader objects also need preload entries.
     let payload = home::retarget_home_bundle(&mut env, id)?;
-    home::validate_home_bundle(dest, id, &payload)?;
+    home::validate_home_bundle(dest, id, &payload).context("验证目标服主界面")?;
     let scratch = tempfile::tempdir_in(&dest.data_dir)?;
     let mut tx = Transaction::new(scratch.path());
     put_asset(dest, &mut tx, &owner, &name, crypt(dest, &name, &payload)?)?;
-    for sound in home::resources(dest, id).values() {
-        let old = original_path(dest, sound)?;
-        if let Some(a) = source.assets.get(sound).filter(|a| a.path.is_file()) {
-            let slots = pck::media_slots(&fs::read(&a.path)?)?;
-            put_asset(
-                dest,
-                &mut tx,
-                &owner,
-                sound,
-                pck::replace_media(&fs::read(old)?, &slots)?,
-            )?;
-        } else if old != dest.assets[sound].path {
-            put_asset(dest, &mut tx, &owner, sound, fs::read(old)?)?;
+    for (language, sound) in home::resources(dest, id) {
+        let path = &asset(dest, &sound)?.path;
+        // The catalogue can list optional languages whose packs are not downloaded.
+        if !path.is_file() {
+            continue;
+        }
+        let original = original_path(dest, &sound)?;
+        let base = fs::read(&original).with_context(|| format!("读取目标语音 {language}"))?;
+        if let Some(asset) = source
+            .assets
+            .get(&sound)
+            .filter(|asset| asset.path.is_file())
+        {
+            let source_bytes = fs::read(&asset.path)?;
+            let mut clips = home::event_slots(&source_bytes, id)?;
+            let mut changes = BTreeMap::new();
+            for (event, (key, _)) in home::event_slots(&base, id)? {
+                if let Some((_, clip)) = clips.remove(&event) {
+                    changes.insert(key, clip);
+                }
+            }
+            if !changes.is_empty() {
+                let audio = pck::replace_media(&base, &changes)
+                    .with_context(|| format!("转换主界面语音 {language}"))?;
+                put_asset(dest, &mut tx, &owner, &sound, audio)?;
+                continue;
+            }
+        }
+        if original != *path {
+            put_asset(dest, &mut tx, &owner, &sound, base)?;
         }
     }
     let mut lines = home::home_text_values(&fs::read(source.master_path()?)?, id)?;
@@ -256,6 +279,7 @@ fn transfer_home(source: &AtelierContext, dest: &AtelierContext, id: u32) -> Res
         MASTER,
         home::apply_home_text(&current, id, &labels)?,
     )?;
+    home::recovery::stage(dest, &mut tx, id, None)?;
     master_edits::stage_edits(dest, &mut tx, &BTreeSet::from([owner]))?;
     tx.commit(|_| {})
 }

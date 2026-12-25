@@ -14,8 +14,15 @@ pub fn label(action: &FoilAction) -> String {
         FoilAction::Common => "花影鎏金 · 花瓣与金尘".into(),
         FoilAction::CommonFrost => "冰晶星河 · 星点与光泡".into(),
         FoilAction::CommonSilk => "紫羽流光 · 羽片与花影".into(),
+        FoilAction::Custom(_) => "自定义闪卡特效".into(),
         FoilAction::DonorArt(art) => format!("移植 · {art}"),
     }
+}
+
+#[test]
+fn custom_foil_label_does_not_include_recipe() {
+    let action = FoilAction::Custom(r#"{"layers":[]}"#.into());
+    assert_eq!(label(&action), "自定义闪卡特效");
 }
 
 struct Animation {

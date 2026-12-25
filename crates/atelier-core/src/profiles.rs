@@ -230,3 +230,41 @@ pub fn validate_profile_paths(
     }
     Ok(())
 }
+
+/// Persist the selected paths without opening or modifying the game.
+pub fn save_paths(
+    base: &Path,
+    server: ServerMode,
+    game: Option<&Path>,
+    backup: &Path,
+    open_game: Option<&Path>,
+) -> Result<ProfileSettings> {
+    ensure!(backup.is_absolute(), "请输入绝对目录路径");
+    crate::backup::reject_links(backup)?;
+    let backup = resolve(backup)?;
+    validate_profile_paths(base, server, game, &backup)?;
+    if let Some(persistent) = open_game {
+        ensure!(
+            !within(&backup, installation(persistent)?),
+            "请选择游戏安装目录以外的位置"
+        );
+    }
+    let mut settings = ProfileSettings::load(base, server)?;
+    settings.game_path = game.map(Path::to_owned);
+    let normalized = PathBuf::from(python_path(&backup)?);
+    if resolve(&settings.path)? == backup {
+        settings.path = normalized;
+        fs::create_dir_all(&settings.path)?;
+        settings.save(&profile_data_dir(base, server))?;
+        return Ok(settings);
+    }
+    let migration = crate::backup::BackupMigration::prepare(&settings.path, &normalized)?;
+    if !settings.previous.contains(&settings.path) {
+        settings.previous.push(settings.path.clone());
+    }
+    settings.path = normalized;
+    fs::create_dir_all(&settings.path)?;
+    settings.save(&profile_data_dir(base, server))?;
+    migration.finish();
+    Ok(settings)
+}

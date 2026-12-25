@@ -39,6 +39,7 @@ pub struct AtelierContext {
     pub cache_dir: PathBuf,
     pub diagnostics: DiagnosticStore,
     pub master_recovery: MasterRecoveryReport,
+    pub prompt_recovery: bool,
     pub operation_lock: Arc<Mutex<()>>,
 }
 impl AtelierContext {
@@ -91,6 +92,7 @@ impl AtelierContext {
             voice_resources: BTreeMap::new(),
             card_resources: BTreeMap::new(),
             master_recovery: MasterRecoveryReport::default(),
+            prompt_recovery: false,
         }
     }
     pub fn backup_roots(&self) -> Vec<PathBuf> {
@@ -131,6 +133,7 @@ impl AtelierContext {
             self.diagnostics
                 .for_directory(&profiles::profile_data_dir(&self.base_data, server)),
         );
+        next.prompt_recovery = self.prompt_recovery;
         if let Some(game) = game_path {
             let persistent = find_persistent(game)?;
             let cache = next.data_dir.join("cache");
@@ -153,7 +156,19 @@ impl AtelierContext {
         if self.persistent.is_none() {
             return Ok(());
         }
+        if self.prompt_recovery {
+            let master = master_edits::inspect_update(self)?;
+            let home_ids = crate::home::recovery::pending(self)?;
+            if master.is_some() || !home_ids.is_empty() {
+                self.master_recovery = master.unwrap_or_default();
+                self.master_recovery.home_ids = home_ids;
+                return Ok(());
+            }
+        }
         self.master_recovery = master_edits::synchronize(self, false)?;
+        self.refresh_master_cache()
+    }
+    pub fn refresh_master_cache(&self) -> Result<()> {
         let master = self.master_path()?;
         let name = master
             .file_name()
@@ -168,6 +183,11 @@ impl AtelierContext {
         }
         Ok(())
     }
+    /// Attach a reader without applying recovery or committing settings.
+    pub fn reader(&self, game: &Path) -> Result<Self> {
+        self.connected(self.server, self.settings.clone(), Some(game))
+    }
+
     pub fn connect_game(&mut self, game_path: Option<&Path>) -> Result<()> {
         let lock = self.operation_lock.clone();
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());

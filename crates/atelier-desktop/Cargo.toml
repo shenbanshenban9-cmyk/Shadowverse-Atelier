@@ -26,6 +26,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 
 [dev-dependencies]
 atelier-unity = { path = "../atelier-unity" }
+data-encoding = "2"
+md-5 = "0.10"
 rusqlite = { version = "0.37", features = ["bundled"] }
 zip = { version = "4", default-features = false }
 

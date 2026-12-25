@@ -1,5 +1,13 @@
 # 构建与校验
 
+## Windows 1.2
+
+从仓库根目录运行 `python maintenance/build-native-release.py`，再运行 `python maintenance/verify-native-release.py`。依赖、输出路径和检查命令见 [Windows 1.2 构建](../BUILD-1.2.md)。
+
+## 旧版 1.1.1
+
+以下步骤用于 [1.1.1 版本的源码](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/tree/v1.1.1)。
+
 在项目根目录执行 `python maintenance/build-release.py`，再执行 `python maintenance/verify-release.py`。
 
 构建脚本会从 `docs/release` 补齐说明文件，从 `desktop_app/编码器许可证` 补齐现有许可证，再生成 EXE、Windows ZIP、安装器和 SHA256.txt。输出目录为本项目的 `release-v1.1-fix`，缓存为 `.work/build`。

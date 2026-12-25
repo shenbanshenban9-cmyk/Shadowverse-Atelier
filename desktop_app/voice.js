@@ -33,7 +33,7 @@ function drawVoice(j,element){
   ctx.moveTo(x,canvas.height/2-height);ctx.lineTo(x,canvas.height/2+Math.max(1,height));
  }
  ctx.stroke();element.querySelector('output').value=Math.round(state.gain*100)+'%';
- element.querySelector('.voice-status').textContent=state.dirty?'音量已调整 · 待写入':changes[j]?'新音频 · 可直接试听 · 待写入':'';
+ element.querySelector('.voice-status').textContent=state.dirty?'音量已调整 · 待写入':changes[j]?'新音频 · 待写入':'';
 }
 async function initVoices(){
  const generation=voiceGeneration;

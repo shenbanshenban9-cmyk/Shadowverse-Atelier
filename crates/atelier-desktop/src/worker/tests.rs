@@ -389,6 +389,7 @@ fn worker_replaces_and_restores_a_single_voice() -> Result<()> {
 fn worker_round_trips_stages_and_homes() -> Result<()> {
     use atelier_core::stages::StageRecipe;
     use atelier_master::crypto::decrypt_bytes;
+    use md5::Digest;
     use std::collections::BTreeMap;
     let temp = tempfile::tempdir()?;
     let root = temp.path().canonicalize()?;
@@ -408,15 +409,22 @@ fn worker_round_trips_stages_and_homes() -> Result<()> {
             fs::write(&master, bytes)?;
             continue;
         }
-        let hash = format!("ABworkshop{i}");
+        if !name.ends_with(".pck") {
+            bytes = decrypt_bytes(&bytes, &key, 7)?;
+        }
+        // Recovery identifies official home art by its on-disk content ID.
+        let hash = if name.starts_with("Prefabs/UI/HomeIllustration/hi_") {
+            data_encoding::BASE32_NOPAD.encode(&md5::Md5::digest(&bytes))
+        } else {
+            format!("ABworkshop{i}")
+        };
         db.execute(
             "INSERT INTO a VALUES (?1,?2,?3,7)",
             rusqlite::params![i + 1, name, hash],
         )?;
-        if !name.ends_with(".pck") {
-            bytes = decrypt_bytes(&bytes, &key, 7)?;
-        }
-        let path = persistent.join("dat/AB").join(hash);
+        let folder = persistent.join("dat").join(&hash[..2]);
+        fs::create_dir_all(&folder)?;
+        let path = folder.join(hash);
         fs::write(&path, bytes)?;
         paths.insert(name, path);
     }

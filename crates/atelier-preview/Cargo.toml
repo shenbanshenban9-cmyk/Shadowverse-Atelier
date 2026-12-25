@@ -1,0 +1,13 @@
+[package]
+name = "atelier-preview"
+version = "1.2.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+atelier-tex = { path = "../atelier-tex" }
+
+[lints]
+workspace = true

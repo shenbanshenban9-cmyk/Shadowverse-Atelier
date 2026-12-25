@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 #[serde(rename_all = "camelCase")]
 pub struct CardEntry {
     pub id: i64,
+    #[serde(skip)]
+    pub printing_id: Option<i64>,
     pub pack: String,
     pub pack_id: i64,
     pub name: String,
@@ -86,18 +88,24 @@ pub fn load_catalog(master_bytes: &[u8]) -> Result<Vec<CardEntry>> {
             .unwrap_or_default()
     };
     let mut entries = Vec::new();
-    for base in BaseCardMaster::read(&master)? {
+    for base in BaseCardMaster::catalog_rows(&master, &cards)? {
         let id = base.id;
         let Some(card) = cards.get(&id) else { continue };
         let pack_id = card.pack;
         let name = labels
-            .get(texts.get(&id).map(String::as_str).unwrap_or_default())
+            .get(
+                texts
+                    .get(&card.text)
+                    .map(String::as_str)
+                    .unwrap_or_default(),
+            )
             .or_else(|| labels.get(&format!("CN_{id}")))
             .cloned()
             .unwrap_or_else(|| id.to_string());
         let linked = base.catalog_links().chain([id]).collect::<BTreeSet<_>>();
         entries.push(CardEntry {
             id,
+            printing_id: (card.base != id && pack_id < 80000).then_some(id),
             pack_id,
             name,
             pack: labels
@@ -118,7 +126,13 @@ pub fn load_catalog(master_bytes: &[u8]) -> Result<Vec<CardEntry>> {
                 .collect(),
             actions: BTreeMap::new(),
             catalog_stats: base.stats,
-            catalog_rules: rule_hash(rules.get(&id).map(Vec::as_slice).unwrap_or_default())?,
+            catalog_rules: rule_hash(
+                rules
+                    .get(&id)
+                    .or_else(|| rules.get(&card.base))
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+            )?,
             catalog_ids: vec![],
             catalog_packs: vec![],
             catalog_names: vec![],
@@ -142,6 +156,7 @@ pub fn update_catalog(cards: &mut [CardEntry]) {
             continue;
         }
         let key = json!([
+            c.printing_id,
             c.name,
             c.typ,
             c.job,
@@ -264,6 +279,47 @@ pub fn voice_label(
 mod tests {
     use super::*;
     use crate::MASTER;
+    #[test]
+    fn shared_base_only_adds_the_collectible_group_head() {
+        use rmpv::Value as Cell;
+        let master = MasterMemory::parse(MASTER).unwrap();
+        let mut rows = master.table(CardMaster::TABLE).unwrap();
+        let first = rows
+            .iter()
+            .find(|r| r[0].as_i64() == Some(10734120))
+            .unwrap()
+            .clone();
+        // Even a reprint that reuses the entire art and text must stay selectable.
+        for (id, group, state, pack) in [
+            (10834120, 10834120, 0, 10008),
+            (10834121, 10834120, 1, 10008),
+            (70834120, 10834120, 3, 10008),
+            (86834120, 86834120, 0, 81001),
+        ] {
+            let Cell::Array(mut row) = first.clone() else {
+                panic!()
+            };
+            row[CardMaster::ID] = Cell::from(id);
+            row[CardMaster::GROUP] = Cell::from(group);
+            row[CardMaster::STATE] = Cell::from(state);
+            row[CardMaster::PACK] = Cell::from(pack);
+            rows.push(Cell::Array(row));
+        }
+        let mut raw = Vec::new();
+        rmpv::encode::write_value(&mut raw, &Cell::Array(rows)).unwrap();
+        let data = master.replace_table_block(CardMaster::TABLE, &raw).unwrap();
+        let cards = load_catalog(&data).unwrap();
+        assert_eq!(cards.len(), 4);
+        let print = &cards[3];
+        assert_eq!(print.id, 10834120);
+        assert_eq!(print.pack_id, 10008);
+        assert_eq!(print.name, cards[0].name);
+        assert_eq!(print.catalog_stats, cards[0].catalog_stats);
+        assert_eq!(print.catalog_rules, cards[0].catalog_rules);
+        assert!(!print.catalog_hidden && !cards[0].catalog_hidden);
+        assert!(!print.catalog_ids.contains(&cards[0].id));
+    }
+
     #[test]
     fn catalog_primary_icons_and_reset() {
         let mut cards = load_catalog(MASTER).unwrap();

@@ -190,6 +190,12 @@ pub(crate) fn put_asset(
         .path
         .join(owner)
         .join(path.file_name().context("无效文件名")?);
-    tx.add_backup(backup, original_path(ctx, name)?);
+    let source = match owner.strip_prefix("主界面-").and_then(|s| s.parse().ok()) {
+        Some(id) if name == crate::home::resource(id) => {
+            crate::home::recovery::backup_source(ctx, id)?
+        }
+        _ => original_path(ctx, name)?,
+    };
+    tx.add_backup(backup, source);
     tx.put(path.clone(), data)
 }

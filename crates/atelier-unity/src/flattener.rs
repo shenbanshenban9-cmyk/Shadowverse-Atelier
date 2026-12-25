@@ -116,7 +116,9 @@ pub fn flatten_bundle(bundle: &mut BundleArchive) -> Result<()> {
         if !root.compatible(file) {
             return Err(Error::Invalid("CAB version/platform mismatch"));
         }
-        if file.ref_types != 0 {
+        // empty_like keeps the root table and its script offsets. Added CABs
+        // would require combining distinct managed type tables.
+        if index != 0 && file.ref_types != 0 {
             return Err(Error::Invalid("managed reference types"));
         }
         let mut map = HashMap::new();
@@ -135,6 +137,54 @@ pub fn flatten_bundle(bundle: &mut BundleArchive) -> Result<()> {
         }
         ids.push(map);
     }
+    let root_name = bundle.files[root_index].name.clone();
+    let root_res_name = format!("{root_name}.resS");
+    let is_res = |entry: &crate::BundleEntry| {
+        !entry.is_serialized() && entry.name.to_ascii_lowercase().ends_with(".ress")
+    };
+    let merge_streams = {
+        let mut res = bundle.files.iter().filter(|entry| is_res(entry));
+        let first = res.next();
+        first.is_some()
+            && (res.next().is_some() || !first.unwrap().name.eq_ignore_ascii_case(&root_res_name))
+    };
+    let mut stream_remap: HashMap<String, (u64, String)> = HashMap::new();
+    let mut res_flags = 0u32;
+    if merge_streams {
+        // Put the root CAB's own .resS first so its offsets stay unchanged.
+        let mut res_indices: Vec<_> = bundle
+            .files
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| is_res(entry))
+            .map(|(index, _)| index)
+            .collect();
+        res_indices.sort_by_key(|&index| {
+            !bundle.files[index]
+                .name
+                .eq_ignore_ascii_case(&root_res_name)
+        });
+        let target_path = format!("archive:/{root_name}/{root_res_name}");
+        let mut offset = 0u64;
+        for index in res_indices {
+            let entry = &bundle.files[index];
+            if res_flags == 0 {
+                res_flags = entry.flags;
+            }
+            if offset != 0 {
+                let pad = (16 - (offset % 16)) % 16;
+                offset = offset
+                    .checked_add(pad)
+                    .ok_or(Error::Limit("merged stream size"))?;
+            }
+            let start = offset;
+            offset = offset
+                .checked_add(entry.data.len() as u64)
+                .ok_or(Error::Limit("merged stream size"))?;
+            stream_remap.insert(base(&entry.name), (start, target_path.clone()));
+        }
+    }
+
     let mut merged = root.empty_like();
     let mut external_ids = HashMap::new();
     let mut size = 0;
@@ -187,6 +237,32 @@ pub fn flatten_bundle(bundle: &mut BundleArchive) -> Result<()> {
             };
             let mut tree = file.read_tree(pid)?;
             visit_pptrs_mut(&mut tree, &mut map)?;
+            if merge_streams
+                && (obj.class_id == ClassId::TEXTURE_2D || obj.class_id == ClassId::MESH)
+            {
+                if let Some(stream) = tree.optional_mut("m_StreamData") {
+                    let key = stream
+                        .optional("path")
+                        .and_then(|v| v.as_str().ok())
+                        .filter(|s| !s.is_empty())
+                        .map(base);
+                    if let Some((base_off, new_path)) = key.and_then(|k| stream_remap.get(&k)) {
+                        let cur_off = stream
+                            .optional("offset")
+                            .and_then(|v| v.as_i64().ok())
+                            .unwrap_or(0);
+                        let next_off = (cur_off as u64)
+                            .checked_add(*base_off)
+                            .ok_or(Error::Limit("merged stream offset"))?;
+                        if let Some(off) = stream.optional_mut("offset") {
+                            off.set_i64(i64::try_from(next_off)?)?;
+                        }
+                        if let Some(path) = stream.optional_mut("path") {
+                            path.set_str(new_path)?;
+                        }
+                    }
+                }
+            }
             let body = write_tree(&tree)?;
             size = check(size + body.len(), MAX_DATA, "merged bodies")?;
             objects.push((
@@ -208,10 +284,45 @@ pub fn flatten_bundle(bundle: &mut BundleArchive) -> Result<()> {
     for &id in verified.objects.keys() {
         verified.read_tree(id)?;
     }
-    bundle.files[root_index].data = encoded;
-    let mut tail = bundle.files.split_off(root_index + 1);
-    tail.retain(|entry| !entry.is_serialized());
-    bundle.files.append(&mut tail);
+    // Everything above is fallible. Commit the replacement entries only now so
+    // a failed flatten leaves the caller's bundle byte-for-byte intact.
+    let old_entries = std::mem::take(&mut bundle.files);
+    let root_flags = old_entries[root_index].flags;
+    let mut encoded = Some(encoded);
+    let mut other_entries = Vec::with_capacity(old_entries.len());
+    let mut res_entries = Vec::new();
+    for (index, entry) in old_entries.into_iter().enumerate() {
+        if index == root_index {
+            other_entries.push(crate::BundleEntry {
+                name: root_name.clone(),
+                flags: root_flags,
+                data: encoded.take().expect("root index appears once"),
+            });
+        } else if is_res(&entry) {
+            res_entries.push(entry);
+        } else if entry.name.eq_ignore_ascii_case(&root_name) || !entry.is_serialized() {
+            other_entries.push(entry);
+        }
+    }
+    if merge_streams {
+        res_entries.sort_by_key(|entry| !entry.name.eq_ignore_ascii_case(&root_res_name));
+        let mut merged_res = Vec::new();
+        for entry in res_entries {
+            if !merged_res.is_empty() {
+                let pad = (16 - (merged_res.len() % 16)) % 16;
+                merged_res.resize(merged_res.len() + pad, 0);
+            }
+            merged_res.extend_from_slice(&entry.data);
+        }
+        other_entries.push(crate::BundleEntry {
+            name: root_res_name,
+            flags: res_flags,
+            data: merged_res,
+        });
+    } else {
+        other_entries.extend(res_entries);
+    }
+    bundle.files = other_entries;
     Ok(())
 }
 

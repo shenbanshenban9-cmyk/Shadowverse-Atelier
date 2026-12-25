@@ -22,7 +22,7 @@ def instance_guard():
         kernel.CloseHandle.argtypes=[ctypes.c_void_p];kernel.CloseHandle(handle)
         user=ctypes.windll.user32
         user.FindWindowW.argtypes=[ctypes.c_wchar_p,ctypes.c_wchar_p];user.FindWindowW.restype=ctypes.c_void_p
-        window=user.FindWindowW(None,'影之工坊 v1.1.1')
+        window=user.FindWindowW(None,'影之工坊 v1.2.0')
         if window:
             user.ShowWindow.argtypes=[ctypes.c_void_p,ctypes.c_int];user.ShowWindow(window,9)
             user.SetForegroundWindow.argtypes=[ctypes.c_void_p];user.SetForegroundWindow(window)
@@ -71,6 +71,7 @@ def main():
             results.append({'editorError':traceback.format_exc()})
         (workshop.DATA/'resource-test.json').write_text(json.dumps(results,ensure_ascii=False),'utf8')
         return
+
     server=workshop.ThreadingHTTPServer(('127.0.0.1',0),workshop.Handler)
     worker=threading.Thread(target=server.serve_forever,daemon=True)
     worker.start()
@@ -94,8 +95,61 @@ def main():
 
         def transfer_progress(self):
             return self.transfer_state
+        link=None
+        def mod_link(self,op,keys,ip,serial):
+            import mod_link
+            try:
+                if op in ('list','inbox'):
+                    rows=[]
+                    for p in sorted(mod_link.inbox(workshop).glob('*.zip'),key=lambda p:p.stat().st_mtime,reverse=True):
+                        try:rows.append(mod_link.presentation(workshop,p) if op=='inbox' else mod_link.summary(p))
+                        except Exception:pass
+                    return dict(ips=mod_link.addresses(),rows=rows)
+                if op=='poll':return self.link.status()
+                if op in ('accept','decline'):return self.link.decide(ip,op=='accept')
+                if op=='close':
+                    if self.link:self.link.stop.set()
+                    return {}
+                if not self.transfer_guard.acquire(blocking=False):return dict(error='已有任务正在执行')
+                try:
+                    if op=='queue':return self.link.queue(keys)
+                    if op=='start':
+                        if self.link:self.link.stop.set()
+                        def progress(percent,label):self.transfer_state=dict(percent=round(percent),label=label)
+                        self.link=mod_link.Link(workshop,keys,ip,progress,serial)
+                        return dict(qr=self.link.qr,warnings=self.link.warnings)
+                    mod_link.handle(workshop,ip,op,keys)
+                    return {}
+                finally:self.transfer_guard.release()
+            except Exception as e:return dict(error=str(e) or '处理模组失败 · '+type(e).__name__)
+        def usb_devices(self):
+            import android_transfer
+            try:return dict(devices=android_transfer.devices())
+            except Exception as e:return dict(error=str(e))
+        def usb_send(self,serial,keys):
+            import android_transfer
+            if not self.transfer_guard.acquire(blocking=False):return dict(error='已有任务正在执行')
+            try:
+                def progress(percent,label):
+                    self.transfer_state=dict(percent=round(percent),label=label)
+                progress(1,'正在检查设备')
+                return android_transfer.send(workshop,serial,keys,progress)
+            except Exception as e:return dict(error=str(e))
+            finally:self.transfer_guard.release()
+        def usb_status(self,serial,token):
+            import android_transfer
+            try:return android_transfer.status(serial,token)
+            except Exception:return ''
+        def mod_favorites(self,server,keys):
+            import server_profiles
+            with workshop.lock:
+                if server!=workshop.SERVER or not isinstance(keys,list) or not all(isinstance(x,str) and len(x)<=40 for x in keys):
+                    raise ValueError('请刷新模组列表')
+                from rust_service import commit
+                commit(workshop, 'mod-favorites', {'keys':keys})
+                return True
         def transfer(self, action, groups, single):
-            from config_pack import execute
+            from rust_service import commit
             if not self.transfer_guard.acquire(blocking=False):
                 raise ValueError('已有任务正在执行')
             from error_report import begin,finish,record
@@ -108,12 +162,18 @@ def main():
                 if action in ('export','import'):
                     save=action=='export'
                     mode=webview.FileDialog.SAVE if save else webview.FileDialog.OPEN
-                    selected=window.create_file_dialog(mode,save_filename=(str(single or '影之工坊配置')+'.zip') if save else '',
+                    title='影之工坊模组合集-'+str(len(single)) if isinstance(single,list) else str(single or '影之工坊配置')
+                    selected=window.create_file_dialog(mode,save_filename=(title+'.zip') if save else '',
                         file_types=('影之工坊 ZIP (*.zip)',) if save else ('影之工坊 ZIP (*.zip)','旧版配置 (*.svatelier)'))
                     if not selected:return dict(cancelled=True)
                     path=Path(selected if isinstance(selected,str) else selected[0])
                     if save and not path.suffix:path=path.with_suffix('.zip')
-                result=execute(workshop,action,groups,single,path,status)
+                import json
+                scope=single if isinstance(single,list) or single is None else int(single)
+                with workshop.lock:
+                    result=json.loads(commit(workshop, 'mod-transfer', dict(
+                        action=action, groups=groups, single=scope, path=str(path) if path else None,
+                    )))
                 if action in ("import","restore") and workshop.P is not None:
                     workshop.refresh_card_names(workshop.assets[workshop.MASTER][0].read_bytes())
                 status(100,result)
@@ -174,7 +234,7 @@ def main():
             window.native.Invoke(Action(reveal))
             window.show()
     startup=Startup()
-    window=webview.create_window('影之工坊 v1.1.1',f'http://127.0.0.1:{server.server_port}/{workshop.TOKEN}/',
+    window=webview.create_window('影之工坊 v1.2.0',f'http://127.0.0.1:{server.server_port}/{workshop.TOKEN}/',
         width=1440,height=960,min_size=(1000,700),background_color='#FFFFFF',hidden=False,js_api=startup)
     def prepare_window():
         # Keep WebView2 rendering during startup while the window is visually hidden.
@@ -236,16 +296,16 @@ def main():
                 wait("view==='stages'&&main.querySelectorAll('.stage-grid button').length>0")
                 report['stageButtons']=window.evaluate_js("main.querySelectorAll('.stage-grid button').length")
                 results=[]
-                for stage in (1,3,501):
+                for stage in dict.fromkeys([workshop.stages.ids[0], workshop.stages.ids[len(workshop.stages.ids)//2], workshop.stages.ids[-1]]):
                     begin=time.monotonic();window.evaluate_js(f'openStage({stage})')
                     wait("view==='stage'&&!!main.querySelector('#stageCanvas')&&!main.querySelector('#file').disabled")
                     width=window.evaluate_js("main.querySelector('#stageCanvas').width")
                     if not width:raise AssertionError('画布尺寸为空')
                     results.append(dict(stage=stage,simpleReady=round(time.monotonic()-begin,2)))
-                    if stage==1:
-                        window.evaluate_js("main.querySelector('#mode').selectedIndex=1;main.querySelector('#mode').dispatchEvent(new Event('change'))")
-                        wait("main.querySelector('#layer').options.length>0&&!main.querySelector('#file').disabled")
-                        results[-1]['normalMaterialReady']=True
+                    wait("main.querySelector('#installed').naturalWidth>0 && !main.querySelector('#compatibility').disabled", 20)
+                    if not window.evaluate_js("main.querySelector('#compatibilitySize').options.length>0 && main.querySelector('#compatibilityResolution').hidden===!main.querySelector('#compatibility').checked"):
+                        raise AssertionError('背景兼容模式控件状态异常')
+                    results[-1]['compatibilityReady']=True
                     window.evaluate_js('back()');wait("view==='stages'")
                 report['results']=results;report['ok']=True
             except Exception:

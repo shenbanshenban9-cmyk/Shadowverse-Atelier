@@ -1,6 +1,10 @@
 //! Workshop ZIPs. A manifest addresses logical resources, never filesystem paths.
+mod android;
 mod export;
+pub use android::export_android;
 mod import;
+mod incoming;
+pub mod suspended;
 use crate::{
     backup::{owner_backup, reject_links},
     card_layers, cards,
@@ -16,6 +20,7 @@ use atelier_master::{
     catalog::load_catalog,
     rename,
 };
+pub use incoming::apply_android_inbox;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -127,6 +132,7 @@ fn selected(
     }
     Ok(owners)
 }
+#[derive(Clone)]
 struct Record {
     owner: String,
     name: String,
@@ -164,9 +170,18 @@ fn records(
     single: Option<i64>,
     cross: bool,
 ) -> Result<Vec<Record>> {
+    owner_records(ctx, selected(ctx, scope, single)?, single, cross)
+}
+
+fn owner_records(
+    ctx: &AtelierContext,
+    owners: impl IntoIterator<Item = String>,
+    single: Option<i64>,
+    cross: bool,
+) -> Result<Vec<Record>> {
     let mut rows = vec![];
     let roots = ctx.backup_roots();
-    for owner in selected(ctx, scope, single)? {
+    for owner in owners {
         if cross && single.map(|i| i.to_string()).as_deref() != Some(&owner) {
             continue;
         }
@@ -182,10 +197,26 @@ fn records(
             } else {
                 owner_backup(ctx, &owner, &a.path)
             };
+            if !cross && backup.is_none() {
+                if let Some(n) = id(&owner, "主界面-").filter(|&n| name == home::resource(n)) {
+                    backup = home::recovery::image_backup(ctx, n)?;
+                }
+            }
             if name == MASTER {
-                backup = backup.or_else(|| legacy_master(ctx, &owner));
-                if backup.is_some() {
-                    backup = master_edits::baseline_path(ctx)?.or(backup);
+                if let Some(n) = id(&owner, "主界面-") {
+                    // A previous release's translations are not a baseline for
+                    // a newly downloaded master, even for the same home ID.
+                    if backup.is_some()
+                        || home::recovery::tracked_text(&master_edits::read_state(ctx)?, n)
+                            .is_some()
+                    {
+                        backup = master_edits::baseline_path(ctx)?.or(backup);
+                    }
+                } else {
+                    backup = backup.or_else(|| legacy_master(ctx, &owner));
+                    if backup.is_some() {
+                        backup = master_edits::baseline_path(ctx)?.or(backup);
+                    }
                 }
             }
             if let Some(backup) = backup {
@@ -262,6 +293,7 @@ fn commit(
 fn restore(
     ctx: &mut AtelierContext,
     rows: Vec<Record>,
+    mut homes: BTreeSet<u32>,
     progress: &mut Progress<'_>,
 ) -> Result<usize> {
     let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
@@ -270,6 +302,10 @@ fn restore(
     let mut clear = BTreeSet::new();
     for (i, row) in rows.iter().enumerate() {
         progress(0.75 * i as f32 / rows.len() as f32, &row.owner);
+        if let Some(n) = id(&row.owner, "主界面-") {
+            homes.insert(n);
+            continue;
+        }
         let path = &asset(ctx, &row.name)?.path;
         let old = fs::read(&row.backup)?;
         let current = tx.current(path)?;
@@ -297,8 +333,17 @@ fn restore(
             clear.insert(n);
         }
     }
+    for n in homes {
+        if home::prepare_restore(ctx, &mut tx, n)? {
+            owners.insert(format!("主界面-{n}"));
+        }
+    }
     for n in clear {
         stages::clear_recipes(ctx, &mut tx, n)?;
+    }
+    if !owners.is_empty() && owners.iter().all(|key| id(key, "主界面-").is_some()) {
+        master_edits::stage_home_removal(ctx, &mut tx, &owners)?;
+        owners.clear();
     }
     commit(ctx, &mut tx, owners, progress)
 }
@@ -318,6 +363,9 @@ pub fn execute_pack_transfer(
         "请选择卡牌或背景"
     );
     let archive = || archive_path.context("缺少配置包文件名");
+    if action == PackAction::Export && scope.homes && single_card.is_none() {
+        home::recovery::ensure_exportable(ctx, None)?;
+    }
     let n = match action {
         PackAction::Export => export::write(
             ctx,
@@ -330,7 +378,17 @@ pub fn execute_pack_transfer(
             import::read(ctx, scope, single_card, archive()?, false, &mut progress)?
         }
         PackAction::Restore => {
-            restore(ctx, records(ctx, scope, single_card, false)?, &mut progress)?
+            let homes = if scope.homes && single_card.is_none() {
+                home::recovery::pending(ctx)?.into_iter().collect()
+            } else {
+                BTreeSet::new()
+            };
+            restore(
+                ctx,
+                records(ctx, scope, single_card, false)?,
+                homes,
+                &mut progress,
+            )?
         }
     };
     progress(1., "完成");
@@ -357,4 +415,163 @@ pub(crate) fn export_card(
 }
 pub(crate) fn import_cross(ctx: &mut AtelierContext, path: &Path) -> Result<usize> {
     import::read(ctx, CARDS, None, path, true, &mut |_, _| {})
+}
+
+/// A shelf selection refers to exact backup owners, never an expanded catalogue group.
+pub fn transfer_selection(
+    ctx: &mut AtelierContext,
+    scope: PackScope,
+    keys: &BTreeSet<String>,
+    path: Option<&Path>,
+) -> Result<usize> {
+    ensure!(
+        !keys.is_empty() && (path.is_some() || keys.len() == 1),
+        "请选择要处理的模组"
+    );
+    let lock = ctx.operation_lock.clone();
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if path.is_some() && scope.homes {
+        home::recovery::ensure_exportable(ctx, Some(keys))?;
+    }
+    let rows: Vec<_> = records(ctx, scope, None, false)?
+        .into_iter()
+        .filter(|r| keys.contains(&r.owner))
+        .collect();
+    if path.is_none() && scope.homes {
+        if let Some(n) = keys.iter().next().and_then(|key| id(key, "主界面-")) {
+            return restore(ctx, rows, BTreeSet::from([n]), &mut |_, _| {});
+        }
+    }
+    ensure!(
+        rows.iter()
+            .map(|r| r.owner.clone())
+            .collect::<BTreeSet<_>>()
+            == *keys,
+        "模组已变化，请刷新"
+    );
+    match path {
+        Some(zip) => export::write(ctx, rows, zip, None, &mut |_, _| {}),
+        None => restore(ctx, rows, BTreeSet::new(), &mut |_, _| {}),
+    }
+}
+pub fn save_favorites(ctx: &AtelierContext, keys: &[String]) -> Result<()> {
+    ensure!(keys.iter().all(|s| s.len() <= 40), "无效的收藏项");
+    crate::transaction::atomic_write(
+        &ctx.data_dir.join("mod-favorites.json"),
+        &serde_json::to_vec(keys)?,
+    )
+}
+
+pub fn installed(
+    ctx: &AtelierContext,
+    only: Option<&str>,
+) -> Result<std::collections::BTreeMap<String, (u64, BTreeSet<&'static str>)>> {
+    use master_edits::EditKind;
+    use std::collections::BTreeMap;
+    let scope = PackScope {
+        cards: true,
+        homes: true,
+        stages: true,
+    };
+    let mut out = BTreeMap::new();
+    let rows = match only {
+        Some(key) => {
+            ensure!(
+                ["", "战场-", "主界面-"]
+                    .iter()
+                    .any(|p| id(key, p).is_some_and(|n| n > 0)),
+                "模组编号无效"
+            );
+            owner_records(ctx, [key.to_owned()], None, false)?
+        }
+        None => records(ctx, scope, None, false)?,
+    };
+    let tracked = if rows.iter().any(|r| r.name == MASTER) {
+        let state = master_edits::read_state(ctx)?;
+        (state.applied_sha == digest(&fs::read(ctx.master_path()?)?)).then_some(state)
+    } else {
+        None
+    };
+    for row in rows {
+        let path = &asset(ctx, &row.name)?.path;
+        let tag = |kind: &EditKind| match kind {
+            EditKind::CardName => "卡名",
+            EditKind::SummonName => "召唤物",
+            EditKind::LeaderText | EditKind::HomeText => "台词",
+            EditKind::Field => "战场取景",
+        };
+        let mut labels = BTreeSet::new();
+        if row.name == MASTER {
+            if let Some(state) = &tracked {
+                for e in state.entries.values().filter(|e| e.owner == row.owner) {
+                    labels.insert(tag(&e.kind));
+                }
+            }
+            if labels.is_empty() {
+                let current = fs::read(path)?;
+                let old = fs::read(&row.backup)?;
+                if current != old {
+                    for e in master_edits::differences(ctx, &row.owner, &old, &current)? {
+                        labels.insert(tag(&e.kind));
+                    }
+                }
+            }
+        } else {
+            let same = fs::metadata(path)?.len() == fs::metadata(&row.backup)?.len()
+                && fs::read(path)? == fs::read(&row.backup)?;
+            if same {
+                continue;
+            }
+            let label = if row.name.ends_with(".pck") {
+                use atelier_audio::pck::media_slots;
+                if media_slots(&fs::read(path)?)? == media_slots(&fs::read(&row.backup)?)? {
+                    continue;
+                }
+                "语音"
+            } else if row.owner.starts_with("战场-") {
+                "战斗背景"
+            } else if row.owner.starts_with("主界面-") {
+                "主界面画面"
+            } else if row.name.contains("Header/") {
+                "横幅"
+            } else if row.name.contains("IconCrest/") || row.name.contains("Emblem/") {
+                "纹章与信仰"
+            } else if ctx
+                .cards
+                .iter()
+                .find(|c| c.id.to_string() == row.owner)
+                .is_some_and(|c| {
+                    cards::variant_faces(ctx, c)
+                        .iter()
+                        .any(|f| cards::foil_name(ctx, &f.art).as_ref() == Some(&row.name))
+                })
+            {
+                "闪卡"
+            } else {
+                "卡面"
+            };
+            labels.insert(label);
+        }
+        if !labels.is_empty() {
+            let t = fs::metadata(path)?
+                .modified()?
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs();
+            let (stamp, tags) = out.entry(row.owner).or_insert((0, BTreeSet::new()));
+            *stamp = t.max(*stamp);
+            tags.extend(labels);
+        }
+    }
+    if only.is_none_or(|k| k.starts_with("主界面-")) {
+        for n in home::recovery::pending(ctx)? {
+            let key = format!("主界面-{n}");
+            if only.is_none_or(|k| k == key) {
+                out.entry(key)
+                    .or_insert_with(|| (0, BTreeSet::new()))
+                    .1
+                    .insert("主界面待恢复");
+            }
+        }
+    }
+    Ok(out)
 }

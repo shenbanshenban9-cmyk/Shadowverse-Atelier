@@ -49,6 +49,29 @@ def camera_basis(stage):
         tr=tr.m_Father.read() if tr.m_Father.m_PathID else None
     return result
 
+def installed_view(stage,width=1280):
+    """Reverse project the installed skybox when an old mod has no crop recipe."""
+    import workshop as w
+    from UnityPy.export.Texture2DConverter import parse_image_data
+    scene=w.load_bundle(f'Scenes/BGb{stage:05}_Reduction')
+    cube=next((c for c in (o.read() for o in scene.objects if o.type.name=='Cubemap') if c.m_Name=='CraftStageBackdrop'),None)
+    if cube is None:return None
+    size=cube.m_Width
+    height=width*9//16
+    a,b=np.meshgrid((np.arange(width,dtype='f')+.5-width/2)*2/height,(height/2-.5-np.arange(height,dtype='f'))*2/height)
+    rays=np.stack([a,b,np.full_like(a,math.sqrt(3))],axis=-1)@camera_basis(stage).T.astype('f')
+    major=np.argmax(abs(rays),axis=-1)
+    rays/=np.max(abs(rays),axis=-1,keepdims=True)
+    x,y,z=rays.transpose(2,0,1)
+    out=np.empty((height,width,3),np.uint8)
+    chunk=len(cube.image_data)//6
+    for i,(u,v) in enumerate([(-z,-y),(z,-y),(x,z),(x,-z),(x,-y),(-x,-y)]):
+        mask=(major==i//2)&((rays[:,:,i//2]<0)==bool(i%2))
+        if not mask.any():continue
+        face=parse_image_data(cube.image_data[i*chunk:(i+1)*chunk],size,size,cube.m_TextureFormat,(2022,3,62,1),5,flip=False)
+        out[mask]=cv2.remap(np.asarray(face.convert('RGB')),(u+1)*(size/2)-.5,(v+1)*(size/2)-.5,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)[mask]
+    buf=io.BytesIO();Image.fromarray(out).save(buf,'PNG');return buf.getvalue()
+
 def project_faces(raw,stage,size=1024,compatibility=False):
     rgb=np.asarray(Image.open(io.BytesIO(raw)).convert('RGB').convert('RGBA'))
     h,w=rgb.shape[:2];basis=camera_basis(stage)

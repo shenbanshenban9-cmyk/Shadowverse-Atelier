@@ -1,0 +1,205 @@
+body.in-shelf{--accent:#2857ef;background:#fff;color:#151e30;color-scheme:light}
+
+.in-shelf main{padding-top:24px;padding-bottom:124px}
+.ms-shell button,.ms-shell select{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:9px;color:#273751;background:white;border:1px solid #d6ddea;padding:9px 14px;font:550 14px/1.45 "Microsoft YaHei",sans-serif;white-space:nowrap;transition:background .18s,color .18s,border-color .18s,transform .18s;box-shadow:none}
+.ms-shell [hidden]{display:none!important}
+.ms-shell button:hover{background:#eff4ff;border-color:#b9caeb;color:#1946cb;transform:translateY(-1px)}
+.ms-shell button:active{transform:scale(.97)}
+.ms-shell button:disabled{opacity:.42;cursor:default;transform:none}
+.ms-shell :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ms-shell svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex:none}
+.ms-head,.ms-nav,.ms-dock,.ms-head label{display:flex;align-items:center;gap:12px}
+.ms-head{margin:0 0 22px}
+.ms-head h1{color:#15213a;font-size:25px;font-weight:700;letter-spacing:.02em;margin:0 auto 0 8px}
+.ms-head label{margin:0;gap:6px;background:#f7f9fc;border-radius:10px;border:1px solid #dde4ee;padding:0 12px;color:#64748b}
+.ms-head input[type=search]{padding:9px 2px;width:clamp(160px,18vw,300px);background:transparent;border:none;color:#17213c;font-size:14px}
+.ms-head label:focus-within{border-color:var(--accent)}
+.ms-head input::placeholder{color:#67758a}
+.ms-head [data-do=import],.ms-dock [data-do=export]{background:var(--accent);color:white;font-weight:750;padding-inline:18px}
+.ms-head [data-do=import]:hover,.ms-dock [data-do=export]:hover{background:#1947d2;color:white}
+.ms-hero{isolation:isolate;position:relative;overflow:hidden;border-radius:18px;min-height:clamp(205px,25vh,305px);background:#edf3ff;display:flex;align-items:center;box-shadow:inset 0 0 0 1px #214cb015}
+.ms-hero>img{position:absolute;right:0;top:0;width:73%;height:100%;object-fit:cover;object-position:50% 34%;z-index:-2;animation:ms-reveal .55s ease-out}
+.ms-hero[data-group=cards]>img{object-position:50% 21%}
+.ms-hero:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#eff4ff 0%,#eff4ff 27%,#eff4fff2 39%,#eff4ffb5 49%,transparent 74%);z-index:-1}
+.ms-hero-text{padding:28px clamp(24px,3vw,60px);width:53%}
+.ms-kicker,.ms-caption small{font:600 12px/1.4 "Cascadia Mono",Consolas,monospace;letter-spacing:.12em;color:var(--accent)}
+.ms-kicker{display:flex;align-items:center;gap:12px}
+.ms-kicker:before{content:"";height:2px;width:28px;background:var(--accent)}
+.ms-hero h2{color:#15213a;font:700 clamp(28px,3.1vw,52px)/1.22 "Microsoft YaHei",sans-serif;letter-spacing:-.035em;margin:14px 0;overflow-wrap:anywhere;text-shadow:0 1px 10px #ffffffa0}
+.ms-hero p,.ms-alias{font-size:14px;line-height:1.6;color:#414f67;margin:6px 0;overflow-wrap:anywhere}
+.ms-nav{position:sticky;top:var(--shelf-top,0px);z-index:6;background:white;padding:12px 0;gap:6px;border-block:1px solid #e6eaf1;margin-bottom:20px}
+.ms-switch{display:grid;grid-template-columns:repeat(4,1fr);isolation:isolate;position:relative;background:#edf0f6;border-radius:13px;padding:4px;margin-right:auto;min-width:min(375px,41vw)}
+.ms-switch:before{content:'';position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/4);transform:translateX(calc(100% * var(--tab,0)));transition:transform .24s cubic-bezier(.25,.8,.25,1);background:white;border-radius:10px;box-shadow:0 1px 5px #1b3a6d25;z-index:-1}
+.ms-nav button,.ms-dock button:not([data-do=export]){border:0;background:none;color:#56637b}
+.ms-nav button span{font:12px Consolas,monospace}
+.ms-switch button[role=tab]{min-width:0;transform:none;background:none}
+.ms-switch button[aria-selected=true]{color:#204dd5;font-weight:750}
+.ms-nav button[aria-pressed=true]{background:#e9f0ff;color:#204dd5}
+.ms-nav select{margin-left:6px;cursor:pointer}
+.ms-track{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:22px 18px;padding:24px 0}
+.ms-track article{position:relative;min-width:0;border-radius:12px;background:white;box-shadow:0 3px 14px #14275010,0 0 0 1px #e1e6ef;animation:ms-deal .3s ease-out var(--delay) backwards}
+.ms-track.cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,178px),1fr))}
+.ms-track.cards .ms-poster{aspect-ratio:.75}
+.ms-track .ms-poster{display:block;position:relative;aspect-ratio:1.62;width:100%;padding:0;border:0;text-align:left;background:linear-gradient(135deg,#34313f,#20212e);overflow:hidden;border-radius:12px 12px 0 0}
+.ms-track .ms-poster:hover{transform:none}
+.ms-poster img,.ms-poster:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .35s}
+.ms-poster:after{content:"";background:linear-gradient(0deg,#080918f7,#080919a0 23%,transparent 56%)}
+.ms-poster:hover img{transform:scale(1.035)}
+.ms-track article.picked{outline:2px solid var(--accent);outline-offset:2px}
+.ms-caption{position:absolute;z-index:1;inset:auto 12px 13px;color:#fff;font:650 15px/1.42 "Microsoft YaHei",sans-serif;white-space:normal;overflow-wrap:anywhere;text-shadow:0 2px 5px #000}
+.ms-caption small{display:block;margin-bottom:4px;font-size:11px;color:#f6d4a6}
+.ms-track .ms-check{position:absolute;right:9px;top:9px;background:#0707197a;color:white;border:1.5px solid #ffffffce;padding:4px;border-radius:8px;backdrop-filter:blur(8px)}
+.ms-check[aria-pressed=false] svg{opacity:0}
+.ms-track .ms-check:hover{background:#151520ca}
+.ms-track .ms-check[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}
+.ms-dock{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:8;background:#fff;padding:10px 12px 10px 20px;border-radius:17px;border:1px solid #dfe5ef;box-shadow:0 8px 32px #14285729;white-space:nowrap}
+.ms-dock b{font-size:14px;color:var(--accent);border-right:1px solid #dce3ef;padding-right:18px}
+#ms-status:not(:empty){position:fixed;left:50%;transform:translateX(-50%);bottom:94px;background:#343443;color:white;border:1px solid #ffffff26;padding:10px 18px;z-index:9;border-radius:12px;font-size:14px;max-width:85vw;overflow-wrap:anywhere}
+.ms-empty{padding:14vh 0;text-align:center;color:#66738b}
+.ms-empty h2{color:#16223a}
+@keyframes ms-reveal{from{opacity:0;transform:scale(1.035)}}
+@keyframes ms-deal{from{opacity:0;transform:translateY(10px)}}
+.ms-caption small{display:flex;align-items:center;gap:7px;color:#fff}
+.ms-caption em{font:600 12px/1.5 "Microsoft YaHei",sans-serif;letter-spacing:.04em;background:#fffffff0;color:#172a46;text-shadow:none;border-radius:5px;padding:1px 6px}
+.ms-dock button:not([data-do=export]):hover{background:#f0f4ff;color:#1b4bd1}
+@media(max-width:850px){.ms-head,.ms-dock{flex-wrap:wrap;gap:6px}.ms-hero-text{width:83%}.ms-hero:before{background:linear-gradient(90deg,#eff4ff 10%,#eff4ffeb 65%,transparent)}.ms-nav{flex-wrap:wrap}.ms-nav button{padding-inline:9px}.ms-dock{max-width:96vw;justify-content:center;width:max-content}.ms-head h1{font-size:20px}}
+@media(prefers-reduced-motion:reduce){.ms-shell *,.ms-switch:before{animation:none!important;transition:none!important}}
+.ms-item-actions{container-type:inline-size;display:grid;grid-template-columns:1fr 1.16fr 1fr;align-items:center;padding:4px;position:relative}
+
+.ms-item-actions button{font-size:13px;gap:5px;background:transparent;border:0;padding:9px 2px;transform:none;color:#40516c}
+.ms-item-actions button:hover{transform:none}
+.ms-item-actions button svg{width:16px;height:16px}
+.ms-item-actions button[aria-pressed=true]{color:#965800}
+.ms-item-actions button[aria-pressed=true] svg{fill:#ffbb32;stroke:#ad6a00}
+.ms-track .ms-check:hover{color:white}
+
+.usb-dialog{width:min(480px,90vw);background:#fff}
+.usb-dialog h2{margin-top:0}
+.usb-dialog select{width:100%;max-width:100%}
+.usb-dialog p:empty{display:none}
+.usb-dialog p{color:#45546d;line-height:1.65;font-size:15px;overflow-wrap:anywhere}
+.usb-dialog div{display:flex;gap:10px}
+.usb-dialog button[value=refresh]{margin-right:auto}
+.usb-dialog button[value=send]{background:#2857ef;color:white}
+
+.ms-original{display:block;font-size:12px;font-weight:400;color:#eff4ff;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-links{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}.ms-links button{font:600 14px sans-serif;border:1px solid #d9e3f6;border-radius:10px;color:#2854b1;background:#f2f6ff;padding:9px 12px;cursor:pointer}.usb-dialog{max-height:90vh;overflow:auto}.usb-dialog article{border-top:1px solid #ddd;padding:10px 0;overflow-wrap:anywhere}
+
+.ms-mailhead,.ms-batchhead,.ms-tags{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ms-mailhead h1{margin-right:auto}.ms-batchhead>div{margin-right:auto}.ms-batchhead strong{font-size:19px}.ms-batchhead small{display:block;margin-top:6px;font:13px/1.4 sans-serif;color:#66728b}
+.ms-batch{border-top:1px solid #dce3ef;padding:24px 0}.ms-batch .ms-apply{background:#2857ef;color:white;border-color:#2857ef}.ms-batch .ms-poster{border-radius:13px 13px 0 0;background:linear-gradient(135deg,#638bbc,#312b58);cursor:default}
+.ms-tags{padding:12px;gap:6px}.ms-tags span{background:#edf3ff;color:#284b8d;border-radius:6px;padding:4px 7px;font:600 12px/1.4 sans-serif}
+.ms-feedback:not(:empty){margin-top:12px;color:#8b521b;background:#fff5dd;border-radius:10px;padding:12px;overflow-wrap:anywhere}
+@media(max-width:560px){.ms-batchhead>div{width:100%}.ms-batchhead button{flex:1}.ms-batch .ms-track.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.ms-collection{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px;padding:22px 0;align-items:start}
+.ms-batch .ms-collection .ms-track{display:contents}
+.ms-collection .ms-track:not(.cards) article{grid-column:span 2}
+.ms-collection .ms-track:not(.cards) .ms-poster{aspect-ratio:1.61}
+@media(max-width:760px){.ms-collection{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+.ms-collection article,.ms-collection article .ms-poster{cursor:pointer}.ms-collection .ms-check{z-index:2;min-height:30px;min-width:30px}.ms-batchhead .ms-apply:disabled{background:#d9e3fb;color:#426098}.ms-batchhead .remove{color:#af3345}
+
+.usb-dialog [role=status].paired{color:#106644;background:#e6f7ef;padding:14px 16px;border-radius:12px;font-weight:650}
+
+.ms-item-actions button{position:relative;min-width:0;white-space:nowrap}
+.ms-item-actions button+button::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);height:14px;width:1px;background:#e1e6ef;pointer-events:none}
+.ms-item-actions button.ms-uninstall{color:#c72c40}
+.ms-item-actions button.ms-uninstall:hover{background:#fff0f2;color:#ac172c}
+.usb-dialog.ms-danger button[value=send]{background:#ca2639;color:white}
+@container (max-width:195px){.ms-track .ms-item-actions button{gap:2px;font-size:12px;padding-inline:0}.ms-item-actions button svg{width:14px;height:14px}}
+@container (max-width:166px){.ms-track .ms-item-actions button{flex-direction:column;padding-block:6px}}
+
+.ms-track.leaders .ms-poster img,.ms-hero[data-group="leaders"]>img{object-fit:contain;background:#e9effc}.ms-hero[data-group="leaders"]>img{object-position:75% center}
+/* Installed items only. Keep the feature banner and inbox independent. */
+.ms-rows .ms-track .ms-poster:has(.ms-pair){aspect-ratio:auto;background:#fff;display:flex;flex-direction:column;color:#11213b}
+.ms-rows .ms-poster:has(.ms-pair):after{display:none}
+.ms-rows .ms-pair{display:block;position:relative;width:100%;aspect-ratio:1.48;background:linear-gradient(140deg,#eaf0fa,#f5f7fc);overflow:hidden;isolation:isolate}
+.ms-rows .cards .ms-pair{aspect-ratio:.89}
+.ms-rows .leaders .ms-pair{aspect-ratio:1.3}
+/* One continuous canvas, with the two crops meeting on a sloped seam. */
+.ms-rows .ms-pair{background:#edf2fc}
+.ms-rows .ms-half{position:absolute;inset:0;overflow:hidden;background:#dde6f5}
+.ms-rows .ms-old{clip-path:polygon(0 0,61% 0,35% 69%,0 63%)}
+.ms-rows .ms-new{clip-path:polygon(57% 17%,100% 23%,100% 100%,26% 100%)}
+.ms-rows .ms-pair .ms-half img{position:absolute;inset:auto;height:94%;width:83%;object-fit:cover;object-position:50% 35%;transform:rotate(9deg)}
+.ms-rows .ms-pair .ms-old img{left:-14%;top:-22%}
+.ms-rows .ms-pair .ms-new img{right:-9%;top:14%}
+.ms-rows .leaders .ms-pair .ms-half img{object-fit:contain;width:67%;height:100%}
+.ms-rows .leaders .ms-pair .ms-old img{left:-6%;top:-9%}
+.ms-rows .leaders .ms-pair .ms-new img{right:-6%;top:9%}
+.ms-rows .ms-half>span{position:absolute;padding:3px 7px;font:600 11px/1.25 sans-serif;border-radius:5px;color:white;background:#101b33b8;backdrop-filter:blur(6px)}
+.ms-rows .ms-old>span{top:7px;left:7px}
+.ms-rows .ms-new>span{bottom:7px;right:7px;background:#1848cde6}
+.ms-rows .ms-direction{position:absolute;left:4%;bottom:4%;width:25%;height:25%;display:grid;place-items:center;color:#2855dc;pointer-events:none}
+.ms-rows .ms-direction svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.ms-rows .ms-pair+.ms-caption{position:static;display:block;color:#142139;font-size:14px;text-shadow:none;padding:10px 12px;line-height:1.45}
+.ms-rows .ms-pair+.ms-caption small,.ms-rows .ms-pair+.ms-caption .ms-original{color:#596985;text-shadow:none}
+.ms-rows .ms-caption em{background:#eaf0ff;color:#2345a5}
+.ms-rows .ms-track article{display:flex;flex-direction:column}
+.ms-rows .ms-item-actions{margin-top:auto}
+.ms-rows .ms-track .ms-check{z-index:2;background:#fff;border-color:#b5c2d7;color:#2350e6;backdrop-filter:none}
+.ms-rows .ms-track .ms-check[aria-pressed=true]{background:#244aff;color:white}
+
+/* Landscape scenes and leader portraits keep their full composition. */
+.ms-rows .ms-track:not(.cards) .ms-pair{aspect-ratio:1.05}
+.ms-rows .ms-track:not(.cards) .ms-half{clip-path:none;inset:auto;width:80%;height:48%;border-radius:6px;background:transparent}
+.ms-rows .ms-track:not(.cards) .ms-old{left:1%;top:1%}
+.ms-rows .ms-track:not(.cards) .ms-new{right:1%;bottom:1%}
+.ms-rows .ms-track:not(.cards) .ms-pair .ms-half img{inset:0;transform:none;object-fit:contain;object-position:center;width:100%;height:100%}
+.ms-rows .ms-track:not(.cards) .ms-direction{width:16%;bottom:12%;left:2%}
+.ms-rows .ms-track.leaders .ms-pair{aspect-ratio:1.35}
+.ms-rows .ms-track.leaders .ms-pair .ms-half{width:49%;height:70%}
+
+.ms-rows .ms-track .ms-poster:has(.ms-pair){align-items:stretch;justify-content:flex-start;text-align:left}
+.ms-rows .ms-track .ms-pair+.ms-caption{width:100%;box-sizing:border-box;align-self:stretch;text-align:left;letter-spacing:normal;white-space:normal;padding:11px 12px 8px}
+.ms-rows .ms-caption small{justify-content:flex-start;flex-wrap:wrap;letter-spacing:.055em}
+.ms-rows .ms-caption .ms-changes{display:block;font:400 12px/1.6 "Microsoft YaHei",sans-serif;color:#536581;letter-spacing:0;margin-top:5px;text-align:left;overflow-wrap:anywhere}
+.ms-rows .ms-item-actions{border-top:1px solid #e6ebf4}
+.ms-rows .ms-track .ms-poster .ms-pair{flex-shrink:0}
+
+
+.ms-nav [data-do=facets][hidden]{display:none}
+.ms-nav [data-do=facets]{white-space:nowrap;border:1px solid #d3dff2;background:white;border-radius:9px;color:#284989;font-weight:600}
+dialog.ms-facets{box-sizing:border-box;max-width:calc(100vw - 24px);width:540px;max-height:85vh;padding:0;border:1px solid #d9e3f4;border-radius:18px;color:#152849;background:#fff;box-shadow:0 18px 70px #10285733;overflow:hidden}
+.ms-facets[open]{display:flex;flex-direction:column}.ms-facets::backdrop{background:#0b1c3b52}
+.ms-facets header,.ms-facets footer{position:static;display:flex;align-items:center;justify-content:space-between;padding:16px 22px;gap:12px;flex:none;background:white;min-height:0;width:auto;letter-spacing:0;border-bottom:1px solid #e1e8f4}
+.ms-facets h2{font-size:20px;margin:0;letter-spacing:0;color:#112139}
+.ms-facets section{padding:0 20px 12px;overflow:auto;overscroll-behavior:contain}
+.ms-facets fieldset{border:none;max-width:100%;min-width:0;padding:0;margin:17px 0 0}
+.ms-facets legend{font-size:14px;font-weight:600;color:#566580;margin-bottom:7px}
+.ms-facets button{border:1px solid transparent;border-radius:9px;padding:8px 14px;background:#f0f4fa;color:#28405e;cursor:pointer;font:500 14px/1.4 system-ui}
+.ms-facets fieldset button{margin:0 6px 7px 0;max-width:100%;overflow-wrap:anywhere}
+.ms-facets button[aria-pressed=true]{background:#e8eeff;border-color:#456bff;color:#1a42cc}
+.ms-facets [data-reset]{background:transparent;color:#224bc6}
+.ms-facets footer{border-top:1px solid #d9e3f4;border-bottom:none;justify-content:flex-end}
+.ms-facets [data-ok]{background:#2851e6;color:#fff;min-width:110px}
+@media(max-width:690px){.ms-nav [data-do=facets]{padding:7px 9px;font-size:12px}.ms-facets section{padding:0 14px 12px}.ms-facets fieldset button{padding:9px 12px}}
+
+
+.ms-rows .ms-caption .ms-changes{display:flex;flex-wrap:wrap;column-gap:.75em;row-gap:0}
+.ms-rows .ms-caption .ms-changes>span{position:relative;white-space:nowrap}
+.ms-rows .ms-caption .ms-changes>span+span:before{content:'·';position:absolute;left:-.48em;opacity:.7}
+.ms-rows .ms-caption .ms-changes{overflow:hidden}
+
+/* A resource can be restored while its mod remains on this shelf. */
+.ms-rows .ms-track button.ms-power{display:flex;justify-content:space-between;align-items:center;align-self:stretch;gap:6px;margin:auto 0 0;padding:6px 12px 9px;min-height:40px;min-width:0;font-size:12px;letter-spacing:0;font-weight:600;line-height:1.35;background:transparent;border:0;border-radius:0;color:#52627d;transform:none}
+.ms-rows .ms-track button.ms-power:focus-visible{outline:2px solid var(--accent,#254df5);outline-offset:-3px}
+.ms-rows .ms-track button.ms-power i{flex:none;width:34px;height:20px;padding:3px;border-radius:14px;background:#8b99af;box-sizing:border-box;transition:background .15s}
+.ms-rows .ms-track button.ms-power i:after{content:"";display:block;width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 1px 3px #051c4e40;transition:transform .16s ease}
+.ms-rows .ms-track button.ms-power[aria-checked=true]{color:#1a49cc}
+.ms-rows .ms-track button.ms-power[aria-checked=true] i{background:var(--accent,#254df5)}
+.ms-rows .ms-track button.ms-power[aria-checked=true] i:after{transform:translateX(14px)}
+.ms-rows .ms-track button.ms-power[aria-busy=true] i,.ms-rows .ms-item-actions button:disabled{opacity:.48}
+.ms-rows .ms-track .ms-power+.ms-item-actions{margin-top:0}
+.ms-rows .ms-track article.ms-paused .ms-poster img{filter:saturate(.7)}
+.ms-rows .ms-track article.ms-paused .ms-new span{background:#465673}
+.ms-rows .ms-track button.ms-power:disabled{color:#996137}
+@media(hover:hover){.ms-rows .ms-track button.ms-power:enabled:hover{background:#f3f6fe}}
+@media(pointer:coarse){.ms-rows .ms-track button.ms-power{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.ms-rows .ms-track button.ms-power i,.ms-rows .ms-track button.ms-power i:after{transition:none}}
+.ms-dock button[data-do=delete-selected]:not([data-do=export]){color:#bf2538;font-weight:700}
+.ms-dock button[data-do=delete-selected]:not([data-do=export]):hover:not(:disabled){color:#a5172a;background:#fff0f1}
+.ms-dock button[data-do=delete-selected]:disabled{opacity:.4;cursor:default}
+.usb-dialog p{white-space:pre-line;max-height:52dvh;overflow:auto;overscroll-behavior:contain}
+.ms-dock{width:max-content;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center}
+.ms-shell.ms-resumed .ms-track article,.ms-shell.ms-resumed .ms-hero>img{animation:none}

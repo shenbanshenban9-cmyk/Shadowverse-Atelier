@@ -59,7 +59,7 @@ def rebind_events(w,env,target,donor):
     # the selected target, so timeline names must address that same target bank.
     if not resources(w,target) or not resources(w,donor):return env
     source=str(int(donor)).encode();destination=str(int(target)).encode()
-    pattern=re.compile(rb'(?:(?:1_JP|2_US)/)?(?:Play_)?dx_home_'+source+rb'_[A-Za-z0-9_]+(?:\.mp3)?')
+    pattern=re.compile(rb'(?:(?:1_JP|2_US|JP|US)/)?(?:Play_)?dx_home_'+source+rb'_[A-Za-z0-9_]+(?: ?\.mp3)?')
     changed=False
     for obj in env.objects:
         if obj.type.name!='TextAsset':continue

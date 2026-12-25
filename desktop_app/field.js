@@ -16,7 +16,7 @@ async function fieldPanel(j,host){
  host.redraw=()=>redraws.forEach(draw=>draw());
  function changed(state){
   touched.add(state);
-  status.textContent='取景已调整，点击保存取景。';
+  status.textContent='取景已调整';
  }
  await Promise.all(names.map(async(name,state)=>{
   const section=host.querySelector('[data-state="'+state+'"]');
@@ -81,7 +81,7 @@ async function fieldPanel(j,host){
  host.querySelector('[data-save]').onclick=()=>{
   const edit={before:original,after:uv.slice(),states:[...touched]};
   if(variant)variantFieldEdits[variant]=edit;else fieldEdit=edit;
-  status.textContent='取景已保存，点击“备份并替换”写入游戏。';
+  status.textContent='取景已加入草稿';
   detail();
  };
 }

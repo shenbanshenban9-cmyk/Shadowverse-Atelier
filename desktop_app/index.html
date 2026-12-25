@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>影之工坊 v1.1.1</title><style>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>影之工坊 v1.2.0</title><style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#253d4d,#101e2a 48%,#09121c);color:#eee6d5;font:16px "Microsoft YaHei",sans-serif;min-height:100vh}header,main{max-width:1400px;margin:auto;padding:28px 5vw}header{display:flex;align-items:center;gap:20px;border-bottom:1px solid #96876755;letter-spacing:.2em;color:#d8bb80}button,input:not([type=range]),select{font:inherit;color:inherit;background:#192c3b;border:1px solid #85765788;border-radius:4px;padding:9px 15px}button{cursor:pointer;transition:transform .2s,border-color .2s,background .2s}button:hover{border-color:#e9c680;transform:translateY(-2px);background-color:#294558}h1,h2,.tile{font-family:"STKaiti","KaiTi",serif}h1{font-size:clamp(38px,5vw,72px);font-weight:500;margin:26px 0 38px;letter-spacing:.08em}small{color:#b6a784}section{animation:rise .35s ease-out}@keyframes rise{from{opacity:.3;transform:translateY(8px)}}.home,.grid,.slots{display:grid;gap:16px}.home{grid-template-columns:repeat(2,1fr)}.tile{background-size:cover;background-position:center;text-align:left;height:175px;padding:32px;font-size:35px;color:#f6e6c8;border:1px solid #a99871}.grid{grid-template-columns:repeat(auto-fill,minmax(225px,1fr));margin:22px 0}.card,.slot{text-align:left;padding:0;overflow:hidden}.card img,.slot img{width:100%;display:block;object-fit:cover}.card img{height:auto;aspect-ratio:5;object-fit:fill}.card b,.slot b{display:block;padding:12px}.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.slots{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.slot img{height:170px;object-fit:contain;background:#0b1722}.apply{position:sticky;bottom:12px;margin:24px 0 0 auto;display:block;background:#927147;color:white}dialog{background:#172b39;color:#eee4d1;border:1px solid #968459;max-width:90vw}dialog::backdrop{background:#060b11cc}canvas{display:block;max-width:76vw;touch-action:none;cursor:grab}label{display:inline-block;padding:5px}input[type=checkbox]{accent-color:#ba9b65}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.compare figure{margin:0}.compare figcaption{margin:0 0 8px;color:#ddc591}.pane{width:min(32vw,32vh,330px);aspect-ratio:848/1024;display:block;background:#0a1721;overflow:hidden}.pane img,.pane canvas{width:100%;height:100%;display:block}.addart{width:100%;height:100%;font-size:52px;border-style:dashed;color:#dec497}.slot[disabled]{cursor:default;transform:none;opacity:1}.triple{grid-template-columns:repeat(3,minmax(0,1fr))}.triple .pane{width:min(24vw,45vh,320px)}.triple.withField{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(150px,.85fr)}.withField .pane{width:min(18vw,42vh,300px)}.fieldPanel canvas{width:100%;max-width:240px;background:#0a1721;touch-action:none}.fieldPanel input{width:95%}.fieldPanel h3{margin-top:0}@media(max-width:780px){.triple.withField{grid-template-columns:repeat(2,1fr)}.withField .pane{width:min(35vw,240px)}}.voice-scroll{overflow-x:auto}.voice-columns{display:grid;grid-template-columns:repeat(5,minmax(174px,1fr));gap:14px}.voice-columns h3{color:#dec497}.voice-columns audio{display:block;width:100%;margin:8px 0 18px}.fieldPanel button{padding:7px 8px}.fieldPanel p{display:flex;gap:4px;flex-wrap:wrap}.stage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}.stage-grid img{width:100%;display:block}.stage-grid button{padding:0 0 10px;overflow:hidden}.stage-work{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}.stage-work img,.stage-work canvas{width:100%;height:250px;object-fit:contain;background:#0a1721}.stage-work canvas{touch-action:none}.stage-toolbar{margin:18px 0}.stage-toolbar select{max-width:100%}input[type=range]{padding:0;border:0;background:transparent;vertical-align:middle}.voice-wave{width:100%;height:76px;background:#0a1721;border:1px solid #49616d;border-radius:6px;display:block}.voice-tools{margin:8px 0 22px}.voice-tools label{display:flex;align-items:center;gap:7px;font-size:14px}.voice-tools input{min-width:0;flex:1}.voice-tools output{min-width:42px}.voice-tools button{padding:7px 10px;font-size:14px}.voice-status{font-size:12px;min-height:18px;color:#ddc591}
 :root{--ink:#101b1c;--paper:#eee9db;--gold:#d7b984;--edge:#9d906456;color-scheme:dark}
@@ -32,7 +32,11 @@ html,body{background:#fff}body:before{display:none!important}
 .directory-row{display:flex;align-items:center;gap:10px;width:min(72vw,680px);margin-top:6px}.directory-row input{flex:1;min-width:0}.directory-row button{flex:none;white-space:nowrap}
 .compare.triple.withField{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(420px,1.8fr);gap:18px;align-items:start}.withField .pane{width:100%;max-width:280px}.field-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.field-state{min-width:0}.field-state h4{margin:0 0 9px;font-size:15px}.field-state canvas{width:100%;aspect-ratio:1;max-width:none}.field-state label{display:block;padding:8px 0;font-size:12px}.field-state input{width:100%}.field-state button{font-size:12px;padding:6px}.field-status{font-size:12px;line-height:1.5;color:#244aff}.restore-face{margin-top:12px;font-size:14px}
 @media(max-width:1100px){.compare.triple.withField{grid-template-columns:repeat(3,minmax(0,1fr))}.triple.withField .fieldPanel{grid-column:1/-1}.field-state canvas{max-width:210px}.withField .pane{width:100%}}
-.card-title{display:flex;flex-direction:column;align-items:flex-start;gap:14px;margin-bottom:20px}.card-title h1{margin-bottom:0}.card-title button{white-space:nowrap}.variant-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}.variant-choices button{text-align:left;padding:10px}.variant-choices img{display:block;width:100%;aspect-ratio:848/1024;object-fit:fill;margin-bottom:10px}.filter-sidebar .variant-filter{align-items:flex-start;padding:12px 0 16px;font-weight:600}.variant-filter input{margin-top:3px} .word-depth{position:absolute;inset:0 -30px;pointer-events:none;display:flex;align-items:center;transition:transform .25s ease-out;color:rgba(56,75,127,.115);mask-image:linear-gradient(#000 45%,transparent 84%)}
+.card-title{display:flex;flex-direction:column;align-items:flex-start;gap:14px;margin-bottom:20px}.card-title h1{margin-bottom:0}
+.custom-caption{display:block;font-size:14px;line-height:1.5;color:#53637c;font-weight:500;overflow-wrap:anywhere;white-space:normal;letter-spacing:0}
+.card .custom-caption{margin-top:5px;font-size:13px}
+.card-title h1:has(+.custom-caption){margin-bottom:0}
+.card-title>.custom-caption{margin:-6px 0 8px;font-size:16px}.card-title button{white-space:nowrap}.variant-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}.variant-choices button{text-align:left;padding:10px}.variant-choices img{display:block;width:100%;aspect-ratio:848/1024;object-fit:fill;margin-bottom:10px}.filter-sidebar .variant-filter{align-items:flex-start;padding:12px 0 16px;font-weight:600}.variant-filter input{margin-top:3px} .word-depth{position:absolute;inset:0 -30px;pointer-events:none;display:flex;align-items:center;transition:transform .25s ease-out;color:rgba(56,75,127,.115);mask-image:linear-gradient(#000 45%,transparent 84%)}
 .word-depth::after{content:"";position:absolute;inset:50% 0 0;backdrop-filter:blur(4px);mask-image:linear-gradient(transparent,#000 65%)}
 .word-track{display:flex;width:max-content;flex:none;animation:word-scroll 70s linear infinite;font:900 clamp(170px,25vw,500px)/1 Arial,"Segoe UI",sans-serif;letter-spacing:-.065em;white-space:nowrap}
 .word-track span{padding-right:.22em}#leaderHero{z-index:1}
@@ -40,7 +44,9 @@ html,body{background:#fff}body:before{display:none!important}
 @media(prefers-reduced-motion:reduce){.word-track{animation:none}}
 .transfer-panel{margin:18px 0;padding:15px 0;border-block:1px solid #d1d7e3}.transfer-panel fieldset{margin-bottom:12px}.pack-actions{display:flex;gap:8px;flex-wrap:wrap}.transfer-panel progress{width:100%;margin-top:12px;accent-color:#244aff}.transfer-panel p{font-size:14px}
 .entry-loading[open]{display:flex;align-items:center;gap:14px;width:auto;padding:24px 32px}.entry-loading span{width:24px;height:24px;border:3px solid #dde3ff;border-top-color:#244aff;border-radius:50%;animation:entry-spin .8s linear infinite}@keyframes entry-spin{to{transform:rotate(360deg)}}
-.card-actions{justify-content:flex-start;flex-wrap:wrap;display:flex;align-items:center;gap:8px;white-space:nowrap}#usageGuide{width:min(650px,90vw);padding:0}#usageGuide article{padding:24px 32px;max-height:65vh;overflow:auto;line-height:1.65}#usageGuide h2{margin-top:0}#usageGuide h3{margin-bottom:.4em}#usageGuide article:focus{outline:none}#usageGuide footer{position:relative;display:flex;align-items:center;justify-content:space-between;padding:14px 26px;border:0}#usageGuide footer::before{content:"";position:absolute;bottom:100%;left:0;right:18px;height:30px;pointer-events:none;background:linear-gradient(transparent,#f8fafc);backdrop-filter:blur(3px);mask-image:linear-gradient(transparent,#000);opacity:0}#usageGuide.more footer::before{opacity:1}#usageGuide footer label{display:flex;align-items:center;gap:6px}#usageGuide input{width:auto}.orbital:has(.particle-title){overflow:visible}.orbital .word-depth{inset:0;overflow:hidden}.particle-title{position:relative;width:max-content}.orbital .particle-title canvas{position:absolute;left:-64px;top:-64px;width:calc(100% + 128px);height:calc(100% + 128px);max-width:none}.particle-title.particles-ready{color:transparent;width:2.08em;height:2.06em;white-space:nowrap;font-family:sans-serif;font-weight:800;text-indent:-999em}.compatibility-options{margin:18px 0}.compatibility-label{display:inline-flex;align-items:center;gap:12px;cursor:pointer;position:relative}.compatibility-label input{position:absolute;opacity:0;width:44px;height:26px;right:0}.compatibility-track{width:44px;height:26px;border-radius:20px;background:#a4acbb;transition:background .18s;display:inline-block;padding:3px}.compatibility-track:after{content:"";display:block;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .18s}.compatibility-label input:checked+.compatibility-track{background:#2857ef}.compatibility-label input:checked+.compatibility-track:after{transform:translateX(18px)}.compatibility-label input:focus-visible+.compatibility-track{outline:2px solid #2857ef;outline-offset:3px}.compatibility-label input:disabled+.compatibility-track{opacity:.5}.compatibility-options p{font-size:.9em}.compatibility-options [hidden]{display:none}
+.card-actions{justify-content:flex-start;flex-wrap:wrap;display:flex;align-items:center;gap:8px;white-space:nowrap}#usageGuide{width:min(650px,90vw);padding:0}#usageGuide article{padding:24px 32px;max-height:65vh;overflow:auto;line-height:1.65}#usageGuide h2{margin-top:0}#usageGuide h3{margin-bottom:.4em}#usageGuide article:focus{outline:none}#usageGuide footer{position:relative;display:flex;align-items:center;justify-content:space-between;padding:14px 26px;border:0}#usageGuide footer::before{content:"";position:absolute;bottom:100%;left:0;right:18px;height:30px;pointer-events:none;background:linear-gradient(transparent,#f8fafc);backdrop-filter:blur(3px);mask-image:linear-gradient(transparent,#000);opacity:0}#usageGuide.more footer::before{opacity:1}#usageGuide footer label{display:flex;align-items:center;gap:6px}#usageGuide input{width:auto}.orbital:has(.particle-title){overflow:visible;isolation:isolate}
+main>.home.atlas{position:relative;z-index:1;isolation:isolate}
+main>.home.atlas>.tile{position:relative;isolation:isolate;overflow:hidden}.orbital .word-depth{inset:0;overflow:hidden}.particle-title{position:relative;width:max-content}.orbital .particle-title canvas{position:absolute;left:-64px;top:-64px;width:calc(100% + 128px);height:calc(100% + 128px);max-width:none}.particle-title.particles-ready{color:transparent;width:2.08em;height:2.06em;white-space:nowrap;font-family:sans-serif;font-weight:800;text-indent:-999em}.compatibility-options{margin:18px 0}.compatibility-label{display:inline-flex;align-items:center;gap:12px;cursor:pointer;position:relative}.compatibility-label input{position:absolute;opacity:0;width:44px;height:26px;right:0}.compatibility-track{width:44px;height:26px;border-radius:20px;background:#a4acbb;transition:background .18s;display:inline-block;padding:3px}.compatibility-track:after{content:"";display:block;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .18s}.compatibility-label input:checked+.compatibility-track{background:#2857ef}.compatibility-label input:checked+.compatibility-track:after{transform:translateX(18px)}.compatibility-label input:focus-visible+.compatibility-track{outline:2px solid #2857ef;outline-offset:3px}.compatibility-label input:disabled+.compatibility-track{opacity:.5}.compatibility-options p{font-size:.9em}.compatibility-options [hidden]{display:none}
 .home-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.home-preview{position:relative;width:100%;aspect-ratio:16/9;background:#101925;overflow:hidden;border-radius:8px}.home-preview .spine-player{width:100%;height:100%}.home-tools{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.home-catalog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px}.home-catalog-grid button{padding:0;overflow:hidden;text-align:left}.home-catalog-grid img{width:100%;aspect-ratio:440/268;object-fit:contain;display:block;background:#293440}.home-catalog-grid b{display:block;padding:14px}.home.atlas{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:900px){.home-previews{grid-template-columns:1fr}.home.atlas{grid-template-columns:1fr}}
 
 .home-scene{display:block;width:100%;height:100%;object-fit:cover}
@@ -64,16 +70,86 @@ html,body{background:#fff}body:before{display:none!important}
 .card-hover-preview.visible{opacity:1;transform:translateY(0)}.card-hover-preview[hidden]{display:none}.card-hover-preview h3{font-size:15px;margin:0 0 10px;font-weight:700;letter-spacing:0}
 .card-hover-faces{display:flex;gap:10px}.card-hover-faces figure{margin:0;min-width:0}.card-hover-faces figcaption{font-size:12px;color:#596174;margin-bottom:5px}.card-hover-faces img{display:block;width:auto;height:min(40vh,310px);max-width:30vw;object-fit:contain;border-radius:4px}
 @media(prefers-reduced-motion:reduce){.card-hover-preview{transition:none;transform:none}}
-.master-recovery{padding:14px 18px;border:1px solid #c6cbd6;border-radius:8px;margin:16px 0;color:#2857ef}.master-recovery button{margin-left:12px}.server-selector{border:1px solid #c6cbd6;border-radius:10px;padding:12px 16px;margin-bottom:22px}.server-selector>p{margin:0 0 10px}.server-selector>div{display:flex;gap:10px}.server-selector button{flex:1}.server-selector button[aria-pressed=true],button.cross-import,button.cross-import:hover{background:#2857ef;color:#fff;border-color:#2857ef}.server-selector .server-note{font-size:13px;color:#606a7c;margin:10px 0 0}#activeServer{font-size:13px;letter-spacing:0;color:#2857ef;border:1px solid #c6cbd6;border-radius:5px;padding:5px 10px}.card-actions .cross-import,.home-tools .cross-import,.stage-title-actions .cross-import{margin-left:auto}.server-confirm{max-width:520px}.server-confirm .bar{justify-content:flex-end}
+.master-recovery{padding:14px 18px;border:1px solid #c6cbd6;border-radius:8px;margin:16px 0;color:#2857ef}.master-recovery button{margin-left:12px}.server-selector{border:1px solid #c6cbd6;border-radius:10px;padding:12px 16px;margin-bottom:22px}.server-selector>p{margin:0 0 10px}.server-selector>div{display:flex;gap:10px}.server-selector button{flex:1}.server-selector button[aria-pressed=true],button.cross-import,button.cross-import:hover{background:#2857ef;color:#fff;border-color:#2857ef}#activeServer{font-size:13px;letter-spacing:0;color:#2857ef;border:1px solid #c6cbd6;border-radius:5px;padding:5px 10px}.card-actions .cross-import,.home-tools .cross-import,.stage-title-actions .cross-import{margin-left:auto}.server-confirm{max-width:520px}.server-confirm .bar{justify-content:flex-end}
 
 .layer-slot img{background-color:#edf0f5;background-image:linear-gradient(45deg,#dce1e9 25%,transparent 25%),linear-gradient(-45deg,#dce1e9 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#dce1e9 75%),linear-gradient(-45deg,transparent 75%,#dce1e9 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}
-</style><link rel="stylesheet" href="spine-player.min.css"><script src="spine-player.min.js"></script><header><button onclick="back()">‹ 返回</button>影之工坊 <small>SHADOWVERSE ATELIER</small></header><div id="veil" aria-hidden="true"><b></b></div><main></main><dialog id="modal"></dialog><script src="server_profiles.js"></script><script src="background.js"></script><script src="home_background.js"></script><script src="card_hover.js"></script><script src="field.js"></script><script src="foil.js"></script><script src="voice.js"></script><script>
+:root{--editor-tint:#e8edf6}dialog [data-op][hidden]{display:none}.face-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:24px 18px;margin:24px 0 36px}
+.card-edit .card-title h1{font-size:clamp(32px,3.4vw,52px);letter-spacing:-.04em;line-height:1.2;margin:14px 0 18px}.card-edit .card-actions button{border-radius:11px;min-height:44px}.face-unit{min-width:0;background:linear-gradient(150deg,#f5f7fb,var(--editor-tint));border:1px solid #dae0ec;border-radius:19px;padding:14px 14px 12px}
+.face-stack{position:relative;padding-bottom:46px;max-width:330px;margin:auto}
+.face-gallery button{display:block;line-height:1;min-height:0;padding:0;border:0;box-shadow:none;transition:transform .18s,filter .18s}
+.face-gallery button:focus-visible{outline:3px solid #2857ef;outline-offset:3px}
+.face-gallery .face-open,.face-gallery .face-open:hover{width:100%;background:transparent}
+
+.effect-panel{position:fixed;z-index:100;width:min(406px,49vw);max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;padding:18px 20px;border:1px solid #d8e0ed;border-radius:18px;background:linear-gradient(155deg,#f1f6ff,white 110px);color:#27344b;box-shadow:0 12px 38px #25396226,0 2px 6px #25396210;font:15px/1.72 "Microsoft YaHei",sans-serif;overflow-wrap:anywhere;scrollbar-width:thin}
+.effect-panel strong{display:block;color:#152442;font-size:17px;line-height:1.45;margin-bottom:8px}
+.effect-panel .keyword{color:#2359af;font-weight:700}
+.effect-panel hr{border:0;border-top:1px solid #e4e9f2;margin:10px 0}
+.effect-panel .ev,.effect-panel .sev{display:block;border-left:3px solid #80aff0;padding:6px 10px;background:#eef5ff;border-radius:2px 9px 9px 2px}
+.effect-panel .sev{border-color:#b290ec;background:#f6f1ff}
+.effect-panel .sev .keyword{color:#7141ad}
+.effect-panel .option{display:inline-block;padding-left:1.6em;text-indent:-1.6em;margin-top:3px}
+.effect-panel .nobr{white-space:nowrap}
+.effect-panel .attached-rule{margin-top:13px;border-top:1px solid #dfe6ef;padding-top:12px}
+.effect-panel .attached-rule strong{font-size:14px;color:#6645a0;margin-bottom:4px}
+.effect-panel button.token-name{display:inline;min-height:0;height:auto;font:inherit;font-weight:650;color:#085ca9;border:0;border-radius:4px;background:transparent;padding:0;box-shadow:none;text-decoration:underline dotted;text-underline-offset:4px;transform:none;white-space:normal;text-align:left}
+.effect-panel button.token-name:is(:hover,:focus-visible){background:#dceeff;text-decoration:underline}
+.effect-panel .related{display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;margin-top:12px;font-size:14px;color:#586881}
+#token-effect{width:min(326px,44vw);z-index:101;text-align:left}
+#token-effect .portrait{width:min(188px,26vh);margin:0 auto 12px}
+#token-effect .token-meta{font-size:13px;color:#52637b;margin-bottom:9px}
+/* The full card and the artwork window have separate aspect ratios. */
+.portrait{position:relative;display:block;aspect-ratio:530/687;container-type:inline-size;isolation:isolate;filter:drop-shadow(0 5px 5px #11244330)}
+.portrait img{position:absolute;display:block;object-fit:fill}
+.portrait .painting{left:12.3%;top:18.75%;width:76.3%;height:71%;border-radius:2%}
+.portrait .rim{left:-.65%;top:-.75%;width:101.7%;height:102.2%;max-width:none}
+.portrait .engraving,.portrait .pip{position:absolute;display:grid;place-items:center;white-space:nowrap;color:white;text-shadow:0 1px 3px #080818,1px 0 1px #000;font-weight:750}
+.portrait .engraving{left:23%;width:65%;top:10.6%;height:8%;font-family:STKaiti,KaiTi,serif}
+.portrait .pip{font:900 13.5cqw/1 Georgia,serif;width:20%;height:14%;-webkit-text-stroke:.28cqw #311b21}
+.portrait .cost{left:1.8%;top:7%}.portrait .atk{left:3%;top:82.5%}.portrait .hp{left:77.5%;top:82.5%}
+.no-frame .rim,.no-frame .pip,.no-frame .engraving{display:none}
+.portrait.no-frame{aspect-ratio:848/1024}.no-frame .painting{inset:2%;width:96%;height:96%}
+.face-gallery .mini-banner{position:absolute;right:0;bottom:0;width:78%;background:#fff;border:3px solid #fff;border-radius:10px;box-shadow:0 3px 10px #14264633;overflow:hidden;min-height:44px}
+.mini-banner img{display:block;width:100%;aspect-ratio:5;object-fit:fill}
+.mini-banner span{position:absolute;left:0;top:0;bottom:0;display:flex;align-items:center;padding-left:9px;color:#263b60;font-size:12px;font-weight:650;text-align:right;padding:4px 6px 2px}
+.face-gallery button:hover{transform:translateY(-3px);filter:brightness(1.045)}
+.face-meta{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:14px;font-size:14px;color:#18233b}
+.face-meta span{font-size:12px;color:#495870;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.face-gallery button:hover{transform:none;transition:none}}
+.preferences{width:min(680px,76vw);display:flex;flex-direction:column;max-height:calc(90vh - 70px);gap:16px}
+.preferences h2{margin:0;font-size:24px}
+.pref-tabs{display:flex;gap:4px;background:#e9edf4;padding:4px;border-radius:12px}
+.pref-tabs button{flex:1;padding:8px 4px;background:transparent;border:0;color:#48556c;border-radius:9px;transform:none;font-weight:600}
+.pref-tabs button[aria-selected=true]{color:#214fce;background:white;box-shadow:0 1px 4px #11254920}
+.pref-tabs button:hover{color:#214fce}
+.pref-body{overflow:auto;overscroll-behavior:contain;min-height:0}
+.pref-body [role=tabpanel]:not([hidden]){min-height:min(355px,49vh);padding:2px 5px}
+.preferences #gamePrefs>label{display:block;width:100%;padding:0}
+.preferences .directory-row{width:100%}
+.preferences .server-selector{margin-bottom:15px;background:#fff}
+.preferences p{margin:6px 0 14px;color:#53637a;font-size:14px}
+.preferences .server-selector>p:first-child{margin:0 0 9px;color:inherit;font-size:16px}
+.preferences #gamePrefs>label+label,.preferences #gamePrefs>#cleanBackups{margin-top:14px}
+.preferences .transfer-panel{border-top:0;padding-top:0;margin-top:0}
+.preferences .transfer-panel h3{display:none}
+.pref-tools button{display:block;width:100%;position:relative;text-align:left;padding:14px 36px 14px 16px;border-radius:12px;margin-bottom:10px;font-weight:600;transform:none}
+.pref-tools button::after{content:'›';position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:22px;color:#647793}
+.pref-tools span{display:block;color:#526179;font-size:14px;font-weight:400;margin-top:4px}
+.preferences #settingsStatus:empty{display:none}
+.preferences #settingsStatus{margin:0}
+.pref-actions{display:flex;gap:10px;justify-content:flex-end;padding-top:16px;border-top:1px solid #d4dce9}
+.pref-actions #save{background:#2857ef;color:white;border-color:#2857ef}
+.pref-actions button{min-width:82px}
+.pref-actions button:disabled{opacity:.48;cursor:default;transform:none}
+.pref-actions #save:hover{background:#1543d2}
+#cleanBackups{color:#244ed1;font-size:15px;padding:8px 14px}
+p[role="status"]:empty,#hint:empty,#homeVoiceStatus:empty{display:none}
+</style><link rel="stylesheet" href="wallpaper.css"><script defer src="wallpaper.js"></script><link rel="stylesheet" href="spine-player.min.css"><script src="spine-player.min.js"></script><script src="leaders.js"></script><header><button onclick="back()">‹ 返回</button>影之工坊 <small>SHADOWVERSE ATELIER</small></header><div id="veil" aria-hidden="true"><b></b></div><main></main><dialog id="modal"></dialog><script src="server_profiles.js"></script><script src="background.js"></script><script src="home_background.js"></script><link rel="stylesheet" href="mods.css"><script src="mods.js"></script><script src="card_hover.js"></script><script src="field.js"></script><link rel="stylesheet" href="foil-studio.css"><script src="foil-studio.js"></script><script src="foil.js"></script><script src="voice.js"></script><script>
 const main=document.querySelector('main'),modal=document.querySelector('dialog');let cards=[],page=0,view='',idx=0,changes={},search='',filters=[[],[],[],[],[],[]],slots=[],urls={},variantTextureSources={};const cats=['卡牌','背景','主界面'],groups=[['0','1','2','3','4','5','6','7','8+'],['随从','法术','护符'],['中立','精灵','皇家护卫','巫师','龙族','梦魔','主教','超越者'],['铜卡','银卡','金卡','虹卡']];const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');const nocache=u=>u+'&t='+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 function transferPanel(single=null){
  const section=document.createElement('section');
  section.className='transfer-panel';
  section.innerHTML=(single===null?'<h3>更改管理</h3><fieldset><legend>导出或还原范围</legend><label><input type="checkbox" value="cards" checked>卡牌</label> <label><input type="checkbox" value="stages" checked>背景</label> <label><input type="checkbox" value="homes" checked>主界面</label></fieldset>':'')+
- '<p>配置包含已写入游戏的更改。</p><div class="pack-actions"><button data-action="export">'+(single===null?'导出所有更改':'另存单卡配置')+'</button>'+
+ '<div class="pack-actions"><button data-action="export">'+(single===null?'导出所有更改':'另存单卡配置')+'</button>'+
  (single===null?'<button data-action="import">导入配置文件</button><button data-action="restore">一键还原所有更改</button>':'')+'</div><progress hidden max="100"></progress><p role="status"></p>';
  for(const button of section.querySelectorAll('[data-action]'))button.onclick=async()=>{
   const action=button.dataset.action, groups=single===null?Array.from(section.querySelectorAll(':checked'),el=>el.value):['cards'];
@@ -132,7 +208,14 @@ window.fetch=async(input,options={})=>{
  new Headers(options.headers).forEach((value,key)=>headers.set(key,value));
  headers.set('X-Craft-Operation',diagnosticOperation);
  headers.set('X-Craft-Server',serverMode);
- return diagnosticFetch(input,{...options,headers});
+ const response=await diagnosticFetch(input,{...options,headers});
+ if(response.ok&&String(options.method||'GET').toUpperCase()==='POST'){
+  const endpoint=url.pathname.split('/').pop();
+  let changed=['apply','stage-apply','stage-restore','home-apply','home-restore','card-rename','cross-import','master-replay','settings','server-switch'].includes(endpoint);
+  if(endpoint==='bridge'){try{const body=JSON.parse(options.body);changed=body.method==='transfer'&&['import','restore'].includes(body.args?.[0])||body.method==='mod_link'&&['apply','delete','clear'].includes(body.args?.[0]);}catch{}}
+  if(changed)window.modInventoryRevision=(window.modInventoryRevision||0)+1;
+ }
+ return response;
 };
 async function exportErrors(){
  const popup=document.createElement('dialog');
@@ -158,58 +241,262 @@ async function exportErrors(){
   };
  }catch(error){popup.querySelector('#notice').textContent='诊断信息准备失败：'+String(error)}
 }
-window.alert=async message=>{
+window.alert=async (message,isError=true)=>{
  const text=String(message);
- await window.pywebview.api.record_error(text);
+ if(isError)await window.pywebview.api.record_error(text);
+ else diagnosticEvent("INFO",text);
  if(/WinError (5|32)|PermissionError|拒绝访问|拒绝写入|另一个程序正在使用/.test(text)){
   return window.pywebview.api.message_box('Windows 拒绝写入。请关闭游戏客户端后重试。\n'+text,false);
  }
  const popup=document.createElement('dialog');popup.innerHTML='<h2>操作提示</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere"></p><div style="display:flex;gap:12px;justify-content:flex-end"><button id=logs>导出错误日志</button><button id=close>关闭</button></div>';
  popup.querySelector('p').textContent=text;
- popup.querySelector('#logs').onclick=()=>exportErrors();
+ if(isError)popup.querySelector('#logs').onclick=()=>exportErrors();
+ else popup.querySelector('#logs').remove();
  popup.querySelector('#close').onclick=()=>{popup.close();popup.remove()};
  document.body.append(popup);popup.showModal();
 };
+async function askUpdate(action,params={}){
+ const response=await fetch('pc-update',{method:'POST',body:JSON.stringify({action,...params})});
+ const data=await response.json();
+ if(!response.ok||data.error)throw Error(data.error||'检查更新失败');
+ return data
+}
+let launchChecked=false,updateFlight=null,manualCheck=false,pendingUpdate=null;
+function showUpdateResult(data,manual){
+ const issues=(data.issues||[]).join('\n');
+ const available=!!(data.program||data.next);
+ if(!available&&!manual)return;
+ if(!manual&&(view!=='home'||document.querySelector('dialog[open]')||document.hidden)){
+  pendingUpdate=data;
+  return
+ }
+ pendingUpdate=null;
+ const dlg=document.createElement('dialog');dlg.id='updatesView';
+ dlg.style.cssText='width:min(460px,90vw);color:#15233d';
+ dlg.innerHTML='<h2>发现更新</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6"></p><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"></div>';
+ if(!available)dlg.querySelector('h2').textContent='检查更新';
+ dlg.querySelector('p').textContent=[
+   data.program&&'影之工坊 v'+data.program+' 可下载，下载后请手动安装。',
+   data.next&&'资源 r'+data.next+' · '+data.description+'\n应用资源将刷新工坊，请先保存更改。',
+   manual&&issues,
+   !available&&!issues&&'检查完成，暂无程序或资源更新。'
+ ].filter(Boolean).join('\n\n');
+ function action(title,fn){
+  const button=document.createElement('button');button.textContent=title;
+  button.onclick=async()=>{
+   if(!fn){dlg.close();return}
+   if(dlg.inert)return;
+   dlg.inert=true;
+   try{await fn();dlg.close()}catch(e){dlg.inert=false;dlg.querySelector('p').textContent=e.message||'更新未完成，请稍后重新检查。'}
+  };
+  if(fn)button.className='apply';
+  dlg.querySelector('div').append(button)
+ }
+ action(available?'稍后':'确定');
+ if(data.next)action('应用资源',async()=>{await askUpdate('activate',{sequence:data.next});location.reload()});
+ if(data.program)action('下载新版',()=>askUpdate('download',{program:data.program}));
+ dlg.onclose=()=>dlg.remove();document.body.append(dlg);dlg.showModal()
+}
+function resumeUpdateNotice(){
+ if(pendingUpdate&&!updateFlight)showUpdateResult(pendingUpdate,false)
+}
+document.addEventListener('visibilitychange',resumeUpdateNotice);
+document.addEventListener('close',resumeUpdateNotice,true);
+function checkUpdatesAtLaunch(){
+ if(launchChecked){resumeUpdateNotice();return}
+ launchChecked=true;
+ return runUpdateCheck(false)
+}
+function updateCenter(){return runUpdateCheck(true)}
+function runUpdateCheck(manual){
+ if(document.getElementById('updatesView'))return;
+ launchChecked=true;
+ if(manual){
+  manualCheck=true;
+  const btn=document.getElementById('pcUpdates');
+  if(btn){btn.disabled=true;btn.textContent='正在检查…'}
+ }
+ if(updateFlight)return updateFlight;
+ pendingUpdate=null;
+ updateFlight=askUpdate(manual?'check':'check-auto').then(data=>showUpdateResult(data,manualCheck))
+  .catch(e=>{if(manualCheck)showUpdateResult({issues:[e.message||'检查更新失败，请稍后重试。']},true)})
+  .finally(()=>{
+   const btn=document.getElementById('pcUpdates');
+   if(btn){btn.disabled=false;btn.textContent='检查更新'}
+   manualCheck=false;updateFlight=null
+  });
+ return updateFlight
+}
+async function cleanBackupCopies(settings,button){
+ const bytes=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':Math.ceil(n/1024)+' KiB';
+ const request=async(action,ticket)=>{
+  const r=await fetch('backup-duplicates',{method:'POST',body:JSON.stringify({action,ticket,path:settings.path,server:settings.server})});
+  if(!r.ok)throw Error(await r.text());
+  const res=await r.json();if(res.error)throw Error(res.error);return res;
+ };
+ const scan=await request('scan');
+ if(!scan.count)return alert('当前备份目录没有需要清理的重复文件。',false);
+ if(!await confirmServerAction('清理重复备份？','已核对 '+scan.count+' 份重复文件，预计可节省 '+bytes(scan.bytes)+'。\n\n'+settings.path+'\n\n相同原件将共用磁盘空间，各模组的还原路径和不同版本的原件都会保留。请勿直接改写备份文件。'))return;
+ button.textContent='正在合并…';
+ const result=await request('merge',scan.ticket);
+ alert('已合并 '+result.merged+' 份重复备份，预计节省 '+bytes(result.saved)+'。'+(result.merged<result.count?'\n剩余文件正在使用或磁盘不支持硬链接，已保留原件。':''),false)
+}
 async function preferences(){
  const response=await fetch('settings'),config=await response.json();
- modal.innerHTML='<h2>设置</h2><div id=serverSelector></div><label>游戏路径<br><span class=directory-row><input id=gameFolder placeholder="选择游戏安装目录"><button type=button id=chooseGame>选择目录</button></span></label><p>填写游戏 EXE 所在文件夹或 Persistent 文件夹。留空时卡牌和背景列表为空。</p><label>备份路径<br><span class=directory-row><input id=folder><button type=button id=chooseBackup>选择目录</button></span></label><p>保存新的备份目录时，会自动迁移并校验已有备份。</p><p id=settingsStatus></p><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id=openGuide>使用指南</button><button id=exportErrors>导出错误日志</button><button id=replayMaster>恢复更新后的文本与取景</button><span style="flex:1"></span><button id=cancel style="background:#c93642;color:white;border-color:#c93642">取消</button><button id=save style="background:#2857ef;color:white;border-color:#2857ef">保存并读取游戏</button></div>';
+ modal.innerHTML=`<section class="preferences">
+  <h2>设置</h2>
+  <div class="pref-tabs" role="tablist" aria-label="设置分类">
+   <button role="tab" id="gameTab" aria-controls="gamePrefs">游戏设置</button>
+   <button role="tab" id="manageTab" aria-controls="managePrefs">更改管理</button>
+   <button role="tab" id="helpTab" aria-controls="helpPrefs">更新与帮助</button>
+  </div>
+  <div class="pref-body">
+   <div id="gamePrefs" role="tabpanel" aria-labelledby="gameTab"><div id=serverSelector></div><label>游戏路径<br><span class=directory-row><input id=gameFolder placeholder="游戏安装目录或 Persistent 目录"><button type=button id=chooseGame>选择目录</button></span></label><label>备份路径<br><span class=directory-row><input id=folder><button type=button id=chooseBackup title="更换目录会迁移并校验备份">选择目录</button></span></label><button type="button" id="cleanBackups">清理重复备份</button><button type="button" class="wp-launch" onclick="WorkshopWall.open()">设置壁纸</button></div>
+   <div id="managePrefs" role="tabpanel" aria-labelledby="manageTab" hidden>
+    <div class="pref-tools"><button id="replayMaster">恢复更新后的文本、取景与主界面</button></div>
+   </div>
+   <div id="helpPrefs" role="tabpanel" aria-labelledby="helpTab" class="pref-tools" hidden>
+    <button id="pcUpdates" onclick="updateCenter()">检查更新</button>
+    <button id="openGuide">使用指南</button>
+    <button id="exportErrors">导出错误日志</button>
+   </div>
+  </div>
+  <p id="settingsStatus" role="status"></p>
+  <div class="pref-actions"><button id="cancel">取消</button><button id="readGame">读取游戏</button><button id="save">保存</button></div>
+ </section>`;
+ const tabs=[...modal.querySelectorAll('.pref-tabs button')];
+ function selectTab(selected){
+  for(const tab of tabs){
+   const active=tab===selected;
+   tab.setAttribute('aria-selected',String(active));
+   tab.tabIndex=active?0:-1;
+   modal.querySelector('#'+tab.getAttribute('aria-controls')).hidden=!active;
+  }
+ }
+ tabs.forEach((tab,i)=>{
+  tab.onclick=()=>selectTab(tab);
+  tab.onkeydown=e=>{
+   const next={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:tabs.length-1}[e.key];
+   if(next===undefined)return;
+   e.preventDefault();
+   const dest=tabs[(next+tabs.length)%tabs.length];selectTab(dest);dest.focus();
+  };
+ });
+ selectTab(tabs[0]);
  installServerSelector(config);
  modal.querySelector('#openGuide').onclick=()=>showGuide(false);
  modal.querySelector('#exportErrors').onclick=()=>exportErrors();
  modal.querySelector('#replayMaster').onclick=retryMasterRecovery;
  modal.querySelector('#replayMaster').disabled=!config.connected;
  const input=modal.querySelector('#folder'),game=modal.querySelector('#gameFolder');
- modal.querySelector('#settingsStatus').before(transferPanel());
+ modal.querySelector('#managePrefs').prepend(transferPanel());
  input.value=config.path;game.value=config.gamePath;
  for(const [button,field] of [[modal.querySelector('#chooseGame'),game],[modal.querySelector('#chooseBackup'),input]]){
   button.onclick=async()=>{
    button.disabled=true;
    try{
     const selected=await window.pywebview.api.choose_directory(field.value);
-    if(selected)field.value=selected;
+    if(selected){field.value=selected;syncPrefs()}
    }catch(error){modal.querySelector('#settingsStatus').textContent='选择目录失败：'+error.message}
    finally{button.disabled=false}
   };
  }
- modal.querySelector('#cancel').onclick=()=>modal.close();
- modal.querySelector('#save').onclick=async e=>{
-  const button=e.currentTarget;button.disabled=true;
-  modal.querySelector('#settingsStatus').textContent='正在校验游戏并迁移备份，请稍候…';
-  try{
-   const response=await fetch('settings',{method:'POST',body:JSON.stringify({path:input.value,gamePath:game.value})});
-   if(!response.ok)throw Error(await response.text());
-   clearHomeTileCache();
-   cards=await(await fetch('cards')).json();groups[4]=[...new Set(cards.filter(c=>!c.catalogHidden).flatMap(c=>c.catalogPacks||[c.pack]))];page=0;
-   homeLeaderPlayer?.dispose?.();homeLeaderPlayer=null;homeLeaderHost=null;modal.close();home();
-  }catch(error){modal.querySelector('#settingsStatus').textContent=error.message;alert(error.message)}
-  finally{button.disabled=false}
+ const save=modal.querySelector('#save'),read=modal.querySelector('#readGame');
+ const cancel=modal.querySelector('#cancel'),status=modal.querySelector('#settingsStatus');
+ const modes=[...modal.querySelectorAll('[data-server]')];
+ let selected=config.server,busy=false,profile={...config};
+ const cleaner=modal.querySelector('#cleanBackups');
+ cleaner.onclick=async()=>{
+  if(busy||selected!==config.server||input.value.trim()!==config.path)return;
+  busy=true;
+  const controls=[...modal.querySelectorAll('button:enabled,input:enabled')];controls.forEach(b=>b.disabled=true);
+  cleaner.textContent='正在核对备份…';
+  try{await cleanBackupCopies(config,cleaner)}catch(e){alert(e.message)}
+  finally{controls.forEach(b=>b.disabled=false);busy=false;cleaner.textContent='清理重复备份';syncPrefs()}
  };
+ const draft=()=>({server:selected,path:input.value.trim(),gamePath:game.value.trim()});
+ function syncPrefs(){
+  const values=draft();
+  const dirty=Object.keys(values).some(k=>values[k]!==config[k]);
+  cleaner.disabled=dirty||!config.path;
+  save.disabled=!dirty;
+  read.disabled=dirty||!config.gamePath;
+  status.textContent=dirty?'设置未保存':
+   !config.connected&&config.gamePath?'尚未读取游戏':'';
+  for(const button of modes)button.setAttribute('aria-pressed',String(button.dataset.server===selected));
+  modal.querySelector('#manageTab').disabled=selected!==config.server;
+  modal.querySelector('#replayMaster').disabled=!config.connected;
+ }
+ game.oninput=input.oninput=syncPrefs;
+ cancel.onclick=()=>modal.close();
+ const guard=e=>{if(busy)e.preventDefault()};
+ modal.addEventListener('cancel',guard);
+ modal.addEventListener('close',()=>modal.removeEventListener('cancel',guard),{once:true});
+ async function commit(action){
+  if(busy)return;
+  busy=true;
+  const controls=[...modal.querySelectorAll('button:enabled,input:enabled')];
+  controls.forEach(el=>el.disabled=true);
+  status.textContent=action==='save'?'正在保存设置…':'正在读取游戏…';
+  let message='';
+  try{
+   const response=await fetch('settings',{method:'POST',body:JSON.stringify(action==='save'?{action,...draft()}:{action})});
+   if(!response.ok)throw Error(await response.text());
+   if(action==='save'){
+    Object.assign(config,await response.json());
+    profile={...config};
+    input.value=config.path;game.value=config.gamePath;
+    serverMode=config.server;showServerMode();
+    if(!config.connected){
+     cards=[];page=0;clearHomeTileCache();
+     disposeHomeLeader();home();
+    }
+    message='设置已保存。'+(!config.connected&&config.gamePath?'目录已更新':'');
+   }else location.reload();
+  }catch(error){message=error.message}
+  finally{
+   busy=false;controls.forEach(el=>el.disabled=false);syncPrefs();
+   status.textContent=message;
+  }
+ }
+ for(const button of modes)button.onclick=async()=>{
+  const server=button.dataset.server;
+  if(server===selected||busy)return;
+  if((input.value!==profile.path||game.value!==profile.gamePath)&&
+     !await nativeConfirm('切换设置页将放弃尚未保存的路径修改，是否继续？'))return;
+  busy=true;
+  const controls=[...modal.querySelectorAll('button:enabled,input:enabled')];
+  controls.forEach(el=>el.disabled=true);
+  let errorText='';
+  try{
+   const response=await fetch('settings?profile='+server);
+   if(!response.ok)throw Error(await response.text());
+   profile=await response.json();
+   selected=server;input.value=profile.path;game.value=profile.gamePath;
+  }catch(error){errorText=error.message}
+  finally{busy=false;controls.forEach(el=>el.disabled=false);syncPrefs();if(errorText)status.textContent=errorText}
+ };
+ save.onclick=()=>commit('save');
+ read.onclick=()=>commit('read');
+ syncPrefs();
  modal.showModal();
 }
 let homeLeaderHost=null,homeLeaderPlayer=null;
 const leaderStorage=document.createElement('div');
 leaderStorage.style.cssText='position:fixed;left:-10000px;top:0;width:650px;height:440px;visibility:hidden;pointer-events:none';
 document.body.append(leaderStorage);
+function disposeHomeLeader(){
+ homeLeaderPlayer?.dispose();
+ homeLeaderPlayer=null;homeLeaderHost=null;
+ leaderStorage.replaceChildren();
+}
+new MutationObserver(()=>{
+ if(homeLeaderHost&&!main.contains(homeLeaderHost)&&!leaderStorage.contains(homeLeaderHost)){
+  homeLeaderPlayer.stopRendering();
+  leaderStorage.append(homeLeaderHost);
+ }
+}).observe(main,{childList:true});
+window.addEventListener('workshop-home-motion',syncHomeMotion);
 function notifyFirstFrame(){
  if(window.heroReady)return;
  window.heroReady=true;
@@ -327,11 +614,23 @@ function mountTitleParticles(title){
  title.addEventListener('pointercancel',()=>{pointer=null});
 }
 function home(){
- hideCardHover(true);disposeHomePreview();view='home';
- main.innerHTML='<section class="orbital"><div class="word-depth" aria-hidden="true"><div class="word-track"><span>SHADOWVERSE ATELIER</span><span>SHADOWVERSE ATELIER</span></div></div><div class="hero-copy"><small>SHADOWVERSE ATELIER</small><h1 class="particle-title">影之工坊</h1><nav><button onclick="preferences()">设置</button></nav></div><div id="leaderHero" aria-label="拉拉安瑟姆待机动画"></div></section><div class="home atlas">'+cats.map((c,j)=>'<button class="tile" '+(j===2?'data-home-tile ':'')+'style="background-image:'+(j===2?homeTileBackground():'linear-gradient(0deg,#10141dee,transparent 80%),url(tile'+j+'.webp)')+'" onclick="category('+j+')">'+c+' ↗</button>').join('')+'</div>';
- warmHomeTile();masterRecoveryNotice();
+ modShelf.leave();hideCardHover(true);disposeHomePreview();view='home';
+ main.innerHTML='<section class="orbital"><div class="word-depth" aria-hidden="true"><div class="word-track"><span>SHADOWVERSE ATELIER</span><span>SHADOWVERSE ATELIER</span></div></div><div class="hero-copy"><small>SHADOWVERSE ATELIER</small><h1 class="particle-title">影之工坊</h1><nav><button id="openPrefs" onclick="preferences()">设置</button><button onclick="modShelf.open()">模组管理器</button></nav></div><div id="leaderHero" aria-label="拉拉安瑟姆待机动画"></div></section><div class="home atlas">'+cats.map((c,j)=>'<button class="tile" '+(j===2?'data-home-tile ':'')+'style="background-image:'+(j===2?homeTileBackground():'linear-gradient(0deg,#10141dee,transparent 80%),url(tile'+j+'.webp)')+'" onclick="category('+j+')">'+c+' ↗</button>').join('')+'</div>';
+ leaders.tile();warmHomeTile();masterRecoveryNotice().finally(()=>checkUpdatesAtLaunch());
  mountTitleParticles(main.querySelector('.particle-title'));
- const hero=main.querySelector('.orbital'), depth=hero.querySelector('.word-depth');
+ syncHomeMotion();
+}
+function syncHomeMotion(){
+ const hero=main.querySelector('.orbital'),mode=document.documentElement.dataset.homeMotion;
+ if(!hero||!mode)return;
+ const depth=hero.querySelector('.word-depth');
+ if(mode==='off'){
+  hero.onpointermove=hero.onpointerleave=null;
+  depth.style.transform='';
+  disposeHomeLeader();
+  notifyFirstFrame();
+  return;
+ }
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
   hero.onpointermove=e=>{
    const rect=hero.getBoundingClientRect();
@@ -342,20 +641,13 @@ function home(){
  const host=document.getElementById('leaderHero');
  if(!cards.length){notifyFirstFrame();return}
  if(homeLeaderHost){
+  if(host===homeLeaderHost)return;
   host.replaceWith(homeLeaderHost);
   homeLeaderPlayer.startRendering();
   return;
  }
- homeLeaderHost=host;
  const player=new spine.SpinePlayer('leaderHero',{skelUrl:'class_1223.skel',atlasUrl:'hero.atlas',animation:'00_idle',skin:'JP',draw:notifyFirstFrame,success:player=>setTimeout(()=>player.drawFrame(false),0),error:()=>window.pywebview?.api.ready(),alpha:true,backgroundColor:'#00000000',showControls:false,premultipliedAlpha:true,viewport:{x:-305,y:-42,width:620,height:415,padLeft:0,padRight:0,padTop:0,padBottom:0}});
- homeLeaderPlayer=player;
- const monitor=new MutationObserver(()=>{
-  if(!main.contains(host)&&!leaderStorage.contains(host)){
-   player.stopRendering();
-   leaderStorage.append(host);
-  }
- });
- monitor.observe(main,{childList:true});
+ homeLeaderHost=host;homeLeaderPlayer=player;
 }
 async function category(j){
  if(j===2)return homeCatalog();
@@ -370,11 +662,46 @@ async function category(j){
   await Promise.all([j===0?library():stageList(),new Promise(resolve=>setTimeout(resolve,240))]);
  }catch(e){alert(e.message)}finally{popup.close();popup.remove()}
 }
-async function back(){if(homeBusy){alert('主界面资源正在处理，请等待完成。');return}if(view==='home-editor'){disposeHomePreview();return homeCatalog()}if(view==='home-catalog'){disposeHomePreview();return home()}if(view==='stage'){if(stageDirty&&!await nativeConfirm('放弃本次背景更改？'))return;return stageList()}if(view==='edit'){if((Object.keys(changes).length||fieldEdit||Object.keys(variantFieldEdits).length||Object.keys(foilEdits).length)&&!await nativeConfirm('放弃本次待写入的更改？'))return;library()}else home()}
+async function back(){if(view.startsWith("leader-"))return leaders.back();if(modShelf.busy)return;if(view==='mod-inbox')return modShelf.open(true);if(view==='mods'&&!await modShelf.confirmLeave())return;if(homeBusy){alert('主界面资源正在处理，请等待完成。');return}if(view==='home-editor'){disposeHomePreview();return modShelf.fromEditor?modShelf.open(true):homeCatalog()}if(view==='home-catalog'){disposeHomePreview();return home()}if(view==='stage'){if(stageDirty&&!await nativeConfirm('放弃本次背景更改？'))return;return modShelf.fromEditor?modShelf.open(true):stageList()}if(view==='edit'){if((Object.keys(changes).length||fieldEdit||Object.keys(variantFieldEdits).length||Object.keys(foilEdits).length)&&!await nativeConfirm('放弃本次待写入的更改？'))return;if(editTrail.length){const prior=editTrail.at(-1);if(await edit(prior.index)){editTrail.pop();window.scrollTo(0,prior.y)}return}if(modShelf.fromEditor)return modShelf.open(true);library()}else home()}
 let modifiedCards=new Set(),onlyVariants=false;
-async function refreshModified(){const r=await fetch('modified-cards');if(!r.ok)throw Error('修改状态读取失败');modifiedCards=new Set(await r.json())}
+let statusLoaded=false,statusPending=null,statusEpoch=0,libraryPosition=null;
+const visitedCards=new Set();
+function needsStatus(){return filters[5]?.length===1}
+function refreshModified(){
+ if(statusPending)return statusPending;
+ const epoch=statusEpoch,ids=statusLoaded?[...visitedCards]:[];
+ const work=(async()=>{
+  const read=async suffix=>{
+   const response=await fetch('modified-cards'+suffix);
+   if(!response.ok)throw Error('修改状态读取失败');
+   return (await response.json()).map(String);
+  };
+  if(!statusLoaded||ids.length>8){
+   const all=await read('');
+   if(epoch!==statusEpoch)return;
+   modifiedCards=new Set(all);statusLoaded=true;
+  }else{
+   for(const id of ids){
+    const result=await read('?id='+encodeURIComponent(id));
+    if(epoch!==statusEpoch)return;
+    if(result.includes(id))modifiedCards.add(id);else modifiedCards.delete(id);
+   }
+  }
+  if(epoch!==statusEpoch)return;
+  visitedCards.clear();
+  if(view==='library'&&needsStatus())grid();
+ })();
+ statusPending=work;
+ work.catch(e=>{if(epoch===statusEpoch&&view==='library'&&needsStatus()){
+  main.querySelector('#count').textContent='修改状态读取失败';alert(e.message);
+ }}).finally(()=>{if(statusPending===work)statusPending=null});
+ return work;
+}
 async function library(){
- try{await refreshModified()}catch(e){alert(e.message);return}
+ const returning=view==='edit'&&libraryPosition;
+ editTrail.length=0;
+ if(!returning){statusLoaded=false;visitedCards.clear();libraryPosition=null}
+ statusEpoch++;statusPending=null;
  view='library';
  main.innerHTML='<section class="library-page"><h1>卡牌藏馆</h1><div class="library-layout"><aside class="filter-sidebar"><div class="filter-heading"><h2>筛选</h2><button id=resetFilters>重置</button></div><label class="variant-filter"><input type="checkbox" id="onlyVariants" '+(onlyVariants?'checked':'')+'>仅显示拥有异画的卡牌</label>'+groups.map((g,j)=>'<fieldset><legend>'+['费用','分类','职业','稀有度','卡包','修改状态'][j]+'</legend>'+g.map((x,k)=>'<label><input type=checkbox data-j="'+j+'" value="'+k+'" '+(filters[j].includes(k)?'checked':'')+'>'+esc(x)+'</label>').join('')+'</fieldset>').join('')+'</aside><div class="library-results"><div class=bar><input id=q placeholder="搜索卡牌名或编号"><small id=count></small></div><div class=grid></div><div class=bar><button id=prev>上一页</button><button id=next>下一页</button></div></div></div></section>';
  const query=main.querySelector('#q');query.value=search;
@@ -390,7 +717,25 @@ async function library(){
  grid();
 }
 const cardTypeFilterIndex={1:0,4:1,2:2,3:2};
-function grid(){hideCardHover(true);let list=cards.map((c,i)=>[c,i]).filter(([c])=>!c.catalogHidden&&(c.name+' '+(c.catalogNames||[]).join(' ')+' '+(c.catalogIds||[c.id]).join(' ')).includes(search)&&(!onlyVariants||c.hasVariants)&&[Math.min(8,c.cost),cardTypeFilterIndex[c.typ],c.job,c.rar-1,(c.catalogPacks||[c.pack]).map(p=>groups[4].indexOf(p)),(c.catalogIds||[c.id]).some(id=>modifiedCards.has(String(id)))?0:1].every((v,j)=>!filters[j].length||(Array.isArray(v)?v.some(item=>filters[j].includes(item)):filters[j].includes(v))));let pages=Math.max(1,Math.ceil(list.length/36));page=Math.min(page,pages-1);count.textContent=list.length+' 张 · '+(page+1)+' / '+pages;main.querySelector('.grid').innerHTML=list.length===0?(cards.length?'<p>没有符合筛选条件的卡牌。</p>':'<p>暂无卡牌，请在设置中填写游戏路径。</p>'):list.slice(page*36,page*36+36).map(([c,i])=>'<button class=card data-card-index="'+i+'" onclick="edit('+i+')"><img loading=lazy src="art?i='+i+'"><b>'+esc(c.name)+'</b></button>').join('');bindCardHover(main.querySelector('.grid'));prev.disabled=page===0;next.disabled=page+1>=pages;prev.onclick=()=>{page--;grid()};next.onclick=()=>{page++;grid();scrollTo(0,0)}}
+function catalogPacks(){
+ const names=new Set(cards.filter(c=>!c.catalogHidden).sort((a,b)=>a.packId-b.packId).flatMap(c=>c.catalogPacks||[c.pack]));
+ if(names.delete('衍生物'))names.add('衍生物');
+ return [...names]
+}
+function grid(){
+ hideCardHover(true);
+ if(needsStatus()&&(!statusLoaded||visitedCards.size)){
+  main.querySelector('#count').textContent='正在核对修改状态…';
+  main.querySelector('#prev').disabled=main.querySelector('#next').disabled=true;
+  main.querySelector('.grid').replaceChildren();
+  refreshModified();return;
+ }
+ let list=cards.map((c,i)=>[c,i]).filter(([c])=>!c.catalogHidden&&((c.originalName||'')+' '+c.name+' '+Object.values(c.variantNames||{}).join(' ')+' '+(c.catalogNames||[]).join(' ')+' '+(c.catalogIds||[c.id]).join(' ')).includes(search)&&(!onlyVariants||c.hasVariants)&&[Math.min(8,c.cost),cardTypeFilterIndex[c.typ],c.job,c.rar-1,(c.catalogPacks||[c.pack]).map(p=>groups[4].indexOf(p)),(c.catalogIds||[c.id]).some(id=>modifiedCards.has(String(id)))?0:1].every((v,j)=>!filters[j].length||(Array.isArray(v)?v.some(item=>filters[j].includes(item)):filters[j].includes(v))));let pages=Math.max(1,Math.ceil(list.length/36));page=Math.min(page,pages-1);count.textContent=list.length+' 张 · '+(page+1)+' / '+pages;main.querySelector('.grid').innerHTML=list.length===0?(cards.length?'<p>没有符合筛选条件的卡牌。</p>':'<p>暂无卡牌，请在设置中填写游戏路径。</p>'):list.slice(page*36,page*36+36).map(([c,i])=>'<button class=card data-card-index="'+i+'" onclick="edit('+i+')"><img loading=lazy src="art?i='+i+'"><b>'+esc(printedName(c))+customCaption(c)+'</b></button>').join('');bindCardHover(main.querySelector('.grid'));if(libraryPosition){
+  const pos=libraryPosition;libraryPosition=null;
+  main.querySelector('.filter-sidebar').scrollTop=pos.side;
+  window.scrollTo(0,pos.y);
+ }
+ prev.disabled=page===0;next.disabled=page+1>=pages;prev.onclick=()=>{page--;grid()};next.onclick=()=>{page++;grid();scrollTo(0,0)}}
 let placements={};
 async function edit(i){
  hideCardHover(true);
@@ -399,7 +744,12 @@ async function edit(i){
   const response=await fetch('slots?i='+i);
   const result=await response.json();
   if(!response.ok)throw Error(result.error||'卡牌资源读取失败');
-  clearVoices();idx=i;variantTextureSources={};fieldEdit=null;variantFieldEdits={};foilEdits={};changes={};urls={};placements={};slots=result;view='edit';detail();
+  if(view==='library'){
+   const sidebar=main.querySelector('.filter-sidebar');
+   libraryPosition={y:window.scrollY,side:sidebar?.scrollTop||0};
+  }
+  if(libraryPosition&&statusLoaded)visitedCards.add(String(cards[i].id));
+  clearVoices();idx=i;pendingVariantArt='';variantTextureSources={};fieldEdit=null;variantFieldEdits={};foilEdits={};changes={};urls={};placements={};slots=result;view='edit';detail();return true;
  }catch(error){idx=previous;alert('无法打开卡牌编辑：'+error.message)}
 }
 function ratio(s){return s.kind==='header'||s.label.includes('横幅')?5:isFace(s)?848/1024:s.size[0]/s.size[1]}
@@ -479,9 +829,10 @@ async function useVariant(group,button,syncVoice){
   }
   for(const {source,target} of plan){
    variantTextureSources[target]=source;
-   if(slots[target].foil)foilEdits[slots[target].art]=slots[source].foil?(foilEdits[slots[source].art]?.startsWith('common')?foilEdits[slots[source].art]:slots[source].art):slots[source].art;
+   if(slots[target].foil)foilEdits[slots[target].art]=slots[source].foil?(foilEdits[slots[source].art]?.startsWith('custom:')?foilEdits[slots[source].art]:slots[source].art):slots[source].art;
   }
   if(framing)fieldEdit=framing;
+  pendingVariantArt=variantTitle(group)?slots.find(s=>s.kind==='face'&&s.variant===group&&s.state===0).art:'';
   let voices=0;
   if(syncVoice){
    try{voices=await syncVariantVoice(group,cardIndex)}
@@ -490,13 +841,18 @@ async function useVariant(group,button,syncVoice){
   if(modal.open)modal.close();
   detail();
   const status=document.createElement('p');status.className='field-status';
-  status.textContent='异画 '+group+(voices?' 与 '+voices+' 条异画语音':'')+'已加入待替换内容，点击“备份并替换”写入游戏。';
+  status.textContent='异画 '+group+(voices?' 与 '+voices+' 条异画语音':'')+'已加入草稿';
   main.querySelector('.card-title').after(status);
  }catch(error){alert(error.message)}
  finally{if(button?.isConnected)button.disabled=false}
 }
+let pendingVariantArt='';
+function variantTitle(group){
+ const face=slots.find(s=>s.kind==='face'&&s.variant===group&&s.state===0);
+ return cards[idx].variantNames?.[face?.art]||'';
+}
 function askVoice(group){
- modal.innerHTML='<h2>是否同步替换异画音频？</h2><p>卡图与横幅将换成异画 '+group+'。是否把这个异画自己的出牌、攻击、被破坏等语音一起替换过来？</p><p><button type="button" onclick="modal.close();useVariant('+group+',null,true)">是</button> <button type="button" onclick="modal.close();useVariant('+group+',null,false)">否</button> <button type="button" onclick="modal.close()">取消</button></p>';
+ modal.innerHTML='<h2>是否同步替换异画音频？</h2><p>卡图与横幅将换成'+variantCaption(cards[idx],group)+(variantTitle(group)?'，卡名同步为「'+esc(variantTitle(group))+'」':'，保留当前卡名')+'。</p><p><button type="button" onclick="modal.close();useVariant('+group+',null,true)">是</button> <button type="button" onclick="modal.close();useVariant('+group+',null,false)">否</button> <button type="button" onclick="modal.close()">取消</button></p>';
  modal.showModal();
 }
 function chooseVariant(){
@@ -505,7 +861,7 @@ function chooseVariant(){
  if(!options.length)return;
  modal.innerHTML='<h2>选择要替换的异画</h2><div class="variant-choices">'+options.map(group=>{
   const source=slots.findIndex(slot=>slot.variant===group&&slot.state===0&&slot.kind==='face');
-  return '<button type="button" onclick="askVoice('+group+')"><img src="'+(urls[source]||nocache('current?i='+idx+'&s='+source))+'">异画 '+group+'</button>';
+  return '<button type="button" onclick="askVoice('+group+')"><img src="'+(urls[source]||nocache('current?i='+idx+'&s='+source))+'">'+variantCaption(cards[idx],group)+'</button>';
  }).join('')+'</div><p><button type="button" onclick="modal.close()">取消</button></p>';
  modal.showModal();
 }
@@ -516,15 +872,25 @@ async function restoreCard(){
  try{
   const result=await window.pywebview.api.transfer('restore',['cards'],card.id);
   if(result.error)throw Error(result.error);
-  cards=await(await fetch('cards')).json();await edit(idx);alert(result.message);
+  modShelf.changed(card.id);
+  if(modShelf.fromEditor&&card.originalName){
+   const restored=new Set((card.catalogIds||[]).map(String));
+   restored.add(String(card.id));
+   for(const c of cards){
+    if(!restored.has(String(c.id)))continue;
+    if(c.originalName)c.name=c.originalName;
+    if(c.id!==card.id)modShelf.changed(c.id,true,true);
+   }
+  }else cards=await(await fetch('cards')).json();
+  await edit(idx);alert(result.message,false);
  }catch(error){alert(error.message)}finally{main.inert=false}
 }
 function renameCard(){
  const cardIndex=idx;
- modal.innerHTML='<h2>自定义卡名</h2><form><label>卡牌名称 <input maxlength="60" required autofocus></label><p role="status">保存后写入本地游戏资源，重启游戏后查看。</p><button type="button">取消</button> <button type="submit">备份并写入</button> <button type="submit" data-default formnovalidate>恢复默认卡名</button></form>';
+ modal.innerHTML='<h2>自定义卡名</h2><form><label>卡牌名称 <input maxlength="60" required autofocus></label><p role="status"></p><button type="button">取消</button> <button type="submit">备份并写入</button> <button type="submit" data-default formnovalidate>恢复默认卡名</button></form>';
  const form=modal.querySelector('form'),input=form.querySelector('input'),save=form.querySelector('[type=submit]:not([data-default])');
  if(Number(cards[cardIndex].id)===10734120)
-  form.querySelector('[role=status]').textContent='新名称会同步写入主卡、超进化召唤物和相关说明。重启游戏后查看。';
+  form.querySelector('[role=status]').textContent='同步修改主卡、超进化召唤物和相关说明';
  input.value=cards[cardIndex].name;
  form.querySelector('[type=button]').onclick=()=>modal.close();
  form.onsubmit=async event=>{
@@ -532,16 +898,51 @@ function renameCard(){
   try{
    const response=await fetch('card-rename',{method:'POST',body:JSON.stringify({i:cardIndex,name:input.value,restore:event.submitter?.hasAttribute('data-default')===true})});
    if(!response.ok)throw Error(await response.text());
-   await response.json();
-   const list=await fetch('cards');
-   if(list.ok)cards=await list.json();
-   modal.close();detail();
+   const name=await response.json();
+   modShelf.changed(cards[cardIndex].id,false);
+   if(modShelf.fromEditor&&typeof name==='string')cards[cardIndex].name=name;
+   else{
+    const list=await fetch('cards');
+    if(list.ok)cards=await list.json();
+   }
+   pendingVariantArt='';modal.close();detail();
   }catch(error){form.querySelector('[role=status]').textContent=error.message}
   finally{save.disabled=false}
  };
  modal.showModal();input.select();
 }
-function detail(){function tile(s,j){return '<button class="slot '+(s.kind==='layer'?'layer-slot':'')+'" '+('onclick="choose('+j+')"')+'>'+(s.audio?'':'<img style="width:100%;height:auto;aspect-ratio:'+ratio(s)+';object-fit:fill" src="'+(urls[j]||nocache('current?i='+idx+'&s='+j))+'">')+'<b>'+esc(s.label)+(placements[j]?' · 已调整位置':isAuto(s)?' · 自动':'')+(changes[j]?' · 待写入':'')+'</b></button>'}main.innerHTML='<section><small>卡牌 / '+cards[idx].id+'</small><div class=card-title><h1>'+esc(cards[idx].name)+'</h1><div class=card-actions><button type=button onclick="renameCard()">自定义卡名</button>'+(variantOptions().length?'<button type=button onclick="chooseVariant()">一键替换异画</button>':'')+'<button type=button onclick="restoreCard()">一键还原配置</button><button type=button onclick="exportCard()">导出单卡配置</button>'+(slots.some(s=>s.foil)?'<button onclick="openFoil()">闪卡动态预览</button>':'')+crossButton('card',cards[idx].id)+'</div></div><div class=slots>'+slots.map((s,j)=>s.audio||s.kind==='layer'?'':tile(s,j)).join('')+'</div>'+(slots.some(s=>s.kind==='layer')?'<h2>分层卡图</h2><p>分别点击后景与前景可独立替换。前景建议使用透明 PNG；会同步更新已下载的低画质贴图。完整卡图和横幅可在上方单独编辑。</p><div class="slots layered-slots">'+slots.map((s,j)=>s.kind==='layer'?tile(s,j):'').join('')+'</div>':'')+'<h2>动作语音</h2>'+voices(tile)+'<button class=apply '+((Object.keys(changes).length||fieldEdit||Object.keys(variantFieldEdits).length||Object.keys(foilEdits).length)?'':'disabled')+' onclick="apply(this)">备份并替换</button></section>';initVoices()}
+function portrait(s,j,c,style,index=idx,previewSrc=''){
+ const rarity=['','bronze','silver','gold','legend'][c.rar];
+ const title=printedName(c,s),name=esc(title), src=previewSrc||urls[j]||nocache('current?i='+idx+'&s='+j);
+ const stats=c.catalogStats||[];
+ return '<span class="portrait" data-style="'+style+'"><img class="painting" src="'+src+'" alt="">'+
+ '<img class="rim" alt="" src="card-frame?i='+index+'&style='+style+'" onerror="if(this.parentNode.dataset.style===\'style_101\'){this.parentNode.dataset.style=\''+rarity+'\';this.src=\'card-frame?i='+index+'&style='+rarity+'\'}else this.parentNode.classList.add(\'no-frame\')">'+
+ '<span class="engraving" style="font-size:'+Math.min(6.8,63/Math.max(1,[...title].length))+'cqw">'+name+'</span><span class="pip cost">'+Number(c.cost)+'</span>'+
+ (c.typ===1?'<span class="pip atk" title="基础攻击力">'+Number(stats[1])+'</span><span class="pip hp" title="基础生命值">'+Number(stats[2])+'</span>':'')+'</span>';
+}
+function faceGroups(tile){
+ const c=cards[idx], frames=['','bronze','silver','gold','legend'];
+ const matched=new Set(), units=[];
+ const status=j=>changes[j]?' · 待写入':placements[j]?' · 已调整位置':'';
+ for(const [j,s] of slots.entries()){
+  if(!isFace(s)||s.audio)continue;
+  const h=slots.findIndex(x=>x.kind==='header'&&x.state===s.state&&x.variant===s.variant&&x.art===s.art);
+  const base=slots.find(x=>x.kind==='face'&&x.variant===s.variant&&x.state===0);
+  const style=s.variant>0&&base?.blackFrame?'style_101':frames[c.rar];
+  const label=esc(s.label), frameLabel=style==='style_101'?'黑金':groups[3][c.rar-1];
+  matched.add(j);
+  let banner='';
+  if(h>=0){
+   matched.add(h);
+   const title=label+' · 编辑横幅'+status(h);
+   banner='<button type="button" class="mini-banner" title="'+title+'" aria-label="'+title+'" onclick="choose('+h+')"><img alt="" src="'+(urls[h]||nocache('current?i='+idx+'&s='+h))+'"><span>横幅'+(changes[h]?' · 待写入':'')+'</span></button>';
+  }
+  units.push('<article class="face-unit"><div class="face-stack"><button type="button" class="face-open" data-slot="'+j+'" aria-label="编辑'+label+'卡面" onclick="choose('+j+')">'+portrait(s,j,c,style)+'</button>'+banner+'</div><div class="face-meta"><strong>'+label+status(j)+'</strong><span>'+esc(frameLabel||'')+'</span></div></article>');
+ }
+ const rest=slots.map((s,j)=>s.audio||s.kind==='layer'||matched.has(j)?'':tile(s,j)).join('');
+ return '<div class="face-gallery">'+units.join('')+'</div>'+(rest?'<div class="slots">'+rest+'</div>':'');
+}
+function detail(){function tile(s,j){return '<button data-slot="'+j+'" class="slot '+(s.kind==='layer'?'layer-slot':'')+'" '+('onclick="choose('+j+')"')+'>'+(s.audio?'':'<img style="width:100%;height:auto;aspect-ratio:'+ratio(s)+';object-fit:fill" src="'+(urls[j]||nocache('current?i='+idx+'&s='+j))+'">')+'<b>'+esc(s.label)+(placements[j]?' · 已调整位置':isAuto(s)?' · 自动':'')+(changes[j]?' · 待写入':'')+'</b></button>'}main.innerHTML='<section class="card-edit"><small>卡牌 / '+cards[idx].id+'</small><div class=card-title><h1>'+esc(printedName(cards[idx]))+'</h1>'+customCaption(cards[idx])+'<div class=card-actions><button type=button onclick="renameCard()">自定义卡名</button>'+(variantOptions().length?'<button type=button onclick="chooseVariant()">一键替换异画</button>':'')+'<button type=button onclick="restoreCard()">一键还原配置</button><button type=button onclick="exportCard()">导出单卡配置</button>'+(slots.some(s=>s.foil)?'<button onclick="openFoil()">闪卡动态预览</button>':'')+crossButton('card',cards[idx].id)+'</div></div>'+faceGroups(tile)+''+(slots.some(s=>s.kind==='layer')?'<h2>分层卡图</h2><div class="slots layered-slots">'+slots.map((s,j)=>s.kind==='layer'?tile(s,j):'').join('')+'</div>':'')+'<h2>动作语音</h2>'+voices(tile)+'<button class=apply '+((Object.keys(changes).length||fieldEdit||Object.keys(variantFieldEdits).length||Object.keys(foilEdits).length)?'':'disabled')+' onclick="apply(this)">备份并替换</button></section>';bindFaceEffects(main,cards[idx],slots);initVoices()}
 function isFace(s){return s.kind==='face'||['进化前','进化后'].includes(s.label)}
 function isAuto(s){return s.label.includes('横幅')&&slots.some(face=>isFace(face)&&s.label.startsWith(face.label+' ·'))}
 function compare(j){
@@ -618,7 +1019,7 @@ function voiceHint(j){
   const player=row.previousElementSibling;
   if(player&&player.play)player.play().catch(()=>{});
  }
- const status=document.createElement('p');status.className='field-status';status.textContent='新音频已就绪，点击这一行的播放器即可试听，满意后再点“备份并替换”写入游戏。';
+ const status=document.createElement('p');status.className='field-status';status.textContent='新音频已加入草稿';
  main.querySelector('.card-title').after(status);
  setTimeout(()=>status.remove(),9000);
 }
@@ -627,7 +1028,7 @@ function pick(j){
  file.onchange=async()=>{
   const selected=file.files[0];if(!selected)return;
   if(slots[j].audio&&!/\.wem$/i.test(selected.name)){
-   modal.innerHTML='<h2>正在转换语音…</h2><p>正在生成并验证 WEM，请稍候。</p>';modal.showModal();
+   modal.innerHTML='<h2>正在转换语音…</h2>';modal.showModal();
    try{await encodeVoice(j,selected);detail();voiceHint(j)}catch(e){alert('语音转换失败：'+e.message)}finally{modal.close()}
    return;
   }
@@ -646,7 +1047,7 @@ async function positionEditor(j){
  let state=placements[j]?{...placements[j]}:{src:urls[j]||(nocache('current?i='+idx+'&s='+j)),dx:0,dy:0,z:1,mode:'original'};
  let source=await loadPicture(state.src);
  if(cardIndex!==idx||view!=='edit')return;
- modal.innerHTML='<h2>'+esc(item.label)+'</h2><p>拖动图像调整位置，蒙版保持固定。</p><canvas class="positionPreview"></canvas><p><label>缩放 <input type=range min=".25" max="5" step=".01"></label></p><div class=bar><button id=upload>选择图片</button>'+(faceIndex>=0?'<button id=fromCard>使用卡面</button>':'')+'<button id=reset>重置位置</button><button id=cancel>取消</button><button id=confirm>确定</button></div>';
+ modal.innerHTML='<h2>'+esc(item.label)+'</h2><canvas class="positionPreview"></canvas><p><label>缩放 <input type=range min=".25" max="5" step=".01"></label></p><div class=bar><button id=upload>选择图片</button>'+(faceIndex>=0?'<button id=fromCard>使用卡面</button>':'')+'<button id=reset>重置位置</button><button id=cancel>取消</button><button id=confirm>确定</button></div>';
  const el=id=>modal.querySelector('#'+id),cv=modal.querySelector('canvas'),slider=modal.querySelector('input');
  cv.width=tw;cv.height=th;cv.style.cssText='width:min(70vw,'+(header?'740':'360')+'px);height:auto;aspect-ratio:'+W+'/'+H+';background:#0b1722';
  const ctx=cv.getContext('2d',{willReadFrequently:true});
@@ -668,14 +1069,29 @@ async function positionEditor(j){
   ctx.putImageData(pixels,0,0);slider.value=state.z
  }
  function reset(){state.dx=0;state.dy=0;state.z=1;render()}
- async function select(src,mode){const next=await loadPicture(src);state.src=src;source=next;state.mode=mode;reset()}
+ const here=()=>cardIndex===idx&&modal.open&&modal.contains(cv);
+ async function select(src,mode){
+  if(!here())return;
+  const button=el('fromCard'),controls=[button,el('upload'),el('reset'),el('confirm'),slider].filter(Boolean);
+  if(slider.disabled)return;
+  controls.forEach(control=>control.disabled=true);
+  if(button&&mode==='card')button.textContent='读取中…';
+  try{
+   const next=await loadPicture(src);
+   if(!here())return;
+   state.src=src;source=next;state.mode=mode;delete state.matrix;reset();
+  }catch(error){if(here())throw error}
+  finally{
+   if(button)button.textContent='使用卡面';
+   controls.forEach(control=>control.disabled=false);
+  }
+ }
  el('upload').onclick=()=>{const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=()=>{if(!f.files[0])return;const r=new FileReader();r.onload=()=>select(r.result,'uploaded').catch(e=>alert(e.message));r.readAsDataURL(f.files[0])};f.click()};
  if(faceIndex>=0)el('fromCard').onclick=async()=>{
   try{
-   const hint=modal.querySelector('h2 + p');
    let chosen=faceIndex;
    if(!header&&cards[idx].typ===1){
-    const evolved=slots.findIndex(s=>isFace(s)&&s.variant===item.variant&&s.state===1);
+    const evolved=slots.findIndex(s=>isFace(s)&&(s.variant||0)===(item.variant||0)&&s.state===1);
     if(evolved>=0){
      const picker=document.createElement('dialog');
      picker.innerHTML='<h2>选择卡面</h2><form method="dialog"><button value="before">进化前</button> <button value="after">进化后</button> <button value="">取消</button></form>';
@@ -684,15 +1100,7 @@ async function positionEditor(j){
      picker.remove();if(!choice)return;if(choice==='after')chosen=evolved;
     }
    }
-   const button=el('fromCard'),confirm=el('confirm');
-   button.disabled=confirm.disabled=true;
-   hint.textContent='正在读取'+slots[chosen].label+'完整卡面…';
-   try{
-    await select(urls[chosen]||nocache('current?i='+cardIndex+'&s='+chosen),'card');
-    delete state.matrix;
-    hint.textContent='已使用'+slots[chosen].label+'完整卡面。拖动或缩放调整取景，点击确定暂存。';
-   }catch(error){hint.textContent='卡面读取失败，请重试。';throw error}
-   finally{button.disabled=confirm.disabled=false}
+   if(here())await select(urls[chosen]||nocache('current?i='+cardIndex+'&s='+chosen),'card');
   }catch(e){alert(e.message)}
  };
  el('reset').onclick=reset;el('cancel').onclick=()=>modal.close();slider.oninput=()=>{state.z=+slider.value;render()};
@@ -703,7 +1111,7 @@ async function positionEditor(j){
  modal.showModal();render()
 }
 function crop(j,im){let [tw,th]=slots[j].size,h=th,w=h*ratio(slots[j]);const paired=isFace(slots[j]);if(paired)modal.querySelector('#newPane').innerHTML='<canvas></canvas>';let controls=paired?modal.querySelector('#cropTools'):modal;controls.innerHTML='<h2>裁切 · '+tw+' × '+th+'</h2>'+(paired?'':'<canvas></canvas>')+'<p>拖动定位　<input type=range min=1 max=5 step=.01 value=1></p><button id=cancel>取消</button> <button id=ok>确定裁切</button>';let cv=paired?modal.querySelector('#newPane canvas'):controls.querySelector('canvas'),scale=Math.min(540/w,360/h);cv.width=Math.round(w*scale);cv.height=Math.round(h*scale);let z=1,x=.5,y=.5,r,sw,sh,sx,sy;function render(){r=Math.max(w/im.width,h/im.height)*z;sw=w/r;sh=h/r;sx=x*(im.width-sw);sy=y*(im.height-sh);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);modal.querySelector('.fieldPanel')?.redraw?.()}render();controls.querySelector('input').oninput=e=>{z=+e.target.value;render()};cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);let a=e.clientX,b=e.clientY;cv.onpointermove=e=>{x=Math.min(1,Math.max(0,x-(e.clientX-a)*sw/cv.clientWidth/Math.max(1,im.width-sw)));y=Math.min(1,Math.max(0,y-(e.clientY-b)*sh/cv.clientHeight/Math.max(1,im.height-sh)));a=e.clientX;b=e.clientY;render()};cv.onpointerup=()=>cv.onpointermove=null};modal.querySelector('#cancel').onclick=()=>modal.close();modal.querySelector('#ok').onclick=async e=>{let ok=e.currentTarget;ok.disabled=true;let o=document.createElement('canvas');o.width=tw;o.height=th;let ctx=o.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(im,sx,sy,sw,sh,0,0,tw,th);const url=o.toDataURL(),image=url.split(',')[1],k=slots.findIndex(s=>s.label===slots[j].label+' · 预览横幅 / 记牌器小图');try{if(paired&&k>=0){ok.textContent='正在生成横幅…';const res=await fetch('header',{method:'POST',body:JSON.stringify({i:idx,slot:j,image})});if(!res.ok)throw Error(await res.text());const blob=await res.blob();const banner=await new Promise((resolve,reject)=>{let reader=new FileReader;reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});delete placements[k];urls[k]=banner;changes[k]=banner.split(',')[1]}urls[j]=url;changes[j]=image;modal.close();detail()}catch(err){alert(err.message);ok.disabled=false;ok.textContent='确定裁切'}};if(!paired)modal.showModal()}
-async function apply(btn){btn.disabled=true;try{if(!await confirmFoilFallbacks()){btn.disabled=false;return}await prepareVoiceChanges();let r=await fetch('apply',{method:'POST',body:JSON.stringify({i:idx,changes,field:fieldEdit,variantFields:variantFieldEdits,foils:foilEdits,sources:variantTextureSources})});let msg=await r.text();if(!r.ok)throw Error(msg);fieldEdit=null;variantFieldEdits={};foilEdits={};changes={};placements={};urls={};variantTextureSources={};clearVoices();for(const [j,s] of slots.entries())if(s.audio){if(urls[j]?.startsWith('blob:'))URL.revokeObjectURL(urls[j]);delete urls[j]}detail();alert('已写入，备份位于 '+msg)}catch(e){btn.disabled=false;alert(e.message)}}const cardsReady=fetch('cards').then(r=>{if(!r.ok)throw Error('卡牌数据加载失败');return r.json()}).then(d=>{cards=d;groups[5]=['已修改的卡牌','未修改的卡牌'];groups[4]=[...new Set([...cards].sort((a,b)=>a.packId-b.packId).map(c=>c.pack))];});cardsReady.then(async()=>{await serverModeReady;home()},home);
+async function apply(btn){btn.disabled=true;try{if(!await confirmFoilFallbacks()){btn.disabled=false;return}await prepareVoiceChanges();const owner=cards[idx].id;let r=await fetch('apply',{method:'POST',body:JSON.stringify({i:idx,changes,field:fieldEdit,variantFields:variantFieldEdits,foils:foilEdits,sources:variantTextureSources,variantNameArt:pendingVariantArt})});let msg=await r.text();if(!r.ok)throw Error(msg);modShelf.changed(owner,Object.keys(changes).some(j=>!slots[j]?.audio)||Object.keys(variantTextureSources).length>0);if(pendingVariantArt){cards[idx].name=cards[idx].variantNames[pendingVariantArt];pendingVariantArt='';if(!modShelf.fromEditor)fetch('cards').then(r=>r.json()).then(data=>{if(data[idx]?.id===cards[idx]?.id)cards=data}).catch(()=>{})}fieldEdit=null;variantFieldEdits={};foilEdits={};changes={};placements={};urls={};variantTextureSources={};clearVoices();for(const [j,s] of slots.entries())if(s.audio){if(urls[j]?.startsWith('blob:'))URL.revokeObjectURL(urls[j]);delete urls[j]}detail();alert('已写入，备份位于 '+msg,false)}catch(e){btn.disabled=false;alert(e.message)}}const cardsReady=fetch('cards').then(r=>{if(!r.ok)throw Error('卡牌数据加载失败');return r.json()}).then(d=>{cards=d;groups[5]=['已修改的卡牌','未修改的卡牌'];groups[4]=catalogPacks();});cardsReady.then(async()=>{await serverModeReady;home()},home);
 async function showGuide(startup){
  const data=await window.pywebview.api.guide();
  if((startup&&data.hidden)||document.querySelector('#usageGuide'))return;

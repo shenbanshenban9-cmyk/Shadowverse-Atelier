@@ -7,14 +7,14 @@ function disposeHomePreview(){
 }
 async function homeCatalog(){
  disposeHomePreview();main.onpointerdown=null;view='home-catalog';
- main.innerHTML='<h1>主界面</h1><p>选择你在游戏中已拥有的主界面作为替换目标。列表展示本机游戏资源，拥有状态请以游戏内为准。</p><div class="bar"><input id="homeSearch" placeholder="搜索主界面名称或编号"></div><div class="home-catalog-grid"></div>';
+ main.innerHTML='<h1>主界面</h1><div class="bar"><input id="homeSearch" placeholder="搜索主界面名称或编号"></div><div class="home-catalog-grid"></div>';
  try{
   homeEntries=await stageJSON('home-list');
   if(view!=='home-catalog')return;
   const render=()=>{
    const query=main.querySelector('#homeSearch').value.trim();
    const list=homeEntries.filter(item=>(item.name+item.id).includes(query));
-   main.querySelector('.home-catalog-grid').innerHTML=list.length?list.map(item=>'<button data-home="'+item.id+'" '+(!item.available?'disabled':'')+'><img loading="lazy" src="home-cover?id='+item.id+'"><b>'+esc(item.name)+' · '+item.id+(item.modified?' · 已修改':'')+(!item.available?' · 待下载':'')+'</b></button>').join(''):'<p>没有符合条件的主界面。</p>';
+   main.querySelector('.home-catalog-grid').innerHTML=list.length?list.map(item=>'<button data-home="'+item.id+'" '+(!item.available?'disabled':'')+'><img loading="lazy" src="home-cover?id='+item.id+'"><b>'+esc(item.name)+' · '+item.id+(item.pending?' · 待恢复':item.modified?' · 已修改':'')+(!item.available?' · 待下载':'')+'</b></button>').join(''):'<p>没有符合条件的主界面。</p>';
    for(const button of main.querySelectorAll('[data-home]'))button.onclick=()=>openHomeEditor(Number(button.dataset.home));
   };
   main.querySelector('#homeSearch').oninput=render;render();
@@ -53,7 +53,7 @@ async function openHomeEditor(identifier){
  disposeHomePreview();view='home-editor';
  const entry=homeEntries.find(item=>item.id===identifier);
  if(!entry)return;
- main.innerHTML='<small>主界面 / '+identifier+'</small><h1>'+esc(entry.name)+'</h1><div class="home-tools"><div class="home-picker"><span>替换为</span><button id="homeDonor" aria-expanded="false" aria-controls="homeChoices"></button><div id="homeChoices" class="home-choices" hidden><div class="home-choice-bar"><input id="homeChoiceSearch" placeholder="搜索名称或编号" aria-label="搜索替换主界面"><button id="homeChoiceClose" aria-label="收起选择">收起</button></div><div id="homeChoiceGrid" class="home-catalog-grid"></div></div></div><button id="homeRestore">恢复原主界面</button>'+crossButton('home',identifier)+'</div><p id="homeVoiceStatus" class="home-preview-note"></p><p class="home-preview-note">完整静态构图预览，游戏内动作与粒子效果以实际显示为准。</p><div class="home-previews"><div><h3>当前主界面</h3><div id="homeCurrent" class="home-preview"></div></div><div><h3>替换预览</h3><div id="homeReplacement" class="home-preview"></div></div></div><p id="homeStatus" role="status"></p><div class="home-write-actions"><button id="homeApply" class="apply">备份并写入</button></div>';
+ main.innerHTML='<small>主界面 / '+identifier+'</small><h1>'+esc(entry.name)+'</h1><div class="home-tools"><div class="home-picker"><span>替换为</span><button id="homeDonor" aria-expanded="false" aria-controls="homeChoices"></button><div id="homeChoices" class="home-choices" hidden><div class="home-choice-bar"><input id="homeChoiceSearch" placeholder="搜索名称或编号" aria-label="搜索替换主界面"><button id="homeChoiceClose" aria-label="收起选择">收起</button></div><div id="homeChoiceGrid" class="home-catalog-grid"></div></div></div><button id="homeRestore">恢复原主界面</button>'+crossButton('home',identifier)+'</div><p id="homeVoiceStatus" class="home-preview-note"></p><div class="home-previews"><div><h3>当前主界面</h3><div id="homeCurrent" class="home-preview"></div></div><div><h3>替换预览</h3><div id="homeReplacement" class="home-preview"></div></div></div><p id="homeStatus" role="status"></p><div class="home-write-actions"><button id="homeApply" class="apply">备份并写入</button></div>';
  const donor=main.querySelector('#homeDonor');
  donor.value=String(homeEntries.find(item=>item.available&&item.id!==identifier)?.id||identifier);
  async function refresh(){
@@ -65,7 +65,7 @@ async function openHomeEditor(identifier){
  const choices=main.querySelector('#homeChoices'),picker=main.querySelector('.home-picker');
  function updateDonor(){
   const selected=homeEntries.find(item=>String(item.id)===donor.value);
-  main.querySelector('#homeVoiceStatus').textContent=selected.voice?(entry.voice?'将按目标的点击语音事件同步来源语音，并随画面一起备份。':'目标没有独立主界面语音槽，本次仅替换画面。'):'来源没有已下载的独立主界面语音包，本次不生成角色语音。';
+  main.querySelector('#homeVoiceStatus').textContent=selected.voice?(entry.voice?'':'目标无独立语音，仅换画面'):'来源无可用语音，仅换画面';
   donor.innerHTML='<img src="home-cover?id='+selected.id+'" alt=""><span>'+esc(selected.name)+' · '+selected.id+'</span><span aria-hidden="true">⌄</span>';
  }
  function closeChoices(focus=false){choices.hidden=true;donor.setAttribute('aria-expanded','false');if(focus)donor.focus()}
@@ -98,17 +98,18 @@ async function openHomeEditor(identifier){
   finally{busy=false;homeBusy=false;main.inert=false}
  }
  main.querySelector('#homeApply').onclick=async()=>{
-  if(!await nativeConfirm('确认替换你已拥有的「'+entry.name+'」？原资源会先备份。'))return;
+  const limitation=!entry.voice?'\n此目标没有语音和台词槽位，本次仅替换画面。要同步点击语音和文字，请改选原本带语音的主界面作为目标。':'';
+  if(!await nativeConfirm('确认替换你已拥有的「'+entry.name+'」？原资源会先备份。'+limitation))return;
   run(async()=>{
    const response=await fetch('home-apply',{method:'POST',body:JSON.stringify({target:identifier,donor:Number(donor.value)})});
-   const message=await response.text();if(!response.ok)throw Error(message);return message;
+   const message=await response.text();if(!response.ok)throw Error(message);modShelf.changed('主界面-'+identifier);return message;
   });
  };
  main.querySelector('#homeRestore').onclick=async()=>{
-  if(!await nativeConfirm('恢复「'+entry.name+'」的原始主界面资源？'))return;
+  if(!await nativeConfirm('还原「'+entry.name+'」的当前版本官方画面、点击语音和台词？还原后不会再自动恢复此模组。'))return;
   run(async()=>{
    const response=await fetch('home-restore',{method:'POST',body:JSON.stringify({target:identifier})});
-   const message=await response.text();if(!response.ok)throw Error(message);return message;
+   const message=await response.text();if(!response.ok)throw Error(message);modShelf.changed('主界面-'+identifier);return message;
   });
  };
  await refresh();

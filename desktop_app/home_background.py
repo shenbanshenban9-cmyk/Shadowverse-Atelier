@@ -1,5 +1,6 @@
 """Local main-menu artwork discovery, cached previews and portable replacement."""
 from pathlib import Path
+from contextlib import closing
 import copy
 import hashlib
 import io
@@ -97,7 +98,7 @@ def embed_dependencies(w, env, donor, target=None):
     if not missing():
         return
     from client_index import open_index
-    with open_index(w.P,w.DATA/'cache') as db:
+    with closing(open_index(w.P,w.DATA/'cache')) as db:
         names=[row[0] for row in db.execute(
             'WITH RECURSIVE deps(i) AS (SELECT i FROM a WHERE n=? UNION SELECT r.t FROM r JOIN deps ON r.f=deps.i) SELECT a.n FROM a JOIN deps ON a.i=deps.i',
             (resource(donor),))]

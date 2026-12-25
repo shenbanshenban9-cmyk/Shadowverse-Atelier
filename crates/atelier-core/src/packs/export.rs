@@ -51,6 +51,25 @@ impl Archive {
                 &crypt(ctx, name, current)?,
             );
         }
+        // Reduced stages contain multiple CABs and large streaming data. Flattening
+        // them as materials discards their scene layout and hits the material limit.
+        if name.starts_with("Scenes/BGb") {
+            let stage = id(&row.owner, "战场-").context("场景缺少场地编号")?;
+            let scenes = stages::scenes(stage);
+            ensure!(scenes.contains(name), "场景资源与场地不一致");
+            ensure!(current.len() <= 256 << 20, "场景过大，无法导出");
+            self.append(row, json!({"kind":"resource","base":base}), current)?;
+            if name == &scenes[0] {
+                if let Some(recipe) = stages::current_recipe(ctx, stage, current)? {
+                    self.append(
+                        row,
+                        json!({"kind":"recipe","sceneHash":digest(current)}),
+                        &serde_json::to_vec(&recipe)?,
+                    )?;
+                }
+            }
+            return Ok(());
+        }
         let face = cross
             && ctx
                 .cards
@@ -87,17 +106,6 @@ impl Archive {
                 &raw,
             )?;
         }
-        if let Some(n) = id(&row.owner, "战场-") {
-            if name == &stages::scenes(n)[0] {
-                if let Some(recipe) = stages::current_recipe(ctx, n, current)? {
-                    self.append(
-                        row,
-                        json!({"kind":"recipe","sceneHash":digest(current)}),
-                        &serde_json::to_vec(&recipe)?,
-                    )?;
-                }
-            }
-        }
         Ok(())
     }
 }
@@ -107,6 +115,28 @@ pub(super) fn write(
     path: &Path,
     source: Option<&Transaction>,
     progress: &mut Progress<'_>,
+) -> Result<usize> {
+    write_inner(ctx, rows, path, source, progress, None)
+}
+
+/// A paused mod keeps just the edited files and scoped table changes. Unlike a
+/// distribution archive, it doesn't need manual-install duplicates or shaders.
+pub(super) fn write_paused(
+    ctx: &AtelierContext,
+    rows: Vec<Record>,
+    path: &Path,
+    info: &Value,
+    cover: &[u8],
+) -> Result<usize> {
+    write_inner(ctx, rows, path, None, &mut |_, _| {}, Some((info, cover)))
+}
+fn write_inner(
+    ctx: &AtelierContext,
+    rows: Vec<Record>,
+    path: &Path,
+    source: Option<&Transaction>,
+    progress: &mut Progress<'_>,
+    paused: Option<(&Value, &[u8])>,
 ) -> Result<usize> {
     let cross = source.is_some();
     ensure!(
@@ -161,16 +191,44 @@ pub(super) fn write(
                     )?;
                 }
             }
+        } else if paused.is_some() && !row.owner.starts_with("主界面-") {
+            ensure!(current.len() <= 256 << 20, "单项资源过大，无法安全停用");
+            archive.append(
+                row,
+                json!({"kind":"resource","base":digest(&old)}),
+                &current,
+            )?;
+            if let Some(n) = id(&row.owner, "战场-") {
+                if row.name == stages::scenes(n)[0] {
+                    if let Some(recipe) = stages::current_recipe(ctx, n, &current)? {
+                        archive.append(
+                            row,
+                            json!({"kind":"recipe"}),
+                            &serde_json::to_vec(&recipe)?,
+                        )?;
+                    }
+                }
+            }
         } else {
-            archive.resource(ctx, row, &current, digest(&old), cross)?;
+            archive
+                .resource(ctx, row, &current, digest(&old), cross)
+                .with_context(|| format!("导出失败 · {} · {}", row.owner, row.name))?;
         }
         if archive.items.len() != count {
             manual.insert(target);
         }
     }
     let count = archive.items.len();
-    ensure!(count != 0, "所选范围没有已写入的更改");
-    if !cross {
+    ensure!(
+        count != 0 || paused.is_some_and(|(info, _)| info["group"] == "leaders"),
+        "所选范围没有已写入的更改"
+    );
+    if let Some((row, cover)) = paused {
+        archive.write("item.json", &serde_json::to_vec(row)?)?;
+        if !cover.is_empty() {
+            archive.write("cover.png", cover)?;
+        }
+    } else if !cross {
         for target in manual {
             let relative = target
                 .strip_prefix(ctx.persistent.as_ref().context("未连接游戏")?)?
@@ -188,6 +246,10 @@ pub(super) fn write(
     }
     archive.write("manifest", &serde_json::to_vec(&archive.items)?)?;
     archive.zip.finish()?.sync_all()?;
-    tmp.persist(path)?;
+    if paused.is_some() {
+        tmp.persist_noclobber(path)?;
+    } else {
+        tmp.persist(path)?;
+    }
     Ok(count)
 }

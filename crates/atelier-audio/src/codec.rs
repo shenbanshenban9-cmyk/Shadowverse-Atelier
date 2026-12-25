@@ -243,6 +243,12 @@ impl ExternalTools {
         Ok(wem)
     }
 
+    pub fn decode_acb(&self, source: &Path) -> Result<Vec<u8>> {
+        let folder = tempfile::tempdir()?;
+        let out = folder.path().join("out.wav");
+        self.decode(source, &out)?;
+        Ok(fs::read(out)?)
+    }
     pub fn decode_wem_to_wav(&self, wem_bytes: &[u8]) -> Result<Vec<u8>> {
         validate_wem(wem_bytes)?;
         let folder = tempfile::tempdir()?;

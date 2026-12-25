@@ -6,7 +6,11 @@ ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('SZB_CRAFT_DATA',str(Path(sys.executable).parent/'影之工坊数据') if getattr(sys,'frozen',False) else str(ROOT/'用户数据')))
 DATA.mkdir(parents=True,exist_ok=True)
 import server_profiles
+import native_preview
+import rust_service
 BASE_DATA=DATA
+from pc_updates import Updates
+updates=Updates(BASE_DATA)
 SERVER=server_profiles.active(BASE_DATA)
 DATA=server_profiles.folder(BASE_DATA,SERVER)
 DATA.mkdir(parents=True,exist_ok=True)
@@ -24,6 +28,7 @@ deps={}
 game_resources={}
 game_cards={}
 style_faces={}
+black_frames=set()
 KEY=(ROOT/'candidate.bin').read_bytes()
 from functools import lru_cache
 import copy
@@ -32,7 +37,8 @@ import game_data
 import foil
 
 def configure_game(value, loaded=None):
- global P,OUT,cards,assets,deps,stages,game_resources,game_cards,style_faces,MASTER_RECOVERY
+ rust_service.stop()
+ global header_numbers,P,OUT,cards,assets,deps,stages,game_resources,game_cards,style_faces,black_frames,MASTER_RECOVERY
  if value.strip():
   state=loaded if loaded is not None else game_data.connect(value,DATA/'cache',KEY)
   P,assets,deps,cards,OUT,game_resources,game_cards=state
@@ -42,8 +48,10 @@ def configure_game(value, loaded=None):
  style_faces={}
  if P is not None:
   master=assets[MASTER][0].read_bytes()
-  styles={}
+  styles={};black=set()
   for row in game_data.table(master,'CardStyleResource'):
+   if len(row)>4 and row[4]==101 and row[2] in game_resources:
+    black.add(str(game_resources[row[2]][1]))
    styles.setdefault(row[1],{})[row[0]]=row[2]
   for card in cards:
    pair=game_cards[card['id']][7];groups={}
@@ -71,6 +79,10 @@ def configure_game(value, loaded=None):
     normal.append(dict(art=art,state=1,resource=int(art)))
    groups[sid]=normal
  header_art={name.removeprefix('Card/Header/log_') for name in assets if name.startswith('Card/Header/log_')}
+ header_numbers={}
+ for number in header_art:
+  if len(number)>=2 and number[-2:].isdigit():
+   header_numbers.setdefault(number[:-2],set()).add(int(number[-2:]))
  alternate_bases=set()
  def has_face(art):
   return 'Assets/_Wizard2Resources/Card/Textures/'+art in assets or 'Card/Materials/'+art+'_M' in assets
@@ -81,6 +93,7 @@ def configure_game(value, loaded=None):
   after=art[:-2]+str(suffix+1).zfill(2)
   if has_face(art) and (art[:-2]+"01" not in header_art or (after in header_art and has_face(after))):alternate_bases.add(art[:-2]+'00')
  for card in cards:card['hasVariants']=card['art'] in alternate_bases or any(f['state']==0 and f['art']!=card['art'] for fs in style_faces.get((card['art'],card['evo']),{}).values() for f in fs)
+ black_frames=black if P is not None else set()
  card_resource_changed.cache_clear()
  material_png.cache_clear()
  variant_faces.cache_clear()
@@ -104,13 +117,15 @@ def configure_game(value, loaded=None):
   # The legacy fixed cache name must follow the current master generation too.
   source=prior_backup(assets[MASTER][0]) or assets[MASTER][0]
   snapshot=source.read_bytes();cache=OUT/'master-original.bytes'
+  game_data.attach_display_names(snapshot,cards,game_resources)
   if not cache.exists() or cache.read_bytes()!=snapshot:cache.write_bytes(snapshot)
 
 def refresh_card_names(data):
  names=dict(game_data.table(data,'MasterTextLabel'))
- keys={row[0]:row[1] for row in game_data.table(data,'CardText')}
+ texts={row[0]:row for row in game_data.table(data,'CardText')}
  for entry in cards:
-  cid=entry['id'];entry['name']=names.get(keys.get(cid),names.get('CN_'+str(cid),str(cid)))
+  cid=entry['id'];entry['name']=names.get(texts.get(cid,(None,None))[1],names.get('CN_'+str(cid),str(cid)))
+  entry['effects']=game_data.face_effects(cid,game_cards,texts,names)
 
  game_data.update_catalog(cards)
 
@@ -129,6 +144,8 @@ def load_original_bundle(name):
  return UnityPy.load(wbtool.decrypt_bytes(source.read_bytes(),KEY,key))
 
 def original_png(name,file):
+ data=rust_service.request(sys.modules[__name__],'texture',asset=name,name=file.stem,original=True)
+ if data:return data
  env=load_original_bundle(name)
  if name.startswith('Card/Materials/'):
   texture=main_texture(name,env,original=True)
@@ -168,11 +185,7 @@ def variant_faces(art,evo):
   result.append(dict(label='进化后',art=evolved,variant=0,state=1))
  if art.endswith('00'):
   prefix=art[:-2]
-  numbers=set()
-  for name in assets:
-   if name.startswith('Card/Header/log_'+prefix):
-    suffix=name.removeprefix('Card/Header/log_'+prefix)
-    if len(suffix)==2 and suffix.isdigit():numbers.add(int(suffix))
+  numbers=header_numbers.get(prefix,set())
   for before in sorted(n for n in numbers if n>=2 and n%2==0 and (1 not in numbers or n+1 in numbers)):
    group=before//2
    for state in (0,1):
@@ -216,6 +229,7 @@ def describe_slots(card,items):
    face=lookup[base]
    layer='front' if name.endswith('_front') else 'back' if name.endswith('_back') else None
    metadata.update(kind='layer' if layer else 'header' if '横幅' in label else 'face',art=face['art'],variant=face['variant'],state=face['state'])
+   metadata['blackFrame']=face['art'] in black_frames
    if layer:metadata['layer']=layer
    metadata['foil']=metadata['kind']=='face' and foil.name(face['art']) in assets and assets[foil.name(face['art'])][0].is_file()
   elif name.startswith('Card/IconCrest/'):
@@ -304,7 +318,7 @@ def variant_voice_plan(card,group):
   rows.append(dict(slot=j,media=media,label=label))
  return dict(voice=voice,variant=variant_voice,slots=rows)
 
-def encode(n,b,items,stage_options=None,donor_name=None):
+def encode(n,b,items,stage_options=None,donor_name=None,android_image=False,import_image=False):
  from error_report import record
  record(DATA,'生成替换资源','DEBUG','resources','I_ENCODE',
         dict(resource=n,base_sha256=hashlib.sha256(b).hexdigest(),base_bytes=len(b),
@@ -316,7 +330,8 @@ def encode(n,b,items,stage_options=None,donor_name=None):
  if n.endswith('.pck'):
   path=assets[n][0];backup=prior_backup(path)
   return replace_media(b,items,backup.read_bytes() if backup else b)
- if len(items)==1 and n.startswith(('Card/Materials/','Assets/_Wizard2Resources/Card/Textures/','Card/Header/','Card/IconCrest/','UI/Emblem/')):
+ portable=n.startswith(('Card/Materials/','Assets/_Wizard2Resources/Card/Textures/','Card/Header/','Card/IconCrest/','UI/Emblem/'))
+ if len(items)==1 and portable:
   backup=prior_backup(assets[n][0])
   if backup:
    file,raw=items[0]
@@ -337,7 +352,11 @@ def encode(n,b,items,stage_options=None,donor_name=None):
     ptr.m_FileID=0;ptr.m_PathID=cloned.path_id;mat.save()
   else:t=next(o.read() for o in env.objects if o.type.name=='Texture2D' and o.read().m_Name==img.stem)
   im=Image.open(io.BytesIO(raw)).convert('RGBA')
-  if im.size!=(t.m_Width,t.m_Height):raise ValueError('裁切尺寸不匹配')
+  if im.size!=(t.m_Width,t.m_Height):
+   x,y=im.width*t.m_Height,im.height*t.m_Width
+   if not android_image and not (import_image and portable and abs(x-y)*100<=max(x,y)):
+    raise ValueError(f'裁切尺寸不匹配（{n}）：图片 {im.width}×{im.height}，游戏贴图 {t.m_Width}×{t.m_Height}。请按目标比例重新裁切。')
+   im=im.resize((t.m_Width,t.m_Height),Image.Resampling.LANCZOS)
   if n.startswith(('Assets/_Wizard2Resources/Card/Textures/','Card/Materials/')):
    from card_texture import set_image
    donor=None
@@ -373,37 +392,85 @@ def configure_profile(server, persist=False):
  except Exception:
   SERVER=old;DATA=old_data;configure_game(old_path);raise
 
-def set_folder(value, game_path):
- path=Path(value.strip())
- if not path.is_absolute():raise ValueError('请输入绝对目录路径')
- path=path.resolve()
- server_profiles.validate(BASE_DATA,SERVER,game_path,str(path))
- if P is not None and path.is_relative_to(P.parents[1]):raise ValueError('请选择游戏安装目录以外的位置')
- path.mkdir(parents=True,exist_ok=True)
- cfg=settings()
- from backup_migration import BackupMigration
- migration=BackupMigration(cfg['path'],path)
- old_path=cfg['path']
- cfg['previous']=list(dict.fromkeys([*cfg.get('previous',[]),old_path]))
- cfg['path']=str(path);cfg['gamePath']=game_path
- tmp=DATA/('settings-'+uuid.uuid4().hex+'.tmp')
- try:
-  tmp.write_text(json.dumps(cfg,ensure_ascii=False),'utf8')
-  os.replace(tmp,DATA/'settings.json')
- except Exception:
-  migration.rollback()
-  raise
- finally:
-  tmp.unlink(missing_ok=True)
- migration.finish()
- return str(path)
+def set_folder(value, game_path, server=None):
+ return rust_service.save_paths(sys.modules[__name__],value,game_path,server or SERVER)
 
-@lru_cache(maxsize=24)
-def card_hover_png(name,art,stamp):
- with Image.open(io.BytesIO(current_png(name,Path(art+'.png')))) as image:
-  # Card textures can be square in storage; the in-game face is 848:1024.
-  image=image.convert('RGBA').resize((424,512),Image.Resampling.LANCZOS)
-  stream=io.BytesIO();image.save(stream,'WEBP',quality=88);return stream.getvalue()
+def save_preferences(req):
+ global SERVER,DATA,STARTUP_ERROR
+ server=req.get('server',SERVER)
+ game_path=req.get('gamePath','').strip()
+ changed=server!=SERVER or game_path!=settings().get('gamePath','')
+ folder=set_folder(req['path'],game_path,server)
+ if server!=SERVER:
+  server_profiles.save(BASE_DATA/'server-mode.json',dict(server=server))
+  SERVER=server
+  DATA=server_profiles.folder(BASE_DATA,server)
+ if changed:
+  # Never use stale assets with the newly saved game or backup profile.
+  configure_game('')
+  STARTUP_ERROR=''
+ return dict(path=folder,gamePath=game_path,server=SERVER,connected=P is not None)
+
+def cached_preview(key,stamp,render):
+ # One file per preview. Replacing it also discards the previous revision.
+ root=OUT/'mod-previews'
+ file=root/(hashlib.sha256(key.encode()).hexdigest()+'.thumb')
+ revision=hashlib.sha256(repr(stamp).encode()).digest()
+ try:
+  with file.open('rb') as stream:
+   if stream.read(32)==revision:
+    payload=stream.read()
+    if payload[8:12]==b'WEBP':return payload
+ except OSError:pass
+ payload=render()
+ tmp=file.with_suffix('.'+uuid.uuid4().hex+'.tmp')
+ try:
+  root.mkdir(exist_ok=True,parents=True)
+  tmp.write_bytes(revision+payload)
+  tmp.replace(file)
+ except OSError:
+  try:tmp.unlink(missing_ok=True)
+  except OSError:pass
+ return payload
+
+def preview_webp(image,quality):
+ stream=io.BytesIO()
+ image.save(stream,'WEBP',quality=quality,method=2)
+ return stream.getvalue()
+
+@lru_cache(maxsize=96)
+def card_hover_png(name,art,stamp,large=False):
+ def render():
+  env=load_bundle(name)
+  tex=main_texture(name,env) if name.startswith('Card/Materials/') else next(o.read() for o in env.objects if o.type.name=='Texture2D' and o.read().m_Name==art)
+  image=native_preview.resize(tex.image.convert('RGBA'),(848,1024) if large else (424,512))
+  return preview_webp(image,94 if large else 88)
+ return cached_preview('card-v1-'+name+str(large),stamp,render)
+
+def mod_stage_preview(stage):
+ if stage not in stages.ids:raise ValueError('未知场地')
+ import battle_stages,reduced_stage
+ path=DATA/'背景编辑数据'/str(stage)/'0.json'
+ target=assets[f'Scenes/BGb{stage:05}_Reduction'][0]
+ field=f'Battle/Textures/FieldLow/Field{stage:02}'
+ def stamp(file):
+  try:s=file.stat()
+  except FileNotFoundError:return None
+  return str(file),s.st_size,s.st_mtime_ns,s.st_ctime_ns
+ def render():
+  if path.is_file():
+   recipe=json.loads(path.read_bytes())
+   if recipe.get('src') and (recipe.get('stamp')==str(target.stat().st_mtime_ns) or recipe.get('sceneHash')==hashlib.sha256(target.read_bytes()).hexdigest()):
+    return preview_webp(battle_stages.source_crop(recipe,16/9,preview_width=960),88)
+  view=reduced_stage.installed_view(stage,960)
+  if not view:
+   n,f=stages.layers(stage)[0]
+   view=current_png(n,f)
+  with Image.open(io.BytesIO(view)) as image:
+   image.thumbnail((960,540))
+   return preview_webp(image,88)
+ revision=(stamp(path),stamp(target),stamp(assets[field][0]) if field in assets else None)
+ return cached_preview('stage-v1-'+str(stage),revision,render)
 
 def prior_backup(f):
  if P is not None and f==assets[MASTER][0]:
@@ -417,12 +484,16 @@ def prior_backup(f):
  return min(candidates,key=lambda x:x.stat().st_mtime_ns,default=None)
 
 def current_png(n,f):
+ data=rust_service.request(sys.modules[__name__],'texture',asset=n,name=f.stem)
+ if data:return data
  if n.startswith('Card/Materials/'):return preview(n)[0]
  env=load_bundle(n)
  tex=next(o.read() for o in env.objects if o.type.name=='Texture2D' and o.read().m_Name==f.stem)
  stream=io.BytesIO();tex.image.save(stream,'PNG',compress_level=1);return stream.getvalue()
 
 def trim_png(raw):
+ native=native_preview.trim(raw)
+ if native is not None:return native
  try:
   with Image.open(io.BytesIO(raw)) as source:im=source.convert('RGBA')
  except Exception:return raw
@@ -531,7 +602,14 @@ class Handler(BaseHTTPRequestHandler):
    from error_report import OPERATION
    requested=self.headers.get('X-Craft-Operation','')
    if len(requested)<=64 and requested.replace('-','').isalnum():OPERATION.set(requested)
-   if not op:return self.send((ROOT/'index.html').read_bytes(),'text/html;charset=utf-8')
+   native=rust_service.route(sys.modules[__name__],op,q)
+   if native is not None:return self.send(*native)
+   if not op:
+    page=(ROOT/'index.html').read_bytes().replace(b'--editor-tint:#e8edf6',b'--editor-tint:'+updates.active.get('tint','#e8edf6').encode())
+    return self.send(page,'text/html;charset=utf-8')
+   if op in updates.active.get('covers',{}):return self.send(base64.b64decode(updates.active['covers'][op]),'image/webp')
+   if op=='leader_entry.png':
+    return self.send((ROOT/'leader_entry.png').read_bytes(),'image/png')
    if op=='tile2.webp':
     import home_background as h
     source='UI/ArtCollection/Textures/BG/bg_artcollection_home_illustration_992512'
@@ -562,7 +640,10 @@ class Handler(BaseHTTPRequestHandler):
     value=settings().get('wallpaper')
     if value:return self.send(base64.b64decode(value),'image/jpeg')
     return self.send(bytes.fromhex('47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b'),'image/gif')
-   if op=='settings':return self.send(json.dumps(dict(path=settings()['path'],gamePath=settings().get('gamePath',''),connected=P is not None,server=SERVER,serverName=server_profiles.LABELS[SERVER])).encode(),'application/json')
+   if op=='settings':
+    server=q.get('profile',[SERVER])[0]
+    cfg=server_profiles.settings(BASE_DATA,server)
+    return self.send(json.dumps(dict(path=cfg['path'],gamePath=cfg.get('gamePath',''),connected=server==SERVER and P is not None,server=server,serverName=server_profiles.LABELS[server])).encode(),'application/json')
    if op=='app-status':return self.send(json.dumps(dict(connected=P is not None,error=STARTUP_ERROR,masterRecovery=MASTER_RECOVERY)).encode(),'application/json')
    if op=='modified-cards':
     cfg=settings();known={str(c['id']):c['id'] for c in cards};backups={}
@@ -584,7 +665,20 @@ class Handler(BaseHTTPRequestHandler):
      if card_resource_changed(name,path,backup,stamp,card['id'],card['art'],card['evo']):
       modified.add(cid)
     return self.send(json.dumps(sorted(modified)).encode(),'application/json')
-   if op=='cards':return self.send(json.dumps(cards).encode(),'application/json')
+   if op=='card-frame':
+    card=cards[int(q['i'][0])]
+    kind={1:'follower',2:'amulet',3:'amulet',4:'spell'}[card['typ']]
+    style=q['style'][0]
+    if style not in ('bronze','silver','gold','legend','style_101'):raise ValueError('无效的卡框')
+    name='frame2d_'+kind+'_'+style
+    return self.send(local_art.image_file(OUT,assets,KEY,name+'.png','UI/Card2D/'+name).read_bytes(),'image/png')
+   if op=='cards':
+    payload=rust_service.request(sys.modules[__name__],'catalog')
+    source=json.loads(payload) if payload else cards
+    if len(source)!=len(cards) or any(x['id']!=y['id'] for x,y in zip(source,cards)):source=cards
+    labels=updates.active.get('packs',{}).get(SERVER,{})
+    display=[dict(c,catalogPacks=[labels[str(c['packId'])]]) if str(c['packId']) in labels and not c['catalogHidden'] and c['catalogPacks']!=['衍生物'] else c for c in source]
+    return self.send(json.dumps(display).encode(),'application/json')
    if op=='foil.js':return self.send((ROOT/'foil.js').read_bytes(),'text/javascript;charset=utf-8')
    if op=='voice.js':return self.send((ROOT/'voice.js').read_bytes(),'text/javascript;charset=utf-8')
    if op=='field.js':return self.send((ROOT/'field.js').read_bytes(),'text/javascript;charset=utf-8')
@@ -612,10 +706,29 @@ class Handler(BaseHTTPRequestHandler):
      lines=payload.decode('utf8').splitlines()
      payload='\n'.join('home-file?id='+str(identifier)+'&name='+quote(line)+('&original=1' if original else '') if line in info['pages'] else line for line in lines).encode()
     return self.send(payload,'image/webp' if filename.endswith('.webp') else 'image/png' if filename.endswith('.png') else 'application/octet-stream')
+   if op=='mod-home':
+    import home_background as h
+    w=sys.modules[__name__];identifier=int(q['id'][0])
+    try:
+     folder,info=h.preview(w,identifier)
+     if info.get('static'):
+      return self.send((folder/Path(info['background']).name).read_bytes(),'image/webp')
+    except (ValueError,OSError,KeyError):pass
+    return self.send(h.cover(w,identifier).read_bytes(),'image/webp')
+   if op=='mod-inbox':
+    import mod_link
+    return self.send(mod_link.preview(sys.modules[__name__],q['id'][0],int(q['item'][0])),'image/png')
+   if op=='mod-list':
+    from mod_library import inventory
+    return self.send(json.dumps(inventory(sys.modules[__name__],q.get("key",[None])[0])).encode(),'application/json')
+   if op in ('mods.js','mods.css'):
+    return self.send((ROOT/op).read_bytes(),('text/css' if op.endswith('.css') else 'text/javascript')+';charset=utf-8')
    if op=='card_hover.js':return self.send((ROOT/'card_hover.js').read_bytes(),'text/javascript;charset=utf-8')
    if op=='home_background.js':return self.send((ROOT/'home_background.js').read_bytes(),'text/javascript;charset=utf-8')
    if op=='background.js':return self.send((ROOT/'background.js').read_bytes(),'text/javascript;charset=utf-8')
    if op=='server_profiles.js':return self.send((ROOT/'server_profiles.js').read_bytes(),'text/javascript;charset=utf-8')
+   if op=='mod-stage':
+    return self.send(mod_stage_preview(int(q['stage'][0])),'image/webp')
    if op=='stage-recipe':
     path,target=stage_recipe(int(q['stage'][0]),int(q['layer'][0]))
     recipe=json.loads(path.read_text('utf8')) if path.is_file() else {}
@@ -650,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
     chosen=next((item for item in choices if item[0]['art']==q.get('art',[''])[0]),None)
     if chosen is None:raise ValueError('无效的卡图预览')
     face,name,stamp,revision=chosen
-    with lock:payload=card_hover_png(name,face['art'],stamp)
+    with lock:payload=card_hover_png(name,face['art'],stamp,q.get('large')==['1'])
     return self.send(payload,'image/webp')
    if op=='foil-check':
     art=q['art'][0];action=q['action'][0];valid={v['art'] for v in variant_faces(c['art'],c['evo'])}
@@ -667,9 +780,9 @@ class Handler(BaseHTTPRequestHandler):
     if payload is None:raise ValueError('异画语音读取失败')
     return self.send(payload,'application/octet-stream')
    if op=='foil-preview':
-    art=q['art'][0];action=q['action'][0];valid={v['art'] for v in variant_faces(c['art'],c['evo'])}
-    if art not in valid or action not in valid|foil.PRESETS.keys()|{'current','original'}:raise ValueError('无效的闪卡资源')
-    return self.send(json.dumps(foil.preview(sys.modules[__name__],art,action)).encode(),'application/json')
+    payload=rust_service.request(sys.modules[__name__],op,i=int(q['i'][0]),art=q['art'][0],action=q['action'][0])
+    if payload is None:raise ValueError('无法读取闪卡材质')
+    return self.send(payload,'application/json')
    if op=='field-default':
     source=prior_backup(assets[MASTER][0]) or OUT/'master-original.bytes'
     return self.send(json.dumps(card_fields(source.read_bytes(),c,int(q.get('variant',['0'])[0]))).encode(),'application/json')
@@ -728,17 +841,24 @@ class Handler(BaseHTTPRequestHandler):
    self.send_response(400);self.send_header('Content-Type','application/json;charset=utf-8');self.end_headers()
    self.wfile.write(json.dumps({'error':(str(error) or type(error).__name__)+'（错误编号 '+reference+'）'},ensure_ascii=False).encode('utf8'))
  def do_POST(self):
-  global MASTER_RECOVERY
+  global MASTER_RECOVERY,STARTUP_ERROR
   try:
    op,q=self.route()
    from error_report import OPERATION
    requested=self.headers.get('X-Craft-Operation','')
    if len(requested)<=64 and requested.replace('-','').isalnum():OPERATION.set(requested)
-   if op not in ('apply','header','settings','master-replay','server-switch','cross-import','stage-apply','stage-restore','audio-convert','audio-preview','foil-native','card-rename','home-apply','home-restore'):raise ValueError('当前后台不支持此操作，请从桌面重新打开影之工坊')
+   if op not in ('pc-update','apply','header','settings','master-replay','server-switch','cross-import','stage-apply','stage-restore','audio-convert','audio-preview','foil-native','card-rename','home-apply','home-restore'):raise ValueError('当前后台不支持此操作，请从桌面重新打开影之工坊')
    if self.headers.get('Origin')!='http://127.0.0.1:'+str(self.server.server_port):raise ValueError('请求来源错误')
    if self.headers.get('X-Craft-Server',SERVER)!=SERVER:raise ValueError('服务器模式已切换，请刷新界面后重试')
    length=int(self.headers['Content-Length'])
    if length>100_000_000:raise ValueError('单批文件过大')
+   if op=='pc-update':
+    try:
+     if not 0<length<=6300000:raise ValueError('资源包过大')
+     result=updates.action(json.loads(self.rfile.read(length)))
+    except (OSError,TimeoutError):result=dict(error='连接或存储失败，请检查网络与磁盘，当前资源不变。')
+    except Exception as e:result=dict(error=str(e) if isinstance(e,ValueError) and any(ord(x)>127 for x in str(e)) else '资源包格式或签名无效，当前资源不变。')
+    return self.send(json.dumps(result).encode(),'application/json')
    req=json.loads(self.rfile.read(length))
    from error_report import record
    context={k:req[k] for k in ('i','id','kind','server','stage','index','restore','path','gamePath','target','donor') if k in req}
@@ -756,53 +876,34 @@ class Handler(BaseHTTPRequestHandler):
     return self.send(json.dumps(dict(server=SERVER)).encode(),'application/json')
    if op=='master-replay':
     if P is None:raise ValueError('请先在设置中保存游戏路径')
-    import master_edits
-    result=master_edits.synchronize(sys.modules[__name__],force=req.get('force') is True,migrate=req.get('migrate') is True)
-    MASTER_RECOVERY=result
-    return self.send(json.dumps(result,ensure_ascii=False).encode(),'application/json;charset=utf-8')
+    payload=rust_service.commit(sys.modules[__name__],op,req)
+    MASTER_RECOVERY=json.loads(payload)
+    refresh_card_names(assets[MASTER][0].read_bytes())
+    card_resource_changed.cache_clear()
+    return self.send(payload,'application/json;charset=utf-8')
    if op=='cross-import':
-    from cross_server import execute
-    with lock:message=execute(sys.modules[__name__],req)
-    return self.send(message.encode(),'text/plain;charset=utf-8')
-   if op in ('home-apply','home-restore'):
-    import home_background as h
+    payload=rust_service.commit(sys.modules[__name__],op,req)
+    return self.send(payload,'text/plain;charset=utf-8')
+   if op in ('home-apply','home-restore','stage-apply','stage-restore','card-rename','apply'):
     with lock:
-     target=int(req['target'])
-     raw=h.replacement(sys.modules[__name__],target,int(req['donor'])) if op=='home-apply' else None
-     message=h.commit(sys.modules[__name__],target,raw,int(req['donor']) if op=='home-apply' else None)
-    return self.send(('主界面资源已更新，请重启游戏查看。'+message).encode(),'text/plain;charset=utf-8')
-   if op=='card-rename':
-    if P is None:raise ValueError('请先设置游戏目录')
-    card=cards[int(req['i'])]
-    target=assets[MASTER][0];data=target.read_bytes()
-    base=prior_backup(target)
-    original_name=game_data.card_name(base.read_bytes(),card['id']) if base else None
-    restore=req.get('restore') is True
-    title=(original_name or game_data.card_name(data,card['id'])) if restore else req['name']
-    patched=game_data.rename_card(data,card['id'],title,original_name)
-    if card['id']==10734120:
-     patched=game_data.rename_summon(patched,game_data.summon_name(base.read_bytes() if base else data) if restore else title)
-    backup=Path(settings()['path'])/str(card['id'])/target.name
-    backup.parent.mkdir(parents=True,exist_ok=True)
-    from config_pack import Transaction
-    import tempfile
-    with tempfile.TemporaryDirectory(dir=DATA) as folder:
-     tx=Transaction(Path(folder));tx.backups[backup]=prior_backup(target) or target
-     tx.put(target,patched);tx.commit(lambda p:None)
-    refresh_card_names(patched)
-    return self.send(json.dumps(card['name'],ensure_ascii=False).encode(),'application/json;charset=utf-8')
+     if self.headers.get('X-Craft-Server',SERVER)!=SERVER:raise ValueError('服务器模式已切换')
+     payload=rust_service.commit(sys.modules[__name__],op,req)
+     if op=='card-rename' or (op=='apply' and req.get('variantNameArt')):
+      refresh_card_names(assets[MASTER][0].read_bytes())
+     card_resource_changed.cache_clear()
+     material_png.cache_clear()
+     card_hover_png.cache_clear()
+    return self.send(payload,'application/json;charset=utf-8' if op=='card-rename' else 'text/plain;charset=utf-8')
    if op=='foil-native':
-    c=cards[int(req['i'])]
-    art,action=req['art'],req['action']
-    valid={v['art'] for v in variant_faces(c['art'],c['evo'])}
-    if art not in valid or action not in valid|foil.PRESETS.keys()|{'current','original'}:
-     raise ValueError('无效的闪卡资源')
-    label,name,file=slots(c)[int(req['slot'])]
-    if art not in {v['art'] for v in variant_faces(c['art'],c['evo']) if v['label']==label}:
-     raise ValueError('卡面与闪卡资源不匹配')
-    raw=base64.b64decode(req['image'],validate=True) if req.get('image') else current_png(name,file)
-    with Image.open(io.BytesIO(raw)) as picture:
-     return self.send(foil.native_preview(sys.modules[__name__],art,action,picture),'image/webp')
+    args=dict(i=int(req['i']),slot=int(req['slot']),art=req['art'],action=req['action'],image=req.get('image'))
+    payload=rust_service.request(sys.modules[__name__],op,**args)
+    if payload is None:raise ValueError('原版着色器不可用')
+    return self.send(payload,'image/webp')
+   if op in ('audio-preview','audio-convert'):
+    args=dict(audio=req['audio'])
+    if op=='audio-convert':args.update(i=int(req['i']),slot=int(req['slot']))
+    native=rust_service.request(sys.modules[__name__],op,**args)
+    if native is not None:return self.send(native,'audio/wav' if op=='audio-preview' else 'application/json')
    if op=='audio-preview':
     import tempfile,subprocess
     with tempfile.TemporaryDirectory() as folder:
@@ -818,6 +919,13 @@ class Handler(BaseHTTPRequestHandler):
     return self.send(json.dumps({'wem':base64.b64encode(converted).decode()}).encode(),'application/json')
    if op=='settings':
     with lock:
+     if req.get('action')=='save':
+      return self.send(json.dumps(save_preferences(req)).encode(),'application/json')
+     if req.get('action')=='read':
+      if not settings().get('gamePath'):raise ValueError('请先保存游戏路径')
+      configure_game(settings()['gamePath'])
+      STARTUP_ERROR=''
+      return self.send(b'{}','application/json')
      game_path=req.get('gamePath','').strip()
      loaded=None
      if game_path:
@@ -831,73 +939,11 @@ class Handler(BaseHTTPRequestHandler):
       if original:(OUT/'master-original.bytes').write_bytes(original.read_bytes())
 
     return self.send(folder.encode(),'text/plain;charset=utf-8')
-   if op=='stage-restore':
-    stage=int(req['stage']);groups=stage_originals(stage);backup_id='战场-'+str(stage)
-   elif op=='stage-apply':
-    stage=int(req['stage']);groups=stages.groups(stage,int(req['layer']),base64.b64decode(req['image'],validate=True),req.get('recipe'))
-    backup_id='战场-'+str(stage)
-   else:
-    s=slots(cards[req['i']]);groups={};backup_id=str(cards[req['i']]['id'])
    if op=='header':
-    from header_render import make_header
-    j=int(req['slot']);label,n,f=s[j]
-    if label not in {face['label'] for face in variant_faces(cards[req['i']]['art'],cards[req['i']]['evo'])}:raise ValueError('无效的卡面')
-    header=next(item[2] for item in s if item[0]==label+' · 预览横幅 / 记牌器小图')
-    source=io.BytesIO(preview(n)[0]) if n.startswith('Card/Materials/') else f
-    with Image.open(source) as original,Image.open(header) as mask,Image.open(io.BytesIO(base64.b64decode(req['image'],validate=True))) as replacement:
-     return self.send(make_header(original,mask,replacement),'image/png')
-   for k,v in ({} if op.startswith('stage-') else req['changes']).items():
-    _,n,f=s[int(k)];groups.setdefault(n,[]).append((f,base64.b64decode(v,validate=True)))
-   if op=='apply':
-    for name,items in list(groups.items()):
-     if not name.startswith('Card/IconCrest/CRT_'):continue
-     emblem='utx_tex_em_'+name.rsplit('CRT_',1)[1]
-     target='UI/Emblem/'+emblem
-     if target not in assets or not assets[target][0].is_file():continue
-     file,raw=items[-1]
-     icon=Path(emblem+'.png')
-     original=original_png(target,icon)
-     if raw==original_png(name,file):
-      converted=original
-     else:
-      with Image.open(io.BytesIO(original)) as template,Image.open(io.BytesIO(raw)) as art:
-       output=io.BytesIO()
-       art.convert('RGBA').resize(template.size,Image.Resampling.LANCZOS).save(output,'PNG')
-       converted=output.getvalue()
-     groups[target]=[(icon,converted)]
-   if op=='apply' and req.get('foils'):
-    card=cards[req['i']];valid={v['art'] for v in variant_faces(card['art'],card['evo'])}
-    for art,action in req['foils'].items():
-     if art not in valid or action not in valid|foil.PRESETS.keys()|{'original'}:raise ValueError('无效的闪卡替换')
-     groups[foil.name(art)]=foil.replacement(sys.modules[__name__],art,action)
-   if op=='apply' and (req.get('field') or req.get('variantFields')) and cards[req['i']]['typ']==1:groups[MASTER]=dict(base=req.get('field'),variants=req.get('variantFields',{}))
-   if op=='apply':
-    from card_layers import expand
-    expand(sys.modules[__name__],groups)
-   with lock:
-    from config_pack import Transaction
-    import tempfile
-    batch=Path(settings()['path'])/backup_id
-    with tempfile.TemporaryDirectory(dir=DATA) as folder:
-     tx=Transaction(Path(folder))
-     tx.master_sources={backup_id:req.get('field',{}).get('sourceVariant')} if isinstance(req.get('field'),dict) else {}
-     for n,items in groups.items():
-      f,e=assets[n];b=f.read_bytes()
-      donor=None
-      if op=='apply' and len(items)==1 and isinstance(items,list):
-       for target_slot,source_slot in req.get('sources',{}).items():
-        if s[int(target_slot)][1]==n:donor=s[int(source_slot)][1]
-      patched=items if isinstance(items,bytes) else items.read_bytes() if op=='stage-restore' else patch_card_fields(b,cards[req['i']],items) if n==MASTER else encode(n,b,items,stage_options=req.get('recipe') if op=='stage-apply' else None,donor_name=donor)
-      if op!='stage-restore':tx.backups[batch/f.name]=prior_backup(f) or f
-      tx.put(f,patched)
-     if op=='stage-restore':
-      for recipe_file in (DATA/'背景编辑数据'/str(stage)).glob('*.json'):tx.put(recipe_file,b'{}')
-     if op=='stage-apply' and 'recipe' in req:
-      path,target=stage_recipe(int(req['stage']),int(req['layer']))
-      recipe=dict(req['recipe'],sceneHash=hashlib.sha256(tx.current(target)).hexdigest());recipe.pop('stamp',None)
-      tx.put(path,json.dumps(recipe).encode())
-     tx.commit(lambda p:None)
-   self.send(str(batch).encode(),'text/plain;charset=utf-8')
+    result=rust_service.request(sys.modules[__name__],'header',i=int(req['i']),slot=int(req['slot']),image=req['image'])
+    if result is None:raise ValueError('无法生成横幅，请检查卡面和原始资源')
+    return self.send(result,'image/png')
+   raise ValueError('不支持的操作')
   except Exception as ex:
    import traceback
    from error_report import record
@@ -916,6 +962,7 @@ except Exception as error:
 # Keep client selection and resource reads/writes in the same session.
 def synchronized(method):
  def run(self):
+  if urlsplit(self.path).path.endswith('/pc-update'):return method(self)
   with lock:return method(self)
  return run
 Handler.do_GET=synchronized(Handler.do_GET)

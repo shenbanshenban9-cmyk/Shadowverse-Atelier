@@ -6,7 +6,7 @@ use crate::{
 };
 use anyhow::{ensure, Context};
 use atelier_tex::{cubemap::*, read_png};
-use atelier_unity::{BundleArchive, BundleCompression, ClassId as C, SerializedFile, TreeValue};
+use atelier_unity::{BundleArchive, ClassId as C, SerializedFile, TreeValue};
 use std::collections::{BTreeMap, BTreeSet};
 type Files = BTreeMap<usize, SerializedFile>;
 fn parse(bundle: &BundleArchive) -> Result<Files> {
@@ -395,9 +395,9 @@ impl Backdrop {
         for (i, f) in files {
             env.files[i].data = f.encode()?;
         }
-        let packed = env.encode(BundleCompression::Lz4)?;
+        let packed = env.encode_scene()?;
         drop(env);
-        let check = BundleArchive::parse(&packed)?;
+        let check = BundleArchive::parse_scene(&packed)?;
         let t = SerializedFile::parse(&check.files[i].data)?.read_tree(cube)?;
         let pixels = self.size * self.size;
         let face_bytes = if self.format == 4 {

@@ -100,7 +100,8 @@ fn texture(
         },
         MiscFlags: 0,
     };
-    let data = image.map(|img| D3D11_SUBRESOURCE_DATA {
+    let flipped = image.map(image::imageops::flip_vertical);
+    let data = flipped.as_ref().map(|img| D3D11_SUBRESOURCE_DATA {
         pSysMem: img.as_ptr().cast(),
         SysMemPitch: width * 4,
         SysMemSlicePitch: 0,
@@ -194,7 +195,7 @@ fn bind_maps(
             dev.CreateShaderResourceView(&tex, None, Some(&mut srv))?;
             ctx.PSSetShaderResources(slot as u32, Some(&[srv]));
             if sampler >= 0 {
-                let addr = if main {
+                let addr = if main || name.starts_with("_MaskTex") {
                     D3D11_TEXTURE_ADDRESS_CLAMP
                 } else {
                     D3D11_TEXTURE_ADDRESS_WRAP
@@ -294,7 +295,20 @@ pub(in crate::foil) fn render(
 ) -> Result<FoilPreviewSequence> {
     let passes = shader_passes(&load_bundle(core, "shader")?, &source.material)?;
     let pass = passes.first().context("缺少着色器 Pass")?;
-    let face = resize_lanczos3(face, WIDTH, HEIGHT)?;
+    // Sample the same input texels as the live editor. Only the render target
+    // is portrait-shaped. Resampling the input first blurs distortion detail.
+    let bounded;
+    let face = if face.width().max(face.height()) > 4096 {
+        let scale = 4096.0 / f64::from(face.width().max(face.height()));
+        bounded = resize_lanczos3(
+            face,
+            (f64::from(face.width()) * scale).round().max(1.0) as u32,
+            (f64::from(face.height()) * scale).round().max(1.0) as u32,
+        )?;
+        &bounded
+    } else {
+        face
+    };
     // SAFETY: static, terminated system DLL name. Library outlives all COM objects.
     let library = Library(unsafe { LoadLibraryW(w!("d3d11.dll"))? });
     let (dev, ctx) = device(&library)?;
@@ -314,7 +328,7 @@ pub(in crate::foil) fn render(
         }]));
     }
     let view = view.context("D3D11 创建渲染目标失败")?;
-    let mut buffers = bind_stages(&dev, &ctx, pass, source, &face)?;
+    let mut buffers = bind_stages(&dev, &ctx, pass, source, face)?;
     let mut frames = Vec::with_capacity(FRAMES);
     for i in 0..FRAMES {
         // SAFETY: each source covers its buffer's exact ByteWidth. The quad has

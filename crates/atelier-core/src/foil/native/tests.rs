@@ -36,7 +36,8 @@ fn embedded_dxbc_signature_and_quad() {
     );
     let v = quad_vertices(&inputs);
     assert_eq!(v.len(), 48);
-    assert_eq!(v[36..], [1., -1., 0., 1., 1., 1., 0., 0., 1., 1., 1., 1.]);
+    assert_eq!(v[4..6], [0., 1.]);
+    assert_eq!(v[36..], [1., -1., 0., 1., 1., 0., 0., 0., 1., 1., 1., 1.]);
     for n in 0..code.len() {
         assert!(input_signature(&code[..n]).is_err());
     }

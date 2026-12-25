@@ -1,4 +1,5 @@
 //! Semantic master edits survive game updates, even when the asset hash is reused.
+mod legacy;
 mod semantic;
 use crate::{
     backup::prior_backup,
@@ -26,6 +27,7 @@ pub enum EditKind {
     SummonName,
     Field,
     HomeText,
+    LeaderText,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MasterEditEntry {
@@ -68,6 +70,12 @@ pub struct MasterEditsState {
 #[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MasterRecoveryReport {
+    pub update_detected: bool,
+    pub home_ids: Vec<u32>,
+    pub home_issues: BTreeMap<u32, String>,
+    pub homes_restored: usize,
+    pub text_count: usize,
+    pub field_count: usize,
     pub restored: usize,
     pub pending: Vec<PendingEdit>,
     pub tracked: usize,
@@ -155,6 +163,33 @@ fn same_tables(current: &[u8], original: &[u8]) -> Result<bool> {
     Ok(true)
 }
 
+/// A user can choose "Later" in the update dialog and uninstall a home.
+/// Keep the other pending changes and their old baseline intact until
+/// explicit recovery. The updated master is not a new baseline yet.
+pub(crate) fn stage_home_removal(
+    ctx: &AtelierContext,
+    tx: &mut Transaction,
+    owners: &BTreeSet<String>,
+) -> Result<()> {
+    ensure!(
+        owners.iter().all(|key| key.starts_with("主界面-")),
+        "无效的主界面编号"
+    );
+    if !ctx.master_recovery.update_detected && inspect_update(ctx)?.is_none() {
+        return stage_edits(ctx, tx, owners);
+    }
+    let mut state = read_state(ctx)?;
+    state
+        .entries
+        .retain(|_, entry| !owners.contains(&entry.owner));
+    state.pending.retain(|entry| !owners.contains(&entry.owner));
+    state.updated = crate::diagnostics::now();
+    tx.put(
+        directory(ctx)?.join("state.json"),
+        serde_json::to_vec_pretty(&state)?,
+    )
+}
+
 /// Call after staging the master, before committing the same transaction.
 pub fn stage_edits(
     ctx: &AtelierContext,
@@ -171,6 +206,10 @@ pub fn stage_edits_with_sources(
     owners: &BTreeSet<String>,
     sources: &BTreeMap<String, u32>,
 ) -> Result<()> {
+    ensure!(
+        !ctx.master_recovery.update_detected,
+        "游戏资源已更新，请先在“更改管理”中恢复文本、取景与主界面"
+    );
     let master = ctx.master_path()?;
     let name = filename(master)?;
     let mut current = tx.current(master)?;
@@ -184,7 +223,9 @@ pub fn stage_edits_with_sources(
     }
     let mut state = read_state(ctx)?;
     for owner in owners {
-        if !owner.starts_with("主界面-") && !ctx.cards.iter().any(|c| c.id.to_string() == *owner)
+        if !owner.starts_with("主战者-")
+            && !owner.starts_with("主界面-")
+            && !ctx.cards.iter().any(|c| c.id.to_string() == *owner)
         {
             continue;
         }
@@ -228,21 +269,29 @@ fn legacy_available(ctx: &AtelierContext) -> bool {
 /// Explicitly capture still-present legacy text and framing edits. An existing
 /// journal is authoritative. Never infer erased edits from a different master.
 pub fn migrate_legacy(ctx: &AtelierContext) -> Result<()> {
+    migrate_legacy_impl(ctx, None).map(|_| ())
+}
+
+type LegacyEncoder<'a> =
+    dyn Fn(atelier_tex::TextureFormat, &atelier_tex::RgbaImage) -> Result<Vec<u8>> + 'a;
+
+pub fn migrate_legacy_exact(ctx: &AtelierContext, encoder: &LegacyEncoder<'_>) -> Result<usize> {
+    migrate_legacy_impl(ctx, Some(encoder))
+}
+
+fn migrate_legacy_impl(ctx: &AtelierContext, encoder: Option<&LegacyEncoder<'_>>) -> Result<usize> {
     if directory(ctx)?.join("state.json").try_exists()? {
-        return Ok(());
+        return Ok(0);
     }
+    let lock = ctx.operation_lock.clone();
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
     let roots = ctx.backup_roots();
-    let name = filename(ctx.master_path()?)?;
-    ensure!(
-        prior_backup(&roots, name).is_some(),
-        "未找到与当前主数据匹配的旧备份，请导入原配置包"
-    );
     let mut owners = BTreeSet::new();
-    for root in roots {
+    for root in &roots {
         if !root.try_exists()? {
             continue;
         }
-        crate::backup::reject_links(&root)?;
+        crate::backup::reject_links(root)?;
         for entry in fs::read_dir(root)? {
             let entry = entry?;
             let owner = entry.file_name().to_string_lossy().into_owned();
@@ -255,19 +304,72 @@ pub fn migrate_legacy(ctx: &AtelierContext) -> Result<()> {
             }
         }
     }
+    if owners.is_empty() {
+        return Ok(0);
+    }
     let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
     let mut tx = Transaction::new(scratch.path());
-    stage_edits(ctx, &mut tx, &owners)?;
+    let restored = if let Some(encoder) = encoder {
+        legacy::migrate(ctx, &mut tx, &owners, encoder)?
+    } else {
+        let name = filename(ctx.master_path()?)?;
+        ensure!(
+            prior_backup(&roots, name).is_some(),
+            "未找到与当前主数据匹配的旧备份，请导入原配置包"
+        );
+        stage_edits(ctx, &mut tx, &owners)?;
+        0
+    };
     tx.commit(|_| {})?;
-    Ok(())
+    Ok(restored)
+}
+
+/// Interactive clients show a read-only first step. The filename alone is
+/// insufficient because a repair may overwrite the same master in place.
+pub fn inspect_update(ctx: &AtelierContext) -> Result<Option<MasterRecoveryReport>> {
+    let state = read_state(ctx)?;
+    if state.entries.is_empty() {
+        return Ok(None);
+    }
+    let path = ctx.master_path()?;
+    if state.master == filename(path)? && state.applied_sha == digest(&fs::read(path)?) {
+        return Ok(None);
+    }
+    let field_count = state
+        .entries
+        .values()
+        .filter(|e| e.kind == EditKind::Field)
+        .count();
+    Ok(Some(MasterRecoveryReport {
+        update_detected: true,
+        tracked: state.entries.len(),
+        text_count: state.entries.len() - field_count,
+        field_count,
+        ..Default::default()
+    }))
 }
 
 pub fn synchronize(ctx: &mut AtelierContext, force: bool) -> Result<MasterRecoveryReport> {
+    synchronize_inner(ctx, force, vec![])
+}
+
+/// Only the explicit recovery command may reinstate a reset illustration.
+pub fn recover_edits(ctx: &mut AtelierContext, force: bool) -> Result<MasterRecoveryReport> {
+    let lock = ctx.operation_lock.clone();
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    synchronize_inner(ctx, force, crate::home::recovery::pending(ctx)?)
+}
+
+fn synchronize_inner(
+    ctx: &mut AtelierContext,
+    force: bool,
+    homes: Vec<u32>,
+) -> Result<MasterRecoveryReport> {
     let mut state = read_state(ctx)?;
     let master = ctx.master_path()?;
     let name = filename(master)?;
     let tracked = state.entries.len();
-    if tracked == 0 {
+    if tracked == 0 && homes.is_empty() {
         return Ok(MasterRecoveryReport {
             legacy_available: !directory(ctx)?.join("state.json").is_file()
                 && legacy_available(ctx),
@@ -280,7 +382,8 @@ pub fn synchronize(ctx: &mut AtelierContext, force: bool) -> Result<MasterRecove
             .entries
             .values()
             .any(|e| e.kind == EditKind::Field && e.group.unwrap_or(0) == 0);
-    if !force && !upgrade && state.master == name && state.applied_sha == digest(&raw) {
+    let unchanged = state.master == name && state.applied_sha == digest(&raw);
+    if !force && !upgrade && unchanged && homes.is_empty() {
         return Ok(MasterRecoveryReport {
             tracked,
             pending: state.pending,
@@ -293,7 +396,50 @@ pub fn synchronize(ctx: &mut AtelierContext, force: bool) -> Result<MasterRecove
     };
     let mut patched = raw.clone();
     let mut official = raw.clone();
+    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
+    let mut tx = Transaction::new(scratch.path());
+    let mut handled = BTreeSet::new();
+    for id in homes {
+        let owner = format!("主界面-{id}");
+        handled.insert(owner.clone());
+        let plan = match crate::home::recovery::prepare(ctx, id, &state, &raw) {
+            Ok(plan) => plan,
+            Err(error) => {
+                report.home_issues.insert(id, format!("{error:#}"));
+                report.home_ids.push(id);
+                // Keep an existing overlay out of the official master baseline,
+                // but never install subtitles when the artwork cannot be prepared.
+                if let Some(entry) = crate::home::recovery::tracked_text(&state, id) {
+                    let mut temp = raw.clone();
+                    let _ =
+                        semantic::replay(ctx, &mut entry.clone(), &mut temp, &mut official, false);
+                }
+                continue;
+            }
+        };
+        if let Some(entry) = state
+            .entries
+            .values_mut()
+            .find(|e| e.owner == owner && e.kind == EditKind::HomeText)
+        {
+            if let Err(error) = semantic::replay(ctx, entry, &mut patched, &mut official, force) {
+                report.pending.push(PendingEdit {
+                    owner,
+                    kind: EditKind::HomeText,
+                    reason: error.to_string(),
+                });
+                report.home_ids.push(id);
+                continue;
+            }
+        }
+        plan.stage(ctx, &mut tx)?;
+        report.homes_restored += 1;
+        report.restored += 1;
+    }
     for entry in state.entries.values_mut() {
+        if handled.contains(&entry.owner) {
+            continue;
+        }
         match semantic::replay(ctx, entry, &mut patched, &mut official, force) {
             Ok(changed) => report.restored += usize::from(changed),
             Err(e) => report.pending.push(PendingEdit {
@@ -303,14 +449,13 @@ pub fn synchronize(ctx: &mut AtelierContext, force: bool) -> Result<MasterRecove
             }),
         }
     }
-    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
-    let mut tx = Transaction::new(scratch.path());
     let mut cards = None;
     if patched != raw {
         cards = Some(load_catalog(&patched)?);
         for entry in state.entries.values() {
             // Never turn an untrusted journal owner into a relative path.
             let id = entry.owner.strip_prefix("主界面-").unwrap_or(&entry.owner);
+            let id = id.strip_prefix("主战者-").unwrap_or(id);
             if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
                 tx.add_backup(
                     ctx.settings.path.join(&entry.owner).join(name),
@@ -323,7 +468,7 @@ pub fn synchronize(ctx: &mut AtelierContext, force: bool) -> Result<MasterRecove
     }
     // A sharedFields upgrade can re-encode identical tables. Preserve the
     // original LZ4 layout for byte-exact restore when the client hasn't changed.
-    if upgrade && state.applied_sha == digest(&raw) {
+    if unchanged {
         if let Some(path) = baseline_path(ctx)? {
             let baseline = fs::read(path)?;
             if same_tables(&official, &baseline)? {

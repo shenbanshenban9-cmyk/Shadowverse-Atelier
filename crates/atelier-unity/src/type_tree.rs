@@ -1,10 +1,11 @@
 //! Embedded v22 TypeTrees. Array elements share immutable schema subtrees.
-use crate::binary::{check, Reader, Writer, MAX_DATA};
+use crate::binary::{check, Reader, Writer, MAX_DATA, MAX_NAME};
 use crate::{strings::common_string, Error, Result};
 use std::sync::Arc;
 
 const MAX_DEPTH: usize = 128;
 const MAX_VALUES: usize = 1_000_000;
+pub(crate) type ReferenceTypes = std::collections::HashMap<[String; 3], TypeNode>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeNode {
     pub type_name: Arc<str>,
@@ -272,10 +273,31 @@ impl TreeValue {
 #[derive(Default)]
 struct Decoder<'a> {
     input: Option<Reader<'a>>,
+    references: Option<&'a ReferenceTypes>,
     nodes: usize,
     bytes: usize,
 }
-impl Decoder<'_> {
+impl<'a> Decoder<'a> {
+    fn reference_schema(&self, fields: &[TreeValue]) -> Result<Option<&'a TypeNode>> {
+        let ty = fields
+            .iter()
+            .find(|v| v.node.name.as_ref() == "type")
+            .ok_or(Error::Invalid("missing managed reference descriptor"))?;
+        let part = |name| -> Result<String> {
+            let s = ty.get(name)?.as_str()?;
+            check(s.len(), MAX_NAME, "managed type name")?;
+            Ok(s.to_owned())
+        };
+        let class = part("class")?;
+        if class.is_empty() {
+            return Ok(None);
+        }
+        let key = [class, part("ns")?, part("asm")?];
+        self.references
+            .and_then(|refs| refs.get(&key))
+            .map(Some)
+            .ok_or(Error::Invalid("unknown managed reference type"))
+    }
     fn length(&mut self, limit: usize) -> Result<usize> {
         match &mut self.input {
             Some(r) => r.count(limit),
@@ -321,6 +343,27 @@ impl Decoder<'_> {
             _ if node.children.is_empty() => Some(self.blob(node.size.try_into()?)?),
             _ => {
                 for child in node.children.iter() {
+                    // The zero-sized data field is a placeholder. Its payload can itself
+                    // contain PPtrs, so decode it using the same limits and input cursor.
+                    if node.type_name.as_ref() == "ReferencedObject"
+                        && child.type_name.as_ref() == "ReferencedObjectData"
+                        && self.input.is_some()
+                    {
+                        if let Some(schema) = self.reference_schema(&children)? {
+                            self.nodes = check(self.nodes + 1, MAX_VALUES, "value nodes")?;
+                            children.push(TreeValue {
+                                node: child.clone(),
+                                raw: None,
+                                children: vec![self.value(schema, depth + 2)?],
+                            });
+                            if child.is_aligned() {
+                                if let Some(input) = &mut self.input {
+                                    input.align(4)?;
+                                }
+                            }
+                            continue;
+                        }
+                    }
                     children.push(self.value(child, depth + 1)?);
                 }
                 None
@@ -340,9 +383,17 @@ impl Decoder<'_> {
 }
 
 pub fn read_tree(schema: &TypeNode, raw: &[u8]) -> Result<TreeValue> {
+    read_tree_with_refs(schema, raw, None)
+}
+pub(crate) fn read_tree_with_refs(
+    schema: &TypeNode,
+    raw: &[u8],
+    references: Option<&ReferenceTypes>,
+) -> Result<TreeValue> {
     check(raw.len(), MAX_DATA, "object length")?;
     let mut decoder = Decoder {
         input: Some(Reader::new(raw)),
+        references,
         ..Default::default()
     };
     let value = decoder.value(schema, 0)?;
@@ -362,6 +413,11 @@ pub fn write_tree(value: &TreeValue) -> Result<Vec<u8>> {
         }
         if let Some(bytes) = &v.raw {
             out.push(bytes)?;
+        } else if ty == "ReferencedObjectData" && v.node.children.is_empty() {
+            let [payload] = v.children.as_slice() else {
+                return Err(Error::Invalid("managed reference payload"));
+            };
+            write(payload, out, depth + 1, nodes)?;
         } else {
             let is_array = ty == "Array";
             if !is_array && v.children.len() != v.node.children.len() {

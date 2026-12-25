@@ -2,6 +2,7 @@
 use crate::{master_memory::MasterMemory, Error, Result};
 use rmpv::Value;
 use serde_json::Value as Json;
+use std::collections::HashMap;
 
 struct Row<'a> {
     table: &'static str,
@@ -97,6 +98,35 @@ impl BaseCardMaster {
     pub fn catalog_links(&self) -> impl Iterator<Item = i64> + '_ {
         self.links.iter().chain(&self.secondary).copied()
     }
+
+    /// A new printing may have its own CardMaster group but reuse another
+    /// printing's stats. Keep the original indices and append only group heads.
+    pub fn catalog_rows(
+        master: &MasterMemory<'_>,
+        cards: &HashMap<i64, CardMaster>,
+    ) -> Result<Vec<Self>> {
+        let mut rows = Self::read(master)?;
+        let bases: HashMap<_, _> = rows.iter().map(|b| (b.id, b)).collect();
+        let mut prints = Vec::new();
+        for card in cards.values() {
+            if card.pack >= 80000
+                || card.state != 0
+                || card.group != card.id
+                || bases.contains_key(&card.id)
+            {
+                continue;
+            }
+            if let Some(&base) = bases.get(&card.base) {
+                prints.push(Self {
+                    id: card.id,
+                    ..base.clone()
+                });
+            }
+        }
+        prints.sort_by_key(|b| b.id);
+        rows.extend(prints);
+        Ok(rows)
+    }
 }
 
 table!(CardMaster, r,
@@ -105,6 +135,7 @@ table!(CardMaster, r,
     resource: i64 = r.int(Self::RESOURCE)?,
     pack: i64 = r.int(Self::PACK)?,
     text: i64 = r.int(Self::TEXT)?,
+    state: i64 = r.int(Self::STATE)?,
     group: i64 = r.int(Self::GROUP)?,
     pair: i64 = r.int(Self::PAIR)?,
 );
@@ -114,6 +145,7 @@ impl CardMaster {
     pub const RESOURCE: usize = 2;
     pub const PACK: usize = 3;
     pub const TEXT: usize = 4;
+    pub const STATE: usize = 5;
     pub const GROUP: usize = 6;
     pub const PAIR: usize = 7;
 }

@@ -11,5 +11,8 @@
 *.bin binary
 *.ico binary
 *.webp binary
-# Android source fingerprint includes byte-exact line endings
-android_app/** -text
+*.rs text eol=lf
+*.css text eol=lf
+*.cjs text eol=lf
+*.toml text eol=lf
+*.png binary

@@ -117,7 +117,14 @@ pub(crate) fn differences(
             });
         }
     };
-    if let Some(id) = home_id(owner) {
+    if let Some(id) = owner.strip_prefix("主战者-") {
+        let id = id.parse()?;
+        let mut before = crate::leaders::lines(old, id)?;
+        let mut after = crate::leaders::lines(new, id)?;
+        before.retain(|k, v| after.get(k).is_some_and(|a| a != v));
+        after.retain(|k, _| before.contains_key(k));
+        add(EditKind::LeaderText, json!(before), json!(after), None);
+    } else if let Some(id) = home_id(owner) {
         let mut before = home_values(old, id)?;
         let mut after = home_values(new, id)?;
         before.retain(|k, v| after.get(k).is_some_and(|a| a != v));
@@ -157,9 +164,19 @@ enum Binding {
     Summon,
     Field(Target),
     Home(u64),
+    Leader(u32),
 }
 impl Binding {
     fn resolve(ctx: &AtelierContext, entry: &MasterEditEntry) -> Result<Self> {
+        if entry.kind == EditKind::LeaderText {
+            return Ok(Self::Leader(
+                entry
+                    .owner
+                    .strip_prefix("主战者-")
+                    .context("主战者编号无效")?
+                    .parse()?,
+            ));
+        }
         if entry.kind == EditKind::HomeText {
             return Ok(Self::Home(home_id(&entry.owner).context("主界面编号无效")?));
         }
@@ -182,7 +199,7 @@ impl Binding {
                     .with_context(|| format!("当前版本缺少取景对应卡面 {art}"))?;
                 Ok(Self::Field(face.target))
             }
-            EditKind::HomeText => unreachable!(),
+            EditKind::LeaderText | EditKind::HomeText => unreachable!(),
         }
     }
     fn value(&self, data: &[u8], entry: &MasterEditEntry) -> Result<Value> {
@@ -190,6 +207,13 @@ impl Binding {
             Self::Card(id) => rename::card_name(data, id)?.into(),
             Self::Summon => rename::summon_name(data)?.into(),
             Self::Field(target) => coords(data, target)?,
+            Self::Leader(id) => {
+                let keys = entry.after.as_object().context("主战者台词记录无效")?;
+                let mut lines = crate::leaders::lines(data, id)?;
+                lines.retain(|k, _| keys.contains_key(k));
+                ensure!(lines.len() == keys.len(), "主战者台词记录已变化");
+                json!(lines)
+            }
             Self::Home(id) => {
                 let keys = entry.after.as_object().context("主界面台词记录无效")?;
                 let mut lines = home_values(data, id)?;
@@ -216,6 +240,9 @@ impl Binding {
                 data,
                 value.as_str().context("召唤物名称无效")?,
             )?),
+            Self::Leader(id) => {
+                crate::leaders::patch(data, id, &serde_json::from_value(value.clone())?)
+            }
             Self::Home(id) => patch_home(data, id, &serde_json::from_value(value.clone())?),
             Self::Field(target) => {
                 let parse = |v: &Value| serde_json::from_value::<Coordinates>(v.clone());

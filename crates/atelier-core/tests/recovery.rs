@@ -340,3 +340,202 @@ fn legacy_schema_and_unsafe_baseline() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn interactive_update_waits_for_consent_then_keeps_new_rows() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut ctx = connected(tmp.path(), SAMPLE)?;
+    ctx.prompt_recovery = true;
+    let data = rename::rename_card(SAMPLE, CARD, "本地卡名", None)?;
+    stage(&ctx, patch(&data, Target::Card(CARD), 0.1)?)?;
+    let next = with_line(SAMPLE, "99", "新增条目")?;
+    fs::write(ctx.master_path()?, &next)?;
+    let path = ctx.persistent.clone();
+    ctx.connect_game(path.as_deref())?;
+    let report = &ctx.master_recovery;
+    assert!(report.update_detected);
+    assert_eq!((report.text_count, report.field_count), (1, 1));
+    assert_eq!(fs::read(ctx.master_path()?)?, next);
+    assert!(stage(&ctx, rename::rename_card(&next, CARD, "新编辑", None)?).is_err());
+    assert_eq!(synchronize(&mut ctx, false)?.restored, 2);
+    assert_eq!(
+        master_edits::home_values(&fs::read(ctx.master_path()?)?, 1)?["99"],
+        "新增条目"
+    );
+    assert!(master_edits::inspect_update(&ctx)?.is_none());
+    Ok(())
+}
+
+fn install_home_fixture(ctx: &mut AtelierContext, image: &[u8]) -> Result<std::path::PathBuf> {
+    let hash = data_encoding::BASE32_NOPAD.encode(&md5::Md5::digest(image));
+    let persistent = ctx.persistent.clone().unwrap();
+    let dir = persistent.join("dat").join(&hash[..2]);
+    fs::create_dir_all(&dir)?;
+    fs::write(dir.join(&hash), image)?;
+    let db = rusqlite::Connection::open(persistent.join("meta"))?;
+    db.execute(
+        "INSERT INTO a VALUES (4,'Prefabs/UI/HomeIllustration/hi_1',?1,12)",
+        [&hash],
+    )?;
+    drop(db);
+    let owner = ctx.settings.path.join("主界面-1");
+    fs::create_dir_all(&owner)?;
+    fs::write(owner.join("OLDIMAGE"), b"unrelated previous generation")?;
+    ctx.prompt_recovery = true;
+    ctx.connect_game(Some(&persistent))?;
+    Ok(dir.join(hash))
+}
+
+#[test]
+fn home_uninstall_after_later_keeps_other_pending_edits() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let raw = with_line(SAMPLE, "01", "原台词")?;
+    let mut ctx = connected(tmp.path(), &raw)?;
+    let data = rename::rename_card(&raw, CARD, "待恢复的名称", None)?;
+    let edit =
+        master_edits::patch_home(&data, 1, &BTreeMap::from([("01".into(), "旧替换".into())]))?;
+    stage(&ctx, edit)?;
+    let official = with_line(&raw, "02", "新版本新增")?;
+    fs::write(ctx.master_path()?, &official)?;
+    let path = install_home_fixture(&mut ctx, b"new official art")?;
+    assert!(ctx.master_recovery.update_detected);
+    assert_eq!(ctx.master_recovery.home_ids, [1]);
+    atelier_core::home::restore_home(&ctx, 1)?;
+    assert_eq!(fs::read(&path)?, b"new official art");
+    assert_eq!(fs::read(ctx.master_path()?)?, official);
+    assert_eq!(read_state(&ctx)?.entries.len(), 1);
+    assert!(atelier_core::home::recovery::pending(&ctx)?.is_empty());
+    let report = master_edits::recover_edits(&mut ctx, false)?;
+    assert_eq!(report.restored, 1);
+    let actual = fs::read(ctx.master_path()?)?;
+    assert_eq!(rename::card_name(&actual, CARD)?, "待恢复的名称");
+    assert_eq!(master_edits::home_values(&actual, 1)?["01"], "原台词");
+    assert_eq!(master_edits::home_values(&actual, 1)?["02"], "新版本新增");
+    Ok(())
+}
+
+#[test]
+fn unverified_home_does_not_clear_subtitles_or_import_a_stale_backup() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let raw = with_line(SAMPLE, "01", "原台词")?;
+    let mut ctx = connected(tmp.path(), &raw)?;
+    let edit =
+        master_edits::patch_home(&raw, 1, &BTreeMap::from([("01".into(), "已替换".into())]))?;
+    stage(&ctx, edit.clone())?;
+    let path = install_home_fixture(&mut ctx, b"new official art")?;
+    assert!(!ctx.master_recovery.update_detected);
+    assert_eq!(ctx.master_recovery.home_ids, [1]);
+    fs::write(&path, b"unknown edit")?;
+    assert!(atelier_core::home::restore_home(&ctx, 1).is_err());
+    assert_eq!(fs::read(&path)?, b"unknown edit");
+    assert_eq!(fs::read(ctx.master_path()?)?, edit);
+    assert_eq!(read_state(&ctx)?.entries.len(), 1);
+    fs::write(
+        ctx.settings.path.join("主界面-1/RENAMED"),
+        b"new official art",
+    )?;
+    atelier_core::home::restore_home(&ctx, 1)?;
+    assert_eq!(fs::read(&path)?, b"new official art");
+    assert_eq!(fs::read(ctx.master_path()?)?, raw);
+    assert!(read_state(&ctx)?.entries.is_empty());
+    assert!(atelier_core::home::recovery::pending(&ctx)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn missing_legacy_donor_never_replays_only_text() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let raw = with_line(SAMPLE, "01", "原台词")?;
+    let mut ctx = connected(tmp.path(), &raw)?;
+    let edit =
+        master_edits::patch_home(&raw, 1, &BTreeMap::from([("01".into(), "来源不明".into())]))?;
+    stage(&ctx, edit)?;
+    fs::write(ctx.master_path()?, &raw)?;
+    let path = install_home_fixture(&mut ctx, b"new official art")?;
+    let report = master_edits::recover_edits(&mut ctx, false)?;
+    assert_eq!(report.restored, 0);
+    assert!(report.home_issues.contains_key(&1));
+    assert_eq!(fs::read(&path)?, b"new official art");
+    assert_eq!(fs::read(ctx.master_path()?)?, raw);
+    assert_eq!(read_state(&ctx)?.entries.len(), 1);
+    Ok(())
+}
+#[test]
+fn snapshot_reuse_never_links_game_or_merges_different_content() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let source = root.join("game");
+    let path = |id| root.join(format!("backup/{id}/AB1234567890123456"));
+    for (id, body) in [(1, "first"), (2, "first"), (3, "other"), (2, "third")] {
+        fs::write(&source, body)?;
+        let mut tx = Transaction::new(root);
+        tx.add_backup(path(id), source.clone());
+        tx.commit(|_| {})?;
+    }
+    assert_eq!(fs::read(path(1))?, b"first");
+    assert_eq!(fs::read(path(2))?, b"first");
+    assert_eq!(fs::read(path(3))?, b"other");
+    assert_eq!(fs::read(&source)?, b"third");
+    assert!(same_file::is_same_file(path(1), path(2))?);
+    let alias = root.join("backup/2/CD1234567890123456");
+    let mut tx = Transaction::new(root);
+    tx.add_backup(alias.clone(), path(1));
+    tx.commit(|_| {})?;
+    assert!(same_file::is_same_file(path(1), &alias)?);
+    assert!(!same_file::is_same_file(path(1), &source)?);
+    fs::remove_file(path(1))?;
+    assert_eq!(fs::read(path(2))?, b"first");
+    Ok(())
+}
+
+#[test]
+fn duplicate_preview_is_read_only_and_excludes_unrelated_or_changed_files() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let path = |owner: &str| root.join(owner).join("AB1234567890123456");
+    for name in ["1001", "主战者-1200", "战场-7", "其他"] {
+        fs::create_dir(root.join(name))?;
+        fs::write(
+            path(name),
+            if name == "战场-7" {
+                b"other"
+            } else {
+                b"first"
+            },
+        )?;
+    }
+    let scan = |token| atelier_core::backup::duplicates(root, token);
+    let plan = scan(None)?;
+    assert_eq!(plan["bytes"], 5);
+    assert_eq!(plan["count"], 1);
+    assert!(!same_file::is_same_file(path("1001"), path("主战者-1200"))?);
+    fs::write(path("主战者-1200"), "later")?;
+    assert!(scan(plan["ticket"].as_str()).is_err());
+    fs::write(path("主战者-1200"), "first")?;
+    let confirmed = scan(None)?;
+    let result = scan(confirmed["ticket"].as_str())?;
+    assert_eq!(result["merged"], 1);
+    assert_eq!(scan(None)?["count"], 0);
+    assert!(same_file::is_same_file(path("1001"), path("主战者-1200"))?);
+    assert!(!same_file::is_same_file(path("1001"), path("其他"))?);
+    assert_eq!(fs::read(path("战场-7"))?, b"other");
+    let renamed = root.join("战场-7/BC2345678901234567");
+    fs::write(&renamed, b"first")?;
+    let ticket = scan(None)?;
+    assert_eq!(scan(ticket["ticket"].as_str())?["merged"], 1);
+    assert!(same_file::is_same_file(path("1001"), &renamed)?);
+    let new_root = tmp.path().join("moved");
+    let old_root = tmp.path().join("old");
+    fs::create_dir(&old_root)?;
+    fs::create_dir(old_root.join("1"))?;
+    fs::create_dir(old_root.join("2"))?;
+    let name = "AB1234567890123456";
+    fs::write(old_root.join("1").join(name), b"copy")?;
+    fs::hard_link(old_root.join("1").join(name), old_root.join("2").join(name))?;
+    atelier_core::backup::BackupMigration::prepare(&old_root, &new_root)?.finish();
+    assert!(same_file::is_same_file(
+        new_root.join("1").join(name),
+        new_root.join("2").join(name)
+    )?);
+    Ok(())
+}

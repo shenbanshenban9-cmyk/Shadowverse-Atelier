@@ -6,6 +6,7 @@ import re
 import shutil
 import tempfile
 import zipfile
+from functools import lru_cache
 from pathlib import Path
 
 from Cryptodome.Cipher import AES
@@ -85,35 +86,78 @@ def allowed(w, owner, cards):
     raise ValueError('游戏中找不到配置对应的卡牌或场地')
 
 
-def records(w, groups, single, cards):
+@lru_cache(maxsize=2048)
+def _legacy_master(w, candidate, owner, stamp):
+    try:
+        with candidate.open('rb') as stream:
+            first=stream.read(1)
+        if first not in (b'\xde',b'\xdf') and not b'\x80'<=first<=b'\x8f':
+            return False
+        if owner.startswith('主界面-'):
+            from home_text import values
+            return bool(values(w,candidate.read_bytes(),int(owner[4:])))
+        w.game_data.card_name(candidate.read_bytes(),int(owner))
+        return True
+    except Exception:
+        return False
+
+def records(w, groups, single, cards, *, inventory=False):
     cfg = w.settings()
     roots = w.backup_roots()
     owners = set()
-    selected = None if single is None else {
-        str(cid) for cid in cards[str(single)].get('catalogIds', [single])}
+    if isinstance(single,list):
+        # Shelf selections are exact backup owners, not merged catalogue IDs.
+        selected=set(single)
+    else:
+        selected = None if single is None else {
+            str(cid) for cid in cards[str(single)].get('catalogIds', [single])}
+    folders={}
     for root in roots:
-        for folder in Path(root).glob('*'):
+        candidates=Path(root).glob('*')
+        if inventory and selected is not None:
+            candidates=(Path(root)/key for key in selected
+                        if key in cards or (key.startswith(('战场-', '主界面-')) and key.split('-',1)[1].isdigit()))
+        for folder in candidates:
             if folder.is_dir() and ((folder.name in cards and 'cards' in groups)
                     or (folder.name in {f'战场-{n}' for n in w.stages.ids} and 'stages' in groups)
                     or (folder.name.startswith('主界面-') and folder.name[4:].isdigit() and 'homes' in groups)):
                 if selected is None or folder.name in selected:
                     owners.add(folder.name)
+                    if inventory:folders.setdefault(folder.name,[]).append(folder)
+    baseline_file=None
     for owner in sorted(owners):
+        if inventory:
+            # DirEntry carries file metadata from the Windows directory enumeration.
+            by_name={}
+            for folder in folders[owner]:
+                with os.scandir(folder) as files:
+                    for entry in files:
+                        if entry.is_file():by_name.setdefault(os.path.normcase(entry.name),[]).append(entry)
+
         for name in sorted(allowed(w, owner, cards) & w.assets.keys()):
             path = w.assets[name][0]
+            if inventory:
+                matches=by_name.get(os.path.normcase(path.name),[])
+                if name==w.MASTER and not matches:
+                    matches=[e for entries in by_name.values() for e in entries
+                             if not Path(e.name).suffix and _legacy_master(w,Path(e.path),owner,(e.stat().st_size,e.stat().st_mtime_ns))]
+                if matches and path.is_file():
+                    original=Path(min(matches,key=lambda e:e.stat().st_mtime_ns).path)
+                    if name==w.MASTER:
+                        if baseline_file is None:
+                            from master_edits import baseline
+                            baseline_file=baseline(w) or False
+                        original=baseline_file or original
+                    yield owner,name,path,original
+                continue
             copies = [Path(root)/owner/path.name for root in roots]
             if name == w.MASTER and not any(p.is_file() for p in copies):
                 for root in roots:
                     for candidate in (Path(root)/owner).glob('*'):
                         if candidate.is_file() and not candidate.suffix:
-                            try:
-                                if owner.startswith('主界面-'):
-                                    from home_text import values
-                                    if not values(w,candidate.read_bytes(),int(owner[4:])):continue
-                                else:w.game_data.card_name(candidate.read_bytes(), cards[owner]['id'])
-                            except Exception:
-                                continue
-                            copies.append(candidate)
+                            stat=candidate.stat()
+                            if _legacy_master(w,candidate,owner,(stat.st_size,stat.st_mtime_ns)):
+                                copies.append(candidate)
             original = min((p for p in copies if p.is_file()), key=lambda p:p.stat().st_mtime_ns, default=None)
             if original and name==w.MASTER:
                 from master_edits import baseline
@@ -299,7 +343,10 @@ def execute(w, action, groups, single, filename, status, cross=False):
     if not w.P:
         raise ValueError('请先在设置中保存游戏路径')
     cards = {str(c['id']): c for c in w.cards}
-    if single is not None and str(single) not in cards:
+    if isinstance(single,list):
+        if (action!='export' and not (action=='restore' and len(single)==1)) or not single or not all(isinstance(x,str) for x in single):
+            raise ValueError('请选择要导出的模组')
+    elif single is not None and str(single) not in cards:
         raise ValueError('未知卡牌')
     if action not in ('export','import','restore') or (action!='import' and not set(groups) & {'cards','stages','homes'}):
         raise ValueError('请选择卡牌或背景')
@@ -378,7 +425,7 @@ def execute(w, action, groups, single, filename, status, cross=False):
                             value=w.wbtool.decrypt_bytes(plain,w.KEY,w.assets[name][1])
                     elif kind=='resource' and name!=w.MASTER and not name.endswith('.pck'):
                         if cross and item.get('image'):
-                            value=w.encode(name,tx.current(target),[(Path(name).with_suffix('.png'),package.read(item['image']))])
+                            value=w.encode(name,tx.current(target),[(Path(name).with_suffix('.png'),package.read(item['image']))],import_image=True)
                         elif digest(original)!=item['base']:
                             if name.startswith('Scenes/BGb') and owner.startswith('战场-'):
                                 recipe_item=next((j for j,entry in enumerate(manifest) if entry['owner']==owner and entry['kind']=='recipe'),None)
@@ -389,7 +436,7 @@ def execute(w, action, groups, single, filename, status, cross=False):
                                     prepared=w.stages.groups(int(owner[3:]),0,b'',recipe)
                                     value=w.encode(name,original,prepared[name],stage_options=recipe)
                             elif item.get('image'):
-                                value=w.encode(name,original,[(Path(name).with_suffix('.png'),package.read(item['image']))])
+                                value=w.encode(name,original,[(Path(name).with_suffix('.png'),package.read(item['image']))],import_image=True)
                             else:
                                 # Legacy packs contain encrypted materials without an
                                 # image. Validate and carry their complete dependency
@@ -404,6 +451,8 @@ def execute(w, action, groups, single, filename, status, cross=False):
         else:
             status(1,'正在检查备份')
             rows=list(records(w,groups,single,cards))
+            if isinstance(single,list) and set(single)!={row[0] for row in rows}:
+                raise ValueError('模组列表已变化，请刷新后重新选择')
             manual={}
             with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as package:
                 def append(meta,value):
@@ -475,6 +524,8 @@ def execute(w, action, groups, single, filename, status, cross=False):
                     else:package.writestr(relative,payload)
                 package.writestr('manifest',json.dumps(manifest))
             if action=='export':
+                if isinstance(single,list) and set(single)!={item['owner'] for item in manifest}:
+                    raise ValueError('部分模组已还原，请刷新后重新选择')
                 if not manifest:raise ValueError('所选范围没有已写入的更改')
                 if filename.suffix.lower()!='.zip':raise ValueError('请选择 .zip 文件')
                 tmp=temporary(filename.parent)
@@ -487,6 +538,8 @@ def execute(w, action, groups, single, filename, status, cross=False):
         if action=='import':
             from card_layers import sync_import
             sync_import(w,tx,manifest)
+        if action=='restore' and isinstance(single,list) and not tx.files:
+            raise ValueError('此模组已还原或没有可恢复的更改，请刷新列表')
         tx.commit(lambda p:status(76+23*p,'正在写入游戏文件'))
         w.card_resource_changed.cache_clear()
         w.material_png.cache_clear()

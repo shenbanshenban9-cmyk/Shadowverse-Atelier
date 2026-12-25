@@ -108,13 +108,13 @@ impl Rijndael256 {
     }
     pub fn encrypt_block(&self, mut state: Block) -> Block {
         xor(&mut state, &self.keys[0]);
-        for round in 1..=ROUNDS {
+        for (round, key) in self.keys.iter().enumerate().skip(1) {
             state = state.map(|x| SBOX[x as usize]);
             shift_rows(&mut state, false);
             if round != ROUNDS {
                 mix_columns(&mut state, [2, 3, 1, 1]);
             }
-            xor(&mut state, &self.keys[round]);
+            xor(&mut state, key);
         }
         state
     }

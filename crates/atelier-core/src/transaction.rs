@@ -131,9 +131,10 @@ impl Transaction {
         self.backups.entry(backup_path).or_insert(source_path);
     }
     pub fn commit<F: FnMut(f32)>(&mut self, mut progress: F) -> Result<usize> {
+        let mut snapshots = crate::backup::Snapshots::default();
         for (backup, source) in &self.backups {
             crate::backup::reject_links(backup)?;
-            if backup.is_file() {
+            if backup.is_file() || snapshots.reuse(backup, source)? {
                 continue;
             }
             let tmp = copy_for_publish(source, backup)?;

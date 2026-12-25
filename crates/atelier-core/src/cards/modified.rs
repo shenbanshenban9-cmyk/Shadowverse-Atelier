@@ -76,7 +76,10 @@ fn changed(
     )? != after)
 }
 
-fn backups(ctx: &AtelierContext) -> Result<BTreeMap<(i64, String), (SystemTime, PathBuf)>> {
+fn backups(
+    ctx: &AtelierContext,
+    only: Option<i64>,
+) -> Result<BTreeMap<(i64, String), (SystemTime, PathBuf)>> {
     let mut result = BTreeMap::new();
     for root in ctx.backup_roots() {
         if !root.is_dir() || reject_links(&root).is_err() {
@@ -87,6 +90,9 @@ fn backups(ctx: &AtelierContext) -> Result<BTreeMap<(i64, String), (SystemTime, 
             let Ok(id) = owner.file_name().to_string_lossy().parse::<i64>() else {
                 continue;
             };
+            if only.is_some_and(|wanted| wanted != id) {
+                continue;
+            }
             if !owner.file_type()?.is_dir() || reject_links(&owner.path()).is_err() {
                 continue;
             }
@@ -109,6 +115,10 @@ fn backups(ctx: &AtelierContext) -> Result<BTreeMap<(i64, String), (SystemTime, 
     Ok(result)
 }
 pub fn modified_card_ids(ctx: &AtelierContext) -> Result<Vec<i64>> {
+    modified_card_ids_for(ctx, None)
+}
+
+pub fn modified_card_ids_for(ctx: &AtelierContext, only: Option<i64>) -> Result<Vec<i64>> {
     let cards: BTreeMap<_, _> = ctx.cards.iter().map(|c| (c.id, c)).collect();
     let paths: BTreeMap<_, _> = ctx
         .assets
@@ -117,7 +127,17 @@ pub fn modified_card_ids(ctx: &AtelierContext) -> Result<Vec<i64>> {
         .collect();
     let mut result = BTreeSet::new();
     let baseline = master_edits::baseline_path(ctx)?;
-    for ((id, file), (_, backup)) in backups(ctx)? {
+    // Compare ordinary resources first. The shared master may occur in dozens
+    // of owner directories, and semantic checks are only needed as a last resort.
+    let mut entries: Vec<_> = backups(ctx, only)?.into_iter().collect();
+    let master = ctx
+        .assets
+        .get(MASTER)
+        .and_then(|a| a.path.file_name())
+        .and_then(|s| s.to_str());
+    entries.sort_by_key(|((_, name), _)| Some(name.as_str()) == master);
+    let mut shared = None;
+    for ((id, file), (_, backup)) in entries {
         let (Some(card), Some(&(name, path))) = (cards.get(&id), paths.get(file.as_str())) else {
             continue;
         };
@@ -129,7 +149,16 @@ pub fn modified_card_ids(ctx: &AtelierContext) -> Result<Vec<i64>> {
         } else {
             &backup
         };
-        if changed(ctx, card, name, &fs::read(source)?, &fs::read(path)?)? {
+        let different = if name == MASTER && baseline.is_some() {
+            if shared.is_none() {
+                shared = Some((fs::read(source)?, fs::read(path)?));
+            }
+            let (old, new) = shared.as_ref().expect("master loaded above");
+            changed(ctx, card, name, old, new)?
+        } else {
+            changed(ctx, card, name, &fs::read(source)?, &fs::read(path)?)?
+        };
+        if different {
             result.insert(id);
         }
     }

@@ -260,6 +260,96 @@ fn cab(class: i32, id: i64, fid: i32, pid: i64) -> Vec<u8> {
     data.extend(pid.to_le_bytes());
     data
 }
+#[test]
+fn managed_particle_payload_is_typed_and_rewritable() {
+    // A v22 reference descriptor selects a separate TypeTree. The declared
+    // size of "data" is zero, but the actual payload includes an effect PPtr.
+    fn schema(data: &mut Vec<u8>, fields: &[(u8, &str, &str, i32)]) {
+        let mut names = Vec::new();
+        let mut records = Vec::new();
+        for &(depth, ty, name, size) in fields {
+            let t = names.len() as u32;
+            names.extend(ty.bytes().chain([0]));
+            let n = names.len() as u32;
+            names.extend(name.bytes().chain([0]));
+            records.extend(record(depth, t, n, size));
+        }
+        data.extend((fields.len() as i32).to_le_bytes());
+        data.extend((names.len() as i32).to_le_bytes());
+        data.extend(records);
+        data.extend(names);
+    }
+    let mut body = Vec::new();
+    for field in ["Play", "Game", "Code"] {
+        body.extend(4i32.to_le_bytes());
+        body.extend(field.as_bytes());
+    }
+    body.extend(0i32.to_le_bytes());
+    body.extend(42i64.to_le_bytes());
+    body.extend(123i32.to_le_bytes());
+    let mut data = vec![0; 48];
+    data[8..12].copy_from_slice(&22u32.to_be_bytes());
+    data.extend(b"2022.3.21f1\0\x05\0\0\0\x01");
+    data.extend(1i32.to_le_bytes());
+    data.extend(ClassId::MONO_BEHAVIOUR.to_le_bytes());
+    data.extend([0; 35]);
+    schema(
+        &mut data,
+        &[
+            (0, "Root", "Base", -1),
+            (1, "ReferencedObject", "item", -1),
+            (2, "RefType", "type", -1),
+            (3, "string", "class", -1),
+            (3, "string", "ns", -1),
+            (3, "string", "asm", -1),
+            (2, "ReferencedObjectData", "data", 0),
+            (1, "int", "after", 4),
+        ],
+    );
+    data.extend(0i32.to_le_bytes()); // dependencies
+    data.extend(1i32.to_le_bytes());
+    data.resize(data.len().next_multiple_of(4), 0);
+    data.extend(42i64.to_le_bytes());
+    data.extend(0i64.to_le_bytes());
+    data.extend((body.len() as u32).to_le_bytes());
+    data.extend([0; 12]); // type index, scripts, externals
+    data.extend(1i32.to_le_bytes());
+    data.extend((-1i32).to_le_bytes());
+    data.extend([0; 35]); // reference type with a script hash
+    schema(
+        &mut data,
+        &[
+            (0, "Play", "Base", 12),
+            (1, "PPtr<Object>", "_effect", 12),
+            (2, "int", "m_FileID", 4),
+            (2, "SInt64", "m_PathID", 8),
+        ],
+    );
+    data.extend(b"Play\0Game\0Code\0user\0");
+    let size = (data.len() - 48) as u32;
+    data.resize(data.len().next_multiple_of(16), 0);
+    let offset = data.len() as u64;
+    data[20..24].copy_from_slice(&size.to_be_bytes());
+    data[24..32].copy_from_slice(&(offset + body.len() as u64).to_be_bytes());
+    data[32..40].copy_from_slice(&offset.to_be_bytes());
+    data.extend(&body);
+    let mut file = SerializedFile::parse(&data).unwrap();
+    let mut tree = file.read_tree(42).unwrap();
+    assert_eq!(tree.get("after").unwrap().as_i64().unwrap(), 123);
+    assert_eq!(collect_pptrs(&tree).unwrap(), [(0, 42)]);
+    assert_eq!(write_tree(&tree).unwrap(), body);
+    visit_pptrs_mut(&mut tree, |_, _| Ok((2, 3))).unwrap();
+    file.save_tree(42, &tree).unwrap();
+    let saved = SerializedFile::parse(&file.encode().unwrap()).unwrap();
+    assert_eq!(
+        collect_pptrs(&saved.read_tree(42).unwrap()).unwrap(),
+        [(2, 3)]
+    );
+    body[4] = b'X';
+    file.set_raw_object(42, body).unwrap();
+    assert!(file.read_tree(42).is_err());
+}
+
 fn bundle(entries: Vec<(&str, Vec<u8>)>) -> BundleArchive {
     let mut a = BundleArchive::parse(&archive(8)).unwrap();
     a.files = entries

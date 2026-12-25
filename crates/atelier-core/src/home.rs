@@ -1,5 +1,6 @@
 //! Home illustrations, spoken lines and shared master subtitles.
-mod bundle;
+pub(crate) mod bundle;
+pub mod recovery;
 use crate::{
     backup::owner_backup,
     bundles::put_asset,
@@ -17,9 +18,10 @@ use atelier_master::{
 };
 pub use bundle::{
     build_home_replacement, embed_home_dependencies, home_cover_png, home_preview_png,
-    retarget_home_bundle, validate_home_bundle,
+    installed_home_donor, retarget_home_bundle, validate_home_bundle,
 };
 use serde::Serialize;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -59,6 +61,7 @@ pub fn list_home_entries(ctx: &AtelierContext) -> Result<Vec<HomeEntry>> {
         .map(|r| (r.key, r.text))
         .collect();
     let mut result = vec![];
+    let state = master_edits::read_state(ctx)?;
     for row in HomeIllustrationMaster::read(&master)? {
         let id = row.id.try_into()?;
         let res = resource(id);
@@ -67,7 +70,10 @@ pub fn list_home_entries(ctx: &AtelierContext) -> Result<Vec<HomeEntry>> {
         };
         let available = a.path.is_file();
         let old = original_path(ctx, &res)?;
-        let modified = available && old != a.path && fingerprint(&old)? != fingerprint(&a.path)?;
+        let modified = (available && old != a.path && fingerprint(&old)? != fingerprint(&a.path)?)
+            || recovery::has_record(ctx, id)?
+            || recovery::tracked_text(&state, id).is_some()
+            || recovery::voice_changed(ctx, id)?;
         let has_voice = resources(ctx, id)
             .values()
             .any(|n| ctx.assets[n].path.is_file());
@@ -99,15 +105,10 @@ pub fn prepare_home_text_patch(
 ) -> Result<Option<Vec<u8>>> {
     let path = ctx.master_path()?;
     let current = fs::read(path)?;
-    let changes = if restore {
-        let Some(backup) = owner_backup(ctx, &format!("主界面-{id}"), path) else {
-            return Ok(None);
-        };
-        home_text_values(
-            &fs::read(master_edits::baseline_path(ctx)?.unwrap_or(backup))?,
-            id,
-        )?
-    } else {
+    if restore {
+        return restore_text(ctx, id, &current);
+    }
+    let changes = {
         let mut source = match donor {
             Some(d) => home_text_values(&fs::read(original_path(ctx, MASTER)?)?, d)?,
             None => Lines::new(),
@@ -123,7 +124,53 @@ pub fn prepare_home_text_patch(
     let updated = apply_home_text(&current, id, &changes)?;
     Ok((current != updated).then_some(updated))
 }
-fn event_slots(data: &[u8], id: u32) -> Result<BTreeMap<usize, (pck::MediaKey, Vec<u8>)>> {
+fn restore_text(ctx: &AtelierContext, id: u32, current: &[u8]) -> Result<Option<Vec<u8>>> {
+    let state = master_edits::read_state(ctx)?;
+    let changes = if let Some(entry) = recovery::tracked_text(&state, id) {
+        let before: Lines = serde_json::from_value(entry.before.clone())?;
+        let after: Lines = serde_json::from_value(entry.after.clone())?;
+        let actual = home_text_values(current, id)?;
+        // Leave newly translated or unrelated lines intact.
+        before
+            .into_iter()
+            .filter(|(k, _)| actual.contains_key(k) && actual.get(k) == after.get(k))
+            .collect()
+    } else {
+        let Some(backup) = owner_backup(ctx, &format!("主界面-{id}"), ctx.master_path()?) else {
+            return Ok(None);
+        };
+        home_text_values(
+            &fs::read(master_edits::baseline_path(ctx)?.unwrap_or(backup))?,
+            id,
+        )?
+    };
+    let updated = apply_home_text(current, id, &changes)?;
+    Ok((updated != current).then_some(updated))
+}
+
+pub(crate) fn prepare_restore(ctx: &AtelierContext, tx: &mut Transaction, id: u32) -> Result<bool> {
+    let owner = format!("主界面-{id}");
+    let name = resource(id);
+    let path = &asset(ctx, &name)?.path;
+    let original = recovery::current_original(ctx, id)?;
+    if original != *path && fingerprint(&original)? != fingerprint(path)? {
+        tx.put(path.clone(), fs::read(original)?)?;
+    }
+    recovery::restore_voices(ctx, tx, id)?;
+    let master = ctx.master_path()?;
+    let active = recovery::tracked_text(&master_edits::read_state(ctx)?, id).is_some();
+    let patch = restore_text(ctx, id, &tx.current(master)?)?;
+    let text = active || patch.is_some();
+    if let Some(bytes) = patch {
+        put_asset(ctx, tx, &owner, MASTER, bytes)?;
+    }
+    recovery::clear(ctx, tx, id)?;
+    Ok(text)
+}
+pub(crate) fn event_slots(
+    data: &[u8],
+    id: u32,
+) -> Result<BTreeMap<usize, (pck::MediaKey, Vec<u8>)>> {
     let slots = pck::ordered_media(data)?;
     let names: Vec<_> = (1..=32).map(|i| format!("Play_dx_home_{id}_{i}")).collect();
     let events = pck::event_media(data, &names.iter().map(String::as_str).collect::<Vec<_>>());
@@ -146,32 +193,47 @@ pub struct HomeCommit {
 }
 
 fn commit(ctx: &AtelierContext, id: u32, donor: Option<u32>) -> Result<HomeCommit> {
-    ensure!(donor != Some(id), "不能使用目标自身作为来源");
-    let mut voice_clips = 0;
     let _guard = ctx.operation_lock.lock().unwrap_or_else(|e| e.into_inner());
-    let owner = format!("主界面-{id}");
-    let name = resource(id);
-    let path = &asset(ctx, &name)?.path;
     let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
     let mut tx = Transaction::new(scratch.path());
-    let payload = if let Some(d) = donor {
-        crypt(ctx, &name, &build_home_replacement(ctx, id, d)?)?
-    } else {
-        let backup = original_path(ctx, &name)?;
-        ensure!(&backup != path, "此主界面没有原始备份");
-        fs::read(backup)?
+    let (voice_clips, subtitles_updated) = prepare_replacement(ctx, &mut tx, id, donor)?;
+    if subtitles_updated {
+        let owners = BTreeSet::from([format!("主界面-{id}")]);
+        if donor.is_none() {
+            master_edits::stage_home_removal(ctx, &mut tx, &owners)?;
+        } else {
+            master_edits::stage_edits(ctx, &mut tx, &owners)?;
+        }
+    }
+    Ok(HomeCommit {
+        writes: tx.commit(|_| {})?,
+        voice_clips,
+        subtitles_updated,
+    })
+}
+
+pub(crate) fn prepare_replacement(
+    ctx: &AtelierContext,
+    tx: &mut Transaction,
+    id: u32,
+    donor: Option<u32>,
+) -> Result<(usize, bool)> {
+    ensure!(donor != Some(id), "不能使用目标自身作为来源");
+    let Some(d) = donor else {
+        return Ok((0, prepare_restore(ctx, tx, id)?));
     };
-    put_asset(ctx, &mut tx, &owner, &name, payload)?;
-    let sources = donor.map(|d| resources(ctx, d)).unwrap_or_default();
+    let mut voice_clips = 0;
+    let owner = format!("主界面-{id}");
+    let name = resource(id);
+    let payload = crypt(ctx, &name, &build_home_replacement(ctx, id, d)?)?;
+    put_asset(ctx, tx, &owner, &name, payload)?;
+    let sources = resources(ctx, d);
     for (lang, name) in resources(ctx, id) {
         let path = &asset(ctx, &name)?.path;
         let old = original_path(ctx, &name)?;
-        let Some((d, src)) = donor
-            .zip(sources.get(&lang))
-            .filter(|(_, n)| ctx.assets[*n].path.is_file())
-        else {
+        let Some(src) = sources.get(&lang).filter(|n| ctx.assets[*n].path.is_file()) else {
             if &old != path && path.is_file() {
-                put_asset(ctx, &mut tx, &owner, &name, fs::read(old)?)?;
+                put_asset(ctx, tx, &owner, &name, fs::read(old)?)?;
             }
             continue;
         };
@@ -186,25 +248,28 @@ fn commit(ctx: &AtelierContext, id: u32, donor: Option<u32>) -> Result<HomeCommi
         }
         ensure!(!changes.is_empty(), "主界面语音事件格式不兼容 {lang}");
         voice_clips += changes.len();
-        put_asset(
-            ctx,
-            &mut tx,
-            &owner,
-            &name,
-            pck::replace_media(&base, &changes)?,
-        )?;
+        put_asset(ctx, tx, &owner, &name, pck::replace_media(&base, &changes)?)?;
     }
-    let patch = prepare_home_text_patch(ctx, id, donor, donor.is_none())?;
+    let patch = {
+        let cur = tx.current(ctx.master_path()?)?;
+        let source = fs::read(original_path(ctx, MASTER)?)?;
+        let values = home_text_values(&source, d)?;
+        let changes = home_text_values(&cur, id)?
+            .into_keys()
+            .map(|key| {
+                let value = values.get(&key).cloned().unwrap_or_default();
+                (key, value)
+            })
+            .collect();
+        let updated = apply_home_text(&cur, id, &changes)?;
+        (updated != cur).then_some(updated)
+    };
     let subtitles_updated = patch.is_some();
     if let Some(data) = patch {
-        put_asset(ctx, &mut tx, &owner, MASTER, data)?;
-        master_edits::stage_edits(ctx, &mut tx, &BTreeSet::from([owner]))?;
+        put_asset(ctx, tx, &owner, MASTER, data)?;
     }
-    Ok(HomeCommit {
-        writes: tx.commit(|_| {})?,
-        voice_clips,
-        subtitles_updated,
-    })
+    recovery::stage(ctx, tx, id, donor)?;
+    Ok((voice_clips, subtitles_updated))
 }
 pub fn commit_home_replacement_report(
     ctx: &AtelierContext,
@@ -222,4 +287,24 @@ pub fn commit_home_replacement(
 }
 pub fn restore_home(ctx: &AtelierContext, target_id: u32) -> Result<usize> {
     Ok(commit(ctx, target_id, None)?.writes)
+}
+
+pub(crate) fn home_source_path(ctx: &AtelierContext, id: u32) -> std::path::PathBuf {
+    ctx.data_dir.join("home-source").join(format!("{id}.json"))
+}
+
+pub(crate) fn saved_home_source(ctx: &AtelierContext, id: u32) -> Result<Option<u32>> {
+    let file = home_source_path(ctx, id);
+    if !file.is_file() {
+        return Ok(None);
+    }
+    let recipe: serde_json::Value = serde_json::from_slice(&fs::read(file)?)?;
+    let hash = hex::encode(fingerprint(&asset(ctx, &resource(id))?.path)?);
+    Ok(if recipe["sha256"] == hash {
+        recipe["source"]
+            .as_u64()
+            .and_then(|source| u32::try_from(source).ok())
+    } else {
+        None
+    })
 }

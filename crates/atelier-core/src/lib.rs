@@ -10,6 +10,7 @@ pub mod cross_server;
 pub mod diagnostics;
 pub mod foil;
 pub mod home;
+pub mod leaders;
 pub mod master_edits;
 pub mod packs;
 pub mod profiles;

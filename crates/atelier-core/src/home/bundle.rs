@@ -42,11 +42,13 @@ pub fn home_preview_png(ctx: &AtelierContext, id: u32, original: bool) -> Result
     embed_home_dependencies(ctx, &mut env, id)?;
     let mut candidates = vec![];
     let mut pages = BTreeSet::new();
+    let mut video = false;
     for (i, e) in cabs(&env) {
         let f = SerializedFile::parse(&e.data)?;
         for pid in ids(&f, C::TEXT_ASSET) {
             let t = f.read_tree(pid)?;
             let name = t.get("m_Name")?.as_str()?;
+            video |= name == "craft_video.json";
             if name == "craft_home_preview.json" {
                 let v: serde_json::Value = serde_json::from_slice(t.get("m_Script")?.bytes()?)?;
                 let bytes = STANDARD.decode(v["image"].as_str().context("无效主界面预览")?)?;
@@ -76,6 +78,21 @@ pub fn home_preview_png(ctx: &AtelierContext, id: u32, original: bool) -> Result
                 .saturating_mul(t.get("m_Height")?.as_i64()?);
             candidates.push((n.to_ascii_lowercase().starts_with("bg_"), area, i, pid, n));
         }
+    }
+    // The prefab's largest texture is usually just the background layer.
+    // Use the donor's composed illustration, matching the editor preview.
+    let donor = if original {
+        id
+    } else {
+        installed_home_donor(ctx, id)?.unwrap_or(id)
+    };
+    let composed = if video {
+        format!("UI/Home/utx_pict_Illustration_{donor}")
+    } else {
+        format!("UI/ArtCollection/Textures/BG/bg_artcollection_home_illustration_{donor}")
+    };
+    if ctx.assets.get(&composed).is_some_and(|a| a.path.is_file()) {
+        return Ok(atelier_tex::write_png(&original_rgba(ctx, &composed)?)?);
     }
     let (_, _, i, pid, _) = candidates
         .into_iter()
@@ -165,6 +182,13 @@ fn retarget_root(file: &mut SerializedFile, pid: i64, target: u32) -> Result<()>
 }
 pub fn retarget_home_bundle(bundle: &mut BundleArchive, target: u32) -> Result<Vec<u8>> {
     ensure!(target > 0, "无效主界面编号");
+    rebase(bundle, target, |f, id| retarget_root(f, id, target))
+}
+pub(crate) fn rebase(
+    bundle: &mut BundleArchive,
+    target: u32,
+    root: impl Fn(&mut SerializedFile, i64) -> Result<()>,
+) -> Result<Vec<u8>> {
     let mut salt = [0; 16];
     getrandom::fill(&mut salt)?;
     let salt = hex::encode(salt);
@@ -196,7 +220,7 @@ pub fn retarget_home_bundle(bundle: &mut BundleArchive, target: u32) -> Result<V
             if first {
                 let roots = ids(&f, C::ASSET_BUNDLE);
                 ensure!(roots.len() == 1, "主界面入口不唯一");
-                retarget_root(&mut f, roots[0], target)?;
+                root(&mut f, roots[0])?;
                 first = false;
             }
             for id in ids(&f, C::TEXTURE_2D).into_iter().chain(ids(&f, C::MESH)) {
@@ -284,4 +308,52 @@ pub fn build_home_replacement(ctx: &AtelierContext, target: u32, donor: u32) -> 
     let plain = retarget_home_bundle(&mut env, target)?;
     validate_home_bundle(ctx, target, &plain)?;
     Ok(plain)
+}
+
+/// Read the portable preview descriptor or the single installed prefab root.
+pub fn installed_home_donor(ctx: &AtelierContext, id: u32) -> Result<Option<u32>> {
+    if let Some(source) = super::saved_home_source(ctx, id)? {
+        return Ok(Some(source));
+    }
+    let env = load_bundle(ctx, &resource(id))?;
+    let mut roots = BTreeSet::new();
+    for (_, entry) in cabs(&env) {
+        let file = SerializedFile::parse(&entry.data)?;
+        for pid in ids(&file, C::TEXT_ASSET) {
+            let value = file.read_tree(pid)?;
+            if value.get("m_Name")?.as_str()? == "craft_home_preview.json" {
+                let info: serde_json::Value =
+                    serde_json::from_slice(value.get("m_Script")?.bytes()?)?;
+                if let Some(source) = info["source"]
+                    .as_u64()
+                    .and_then(|x| u32::try_from(x).ok())
+                    .filter(|&x| x != id)
+                {
+                    return Ok(Some(source));
+                }
+            }
+        }
+        for pid in ids(&file, C::ASSET_BUNDLE) {
+            let value = file.read_tree(pid)?;
+            for entry in value.get("m_Container")?.array_elements()? {
+                if root(&file, entry)? {
+                    let (_, target) = ptr(entry.get("second")?.get("asset")?)?;
+                    let object = file.read_tree(target)?;
+                    if let Some(source) = object
+                        .get("m_Name")?
+                        .as_str()?
+                        .strip_prefix("hi_")
+                        .and_then(|s| s.parse::<u32>().ok())
+                    {
+                        roots.insert(source);
+                    }
+                }
+            }
+        }
+    }
+    Ok(if roots.len() == 1 {
+        roots.into_iter().next().filter(|&x| x != id)
+    } else {
+        None
+    })
 }

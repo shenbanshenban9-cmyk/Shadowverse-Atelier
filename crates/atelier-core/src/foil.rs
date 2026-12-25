@@ -15,6 +15,7 @@ use atelier_unity::{
 use image::{imageops, Rgba};
 use std::{collections::BTreeMap, fs, str::FromStr};
 
+pub mod custom;
 pub mod native;
 mod preview;
 mod software;
@@ -31,6 +32,7 @@ pub enum FoilAction {
     Common,
     CommonFrost,
     CommonSilk,
+    Custom(String),
     DonorArt(String),
 }
 impl FromStr for FoilAction {
@@ -38,6 +40,11 @@ impl FromStr for FoilAction {
     fn from_str(value: &str) -> std::result::Result<Self, String> {
         Ok(match value {
             "current" => Self::Current,
+            v if v.starts_with("custom:") => {
+                let json = &v[7..];
+                custom::Recipe::parse(json).map_err(|e| e.to_string())?;
+                Self::Custom(json.into())
+            }
             "original" => Self::Original,
             "common" => Self::Common,
             "common:frost" => Self::CommonFrost,
@@ -256,7 +263,7 @@ pub fn effective_action(
     if let FoilAction::DonorArt(donor) = action {
         let resource = name(ctx, donor)?;
         if !ctx.assets.get(&resource).is_some_and(|a| a.path.is_file()) {
-            return Ok(FoilAction::Common);
+            return Ok(FoilAction::Current);
         }
         let src = Material::load(load_bundle(ctx, &resource)?)?;
         for pair in src
@@ -273,7 +280,7 @@ pub fn effective_action(
         }
         let common = Material::load(load_original_bundle(ctx, &name(ctx, TEMPLATE)?)?)?;
         if common.shader()? == src.shader()? {
-            return Ok(FoilAction::Common);
+            return Ok(FoilAction::Current);
         }
     }
     Ok(action.clone())
@@ -302,7 +309,9 @@ fn embed_texture(
         "特效贴图类型错误"
     );
     let mut tex = TextureRef::read(bundle, id, file.read_tree(id)?)?;
-    let image = if !action.layers().is_empty() && slot == "_MaskTex" {
+    let image = if let (FoilAction::Custom(json), "_MaskTex" | "_MaskTexSub") = (action, slot) {
+        Some(custom::marked_mask(&mut tex, json, slot == "_MaskTexSub")?)
+    } else if !action.layers().is_empty() && slot == "_MaskTex" {
         tex.meta.mip_count = 1;
         Some(preset_mask(action))
     } else if action == &FoilAction::CommonFrost && slot == "_Back3Tex" {
@@ -346,7 +355,12 @@ pub fn build_foil_replacement(
             TEMPLATE
         },
     )?;
-    let mut src = Material::load(if common {
+    let recipe = if let FoilAction::Custom(json) = &action {
+        Some(custom::Recipe::parse(json)?)
+    } else {
+        None
+    };
+    let mut src = Material::load(if common || recipe.is_some() {
         load_original_bundle(ctx, &resource)?
     } else {
         load_bundle(ctx, &resource)?
@@ -379,10 +393,17 @@ pub fn build_foil_replacement(
         };
         set_ptr(dst.tree.get_mut("m_Shader")?, (index, id))?;
     }
+    if let Some(r) = &recipe {
+        r.select_variant(&mut src.tree)?;
+    }
     let props = src.tree.get_mut("m_SavedProperties")?;
     if common {
         preset(props, &action)?;
     }
+    let embedded = match recipe {
+        Some(r) => r.configure(ctx, &mut dst.file, props, &action)?,
+        None => BTreeMap::new(),
+    };
     let mut copies = BTreeMap::new();
     for pair in props.get_mut("m_TexEnvs")?.array_elements_mut()? {
         let slot = pair.get("first")?.as_str()?.to_owned();
@@ -391,11 +412,18 @@ pub fn build_foil_replacement(
             set_ptr(p, main)?;
             continue;
         }
+        if !embedded.is_empty() && !matches!(slot.as_str(), "_MaskTex" | "_MaskTexSub") {
+            continue;
+        }
         let (fid, id) = ptr(p)?;
         if id == 0 {
             continue;
         }
-        let key = (fid, id, common.then(|| slot.clone()));
+        let key = (
+            fid,
+            id,
+            (common || !embedded.is_empty()).then(|| slot.clone()),
+        );
         let new = match copies.get(&key) {
             Some(&n) => n,
             None => {
@@ -435,7 +463,7 @@ pub fn build_foil_replacement(
         ptr(main_ptr(&mut check.tree)?)? == main && check.shader()? == shader,
         "闪卡材质写回校验失败"
     );
-    for &id in copies.values() {
+    for &id in copies.values().chain(embedded.values()) {
         let t = check.file.read_tree(id)?;
         ensure!(!t.get("image data")?.bytes()?.is_empty(), "特效贴图未内嵌");
     }
@@ -469,4 +497,119 @@ fn wrapped_spacing() {
             );
         }
     }
+}
+
+pub(crate) fn installed_preset(ctx: &AtelierContext, name: &str) -> Result<Option<&'static str>> {
+    let material = Material::load(load_bundle(ctx, name)?)?;
+    let colors = material
+        .tree
+        .get("m_SavedProperties")?
+        .get("m_Colors")?
+        .array_elements()?;
+    for (wire, action) in [
+        ("common", FoilAction::Common),
+        ("common:frost", FoilAction::CommonFrost),
+        ("common:silk", FoilAction::CommonSilk),
+    ] {
+        let mut matches = true;
+        for (layer, tint, _) in action.layers() {
+            let label = format!("{layer}Color");
+            let mut found = false;
+            for entry in colors {
+                if entry.get("first")?.as_str()? == label {
+                    found = (entry.get("second")?.get("r")?.as_f32()? - tint[0]).abs() < 0.001;
+                    break;
+                }
+            }
+            matches &= found;
+        }
+        if matches {
+            return Ok(Some(wire));
+        }
+    }
+    Ok(None)
+}
+
+// Match material settings and actual effect pixels, not container/path IDs.
+// Those IDs change when a donor's textures are embedded in the target bundle.
+fn portable_signature(ctx: &AtelierContext, resource: &str, mut mat: Material) -> Result<Vec<u8>> {
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    digest.update(format!("{:?}", mat.shader()?));
+    for key in ["m_Floats", "m_Colors"] {
+        digest.update(write_tree(mat.tree.get("m_SavedProperties")?.get(key)?)?);
+    }
+    let envs = mat
+        .tree
+        .get("m_SavedProperties")?
+        .get("m_TexEnvs")?
+        .array_elements()?
+        .to_vec();
+    for env in envs {
+        let slot = env.get("first")?.as_str()?;
+        if slot == "_MainTex" {
+            continue;
+        }
+        digest.update(slot.as_bytes());
+        let mut value = env.get("second")?.clone();
+        let (fid, id) = ptr(value.get("m_Texture")?)?;
+        set_ptr(value.get_mut("m_Texture")?, (0, 0))?;
+        digest.update(write_tree(&value)?);
+        if id == 0 {
+            continue;
+        }
+        let cab = if fid == 0 {
+            mat.cab
+        } else {
+            let external = external(&mat.file, fid)?.to_owned();
+            texture_dependency(ctx, &mut mat.bundle, resource, &external)?
+        };
+        let file = SerializedFile::parse(&mat.bundle.files[cab].data)?;
+        let texture = TextureRef::read(&mat.bundle, id, file.read_tree(id)?)?.rgba()?;
+        digest.update(texture.width().to_le_bytes());
+        digest.update(texture.height().to_le_bytes());
+        digest.update(texture.as_raw());
+    }
+    for key in ["m_ValidKeywords", "m_ShaderKeywords", "m_CustomRenderQueue"] {
+        if let Some(value) = mat.tree.optional(key) {
+            digest.update(write_tree(value)?);
+        }
+    }
+    Ok(digest.finalize().to_vec())
+}
+
+pub(crate) fn installed_portable_mode(
+    ctx: &AtelierContext,
+    art: &str,
+    donors: &[String],
+) -> Result<Option<String>> {
+    let resource = name(ctx, art)?;
+    if let Some(mode) = custom::installed(ctx, art)? {
+        return Ok(Some(mode));
+    }
+    if let Some(mode) = installed_preset(ctx, &resource)? {
+        return Ok(Some(mode.into()));
+    }
+    let current = portable_signature(
+        ctx,
+        &resource,
+        Material::load(load_bundle(ctx, &resource)?)?,
+    )?;
+    for donor in donors {
+        let Some(resource) = foil_name(ctx, donor) else {
+            continue;
+        };
+        if !ctx.assets.get(&resource).is_some_and(|a| a.path.is_file()) {
+            continue;
+        }
+        if let Ok(signature) = load_original_bundle(ctx, &resource)
+            .and_then(Material::load)
+            .and_then(|m| portable_signature(ctx, &resource, m))
+        {
+            if signature == current {
+                return Ok(Some(donor.clone()));
+            }
+        }
+    }
+    Ok(None)
 }

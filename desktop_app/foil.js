@@ -1,17 +1,25 @@
 let foilEdits = {};
+function foilPortrait(index){
+ const slot=slots[index],card=cards[idx],base=slots.find(s=>s.kind==='face'&&s.variant===slot.variant&&s.state===0);
+ const style=slot.variant>0&&base?.blackFrame?'style_101':['','bronze','silver','gold','legend'][card.rar];
+ const holder=document.createElement('template');
+ holder.innerHTML=portrait(slot,index,card,style,idx,'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=');
+ return holder.content.firstElementChild;
+}
 function openFoil() {
  const faces = slots.map((slot,index)=>({slot,index})).filter(entry=>entry.slot.foil);
- modal.innerHTML='<h2>闪卡动态预览</h2><select aria-label="选择卡面"></select><canvas style="display:block;height:min(48vh,460px);width:auto;margin:12px auto"></canvas><p role="status"></p><button data-mode="common">改为闪卡通用特效</button> <button data-mode="original">还原闪卡特效</button> <button data-close>关闭</button>';
+ modal.innerHTML='<h2>闪卡动态预览</h2><select aria-label="选择卡面"></select><div class="fs-foil-box"><canvas></canvas></div><p role="status"></p><button data-mode="custom">自定义闪卡特效</button> <button data-mode="original">还原闪卡特效</button> <button data-close>关闭</button>';
  const select=modal.querySelector('select'), status=modal.querySelector('[role=status]');
  let canvas=modal.querySelector('canvas');
  for(const {slot,index} of faces)select.add(new Option(slot.label,index));
  let dispose=()=>{};
- let nativeImage=null;
- modal.addEventListener('close',()=>{version++;dispose()},{once:true});
+ let nativeImage=null,unmount=()=>{};
+ modal.addEventListener('close',()=>{version++;dispose();unmount()},{once:true});
  let version=0;
  async function draw(mode) {
   dispose();dispose=()=>{};
   const token=++version,index=Number(select.value),slot=slots[index];
+  unmount();unmount=FoilStudio.mount(modal.querySelector('.fs-foil-box'),foilPortrait(index),canvas);
   const action=mode||foilEdits[slot.art]||'current';
   nativeImage?.remove();nativeImage=null;canvas.hidden=false;canvas.style.display='block';
   const controller=new AbortController();
@@ -26,15 +34,32 @@ function openFoil() {
     let image;
     try{image=await loadPicture(url)}catch(error){URL.revokeObjectURL(url);throw error}
     if(token!==version||!canvas.isConnected||!modal.open){URL.revokeObjectURL(url);return}
-    image.style.cssText=canvas.style.cssText;
+    image.className="painting";image.style.cssText=canvas.style.cssText;
     canvas.style.display='none';canvas.after(image);nativeImage=image;
     dispose=()=>{controller.abort();URL.revokeObjectURL(url);image.remove()};
     if(mode){foilEdits[slot.art]=mode;detail()}
-    status.textContent=(foilEdits[slot.art]?'待写入 · ':'')+'Direct3D 原版着色器预览';
+    status.textContent=(foilEdits[slot.art]?'待写入 · ':'')+'原生预览';
     return;
    }catch(error){
     if(token!==version||controller.signal.aborted)return;
     console.warn('Native foil unavailable:',error);
+   }
+   let recipe=action;
+   if(action==='current'){
+    try{
+     const library=await fetch('foil-library?'+new URLSearchParams({i:idx,art:slot.art}),{signal:controller.signal});
+     if(library.ok)recipe=(await library.json()).mode||action;
+    }catch(e){console.warn(e);}
+    if(token!==version||controller.signal.aborted)return;
+   }
+   if(recipe.startsWith('custom:')){
+    const face=await loadPicture(urls[index]||'current?i='+idx+'&s='+index);
+    if(token!==version||!canvas.isConnected||!modal.open)return;
+    const next=canvas.cloneNode();next.width=424;next.height=512;
+    const preview=await FoilStudio.play(next,face,recipe,tex=>'foil-texture?'+new URLSearchParams({i:idx,tex}));
+    if(token!==version||!canvas.isConnected||!modal.open){preview.dispose();return;}
+    canvas.replaceWith(preview.node);canvas=preview.node;dispose=preview.dispose;
+    status.textContent=(foilEdits[slot.art]?'待写入 · ':'')+'自定义闪卡实时预览';return;
    }
    const response=await fetch('foil-preview?'+new URLSearchParams({i:idx,art:slot.art,action}));
    if(!response.ok)throw Error(await response.text());
@@ -51,7 +76,7 @@ function openFoil() {
     if(token!==version||!canvas.isConnected||!modal.open){renderer();return}
     canvas.replaceWith(output);canvas=output;dispose=renderer;
     if(mode){foilEdits[slot.art]=mode;detail()}
-    status.textContent=(foilEdits[slot.art]?'待写入 · ':'')+'WebGL 材质预览（近似）';
+    status.textContent=(foilEdits[slot.art]?'待写入 · ':'')+'WebGL 兼容预览';
     return;
    }catch(error){console.warn('Foil WebGL unavailable:',error)}
    if(token!==version||!canvas.isConnected||!modal.open)return;
@@ -72,7 +97,7 @@ function openFoil() {
    }));
    if(token!==version||!canvas.isConnected||!modal.open)return;
    if(mode){foilEdits[slot.art]=mode;detail()}
-   status.textContent=(foilEdits[slot.art]?'待写入 · ':'')+'材质近似预览，游戏内光照与混合效果可能有差异。';
+   status.textContent=(foilEdits[slot.art]?'待写入 · ':'')+'兼容预览';
    const highlights=canvas.cloneNode();
    const light=highlights.getContext("2d");
    const blendOrder={Back:0,Middle:1,Front:2};
@@ -104,19 +129,30 @@ function openFoil() {
  }
  select.onchange=()=>draw();
  modal.querySelector('[data-mode=original]').onclick=()=>draw('original');
- modal.querySelector('[data-mode=common]').onclick=()=>{
-  const picker=document.createElement('dialog');
-  picker.innerHTML='<h2>选择通用闪卡样式</h2><form method="dialog"><button value="common">花影鎏金 · 花瓣与金尘</button> <button value="common:frost">冰晶星河 · 星点与光泡</button> <button value="common:silk">紫羽流光 · 羽片与花影</button> <button value="">取消</button></form>';
-  document.body.append(picker);
-  picker.addEventListener('click',event=>{
-   const button=event.target.closest('button');
-   if(!button)return;
-   event.preventDefault();
-   picker.close();picker.remove();
-   if(button.value)draw(button.value);
+ modal.querySelector('[data-mode=custom]').onclick=()=>{
+  const index=Number(select.value),slot=slots[index];
+  if(!slot?.foil)return;
+  version++;dispose();dispose=()=>{};
+  FoilStudio.open({
+   label:slot.label,ratio:ratio(slot),card:()=>foilPortrait(index),
+   face:urls[index]||'current?i='+idx+'&s='+index,
+   mode:foilEdits[slot.art],
+   async library(){
+    const res=await fetch('foil-library?'+new URLSearchParams({i:idx,art:slot.art}));
+    if(!res.ok)throw Error(await res.text());
+    return res.json();
+   },
+   texture:tex=>'foil-texture?'+new URLSearchParams({i:idx,tex}),
+   async native(action,face,signal){
+    const response=await fetch('foil-native',{method:'POST',signal,
+     body:JSON.stringify({i:idx,slot:index,art:slot.art,action,image:changes[index]})});
+    if(!response.ok)throw Error(await response.text());
+    const url=URL.createObjectURL(await response.blob()),dispose=()=>URL.revokeObjectURL(url);
+    try{return {node:await loadPicture(url),dispose};}catch(e){dispose();throw e;}
+   },
+   apply(value){foilEdits[slot.art]=value;detail();draw();},
+   cancel(){if(modal.open)draw();}
   });
-  picker.onclose=()=>picker.remove();
-  picker.showModal();
  };
  modal.querySelector('[data-close]').onclick=()=>modal.close();
  modal.showModal();draw();
@@ -169,10 +205,11 @@ vec2 radial(vec2 scale,vec2 offset,vec2 scroll,float spin,float spiral,bool fiel
              radius*scale.y+spiral*angle+offset.y)+scroll*t;
 }
 void main(){
- vec3 color=texture(art,p).rgb;
  vec3 primary=texture(maps,vec3(p,0.0)).rgb;
  vec3 secondary=texture(maps,vec3(p,1.0)).rgb;
  vec2 warp1=${warp[0]}, warp2=${warp[1]};
+ vec2 offset=(warp1*primary.b+warp2*${material.secondary?'secondary':'primary'}.b)*vec2(.5,-.5);
+ vec3 color=texture(art,p+offset).rgb;
  ${layers.map((l,i)=>{
    const channel='rgb'[order(l)];
    const coverage=material.secondary?'max(primary.'+channel+',secondary.'+channel+'*0.5)':'primary.'+channel;
@@ -210,6 +247,7 @@ void main(){
    gl.uniform1i(gl.getUniformLocation(program,name),unit);
   }
   bind(0,gl.TEXTURE_2D,'art');
+  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,face);
   bind(1,gl.TEXTURE_2D_ARRAY,'maps');
   const tile=document.createElement('canvas'),size=384;tile.width=tile.height=size;
@@ -236,6 +274,7 @@ void main(){
 async function confirmFoilFallbacks(){
  const empty=[];
  for(const [art,action] of Object.entries(foilEdits)){
+  if(action.startsWith('custom:'))continue;
   const response=await fetch('foil-check?i='+idx+'&art='+encodeURIComponent(art)+'&action='+encodeURIComponent(action));
   const data=await response.json();if(!response.ok)throw Error(data.error||'闪卡效果检查失败');
   if(data.requiresCommon)empty.push(art);
@@ -243,12 +282,12 @@ async function confirmFoilFallbacks(){
  if(!empty.length)return true;
  const choice=await new Promise(resolve=>{
   const dialog=document.createElement('dialog');
-  dialog.innerHTML='<h2>来源异画没有动态闪卡效果</h2><p>检测到 '+empty.length+' 个卡面的来源缺少动态特效。是否使用通用闪卡特效？</p><p>选择保留当前特效时，仍会替换卡图，但不改动这些卡面的闪卡特效。</p><div class="bar"><button value="common">使用通用特效</button><button value="keep">保留当前特效</button><button value="cancel">取消写入</button></div>';
+  dialog.innerHTML='<h2>来源异画没有动态闪卡效果</h2><p>检测到 '+empty.length+' 个卡面的来源缺少动态特效。可保留当前特效并继续替换卡图，也可以取消写入后自定义特效。</p><div class="bar"><button value="keep">保留当前特效</button><button value="cancel">取消写入</button></div>';
   dialog.querySelectorAll('button').forEach(button=>button.onclick=()=>dialog.close(button.value));
   dialog.addEventListener('close',()=>{const value=dialog.returnValue||'cancel';dialog.remove();resolve(value)},{once:true});
   document.body.append(dialog);dialog.showModal();
  });
  if(choice==='cancel')return false;
- for(const art of empty){if(choice==='common')foilEdits[art]='common';else delete foilEdits[art]}
+ for(const art of empty)delete foilEdits[art];
  return true;
 }

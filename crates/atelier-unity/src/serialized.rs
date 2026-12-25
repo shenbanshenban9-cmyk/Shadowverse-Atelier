@@ -34,6 +34,28 @@ pub struct SerializedType {
     pub dependency_offset: Option<usize>,
 }
 impl SerializedType {
+    fn header(
+        r: &mut Reader<'_>,
+        trees: bool,
+        reference: bool,
+        budget: &mut SchemaBudget,
+    ) -> Result<(i32, Option<TypeNode>)> {
+        let class_id = r.int()?;
+        r.take(1)?;
+        let script = i16::from_le_bytes(r.bytes()?);
+        if class_id == ClassId::MONO_BEHAVIOUR || (reference && script >= 0) {
+            r.take(16)?;
+        }
+        r.take(16)?;
+        let schema = if trees {
+            let nodes = r.count(100_000)?;
+            let size = r.count(16 << 20)?;
+            Some(type_tree::schema(r, nodes, size, budget)?)
+        } else {
+            None
+        };
+        Ok((class_id, schema))
+    }
     fn read(
         data: &[u8],
         r: &mut Reader<'_>,
@@ -41,22 +63,14 @@ impl SerializedType {
         budget: &mut SchemaBudget,
     ) -> Result<Self> {
         let start = r.pos;
-        let class_id = r.int()?;
-        r.take(3)?;
-        if class_id == ClassId::MONO_BEHAVIOUR {
-            r.take(16)?;
-        }
-        r.take(16)?;
-        let (schema, dependency_offset) = if trees {
-            let nodes = r.count(100_000)?;
-            let size = r.count(16 << 20)?;
-            let schema = type_tree::schema(r, nodes, size, budget)?;
+        let (class_id, schema) = Self::header(r, trees, false, budget)?;
+        let dependency_offset = if trees {
             let deps = r.count(MAX_COUNT)?;
             let offset = r.pos - start;
             r.take(deps * 4)?;
-            (Some(schema), Some(offset))
+            Some(offset)
         } else {
-            (None, None)
+            None
         };
         Ok(Self {
             class_id,
@@ -125,6 +139,7 @@ pub struct SerializedFile {
     pub(crate) externals: Vec<External>,
     tail: Vec<u8>,
     pub(crate) ref_types: usize,
+    ref_schemas: type_tree::ReferenceTypes,
 }
 impl SerializedFile {
     pub fn parse(data: &[u8]) -> Result<Self> {
@@ -202,9 +217,22 @@ impl SerializedFile {
         }
         let tail = data[r.pos..end].to_vec();
         let ref_types = r.count(MAX_COUNT)?;
-        if ref_types == 0 {
-            r.cstr()?;
+        // The v22 reference table follows externals. Retain the original tail for encoding.
+        let mut ref_schemas = type_tree::ReferenceTypes::new();
+        for _ in 0..ref_types {
+            let (_, schema) = SerializedType::header(&mut r, trees, true, budget)?;
+            if let Some(schema) = schema {
+                let key = [
+                    r.cstr()?.to_owned(),
+                    r.cstr()?.to_owned(),
+                    r.cstr()?.to_owned(),
+                ];
+                if ref_schemas.insert(key, schema).is_some() {
+                    return Err(Error::Invalid("duplicate managed reference type"));
+                }
+            }
         }
+        r.cstr()?;
         Ok(Self {
             prefix,
             types,
@@ -213,6 +241,7 @@ impl SerializedFile {
             externals,
             tail,
             ref_types,
+            ref_schemas,
         })
     }
     pub fn types(&self) -> &[SerializedType] {
@@ -246,7 +275,7 @@ impl SerializedFile {
             .schema
             .as_ref()
             .ok_or(Error::Invalid("missing embedded TypeTree"))?;
-        type_tree::read_tree(schema, self.raw_object(path_id)?)
+        type_tree::read_tree_with_refs(schema, self.raw_object(path_id)?, Some(&self.ref_schemas))
     }
     pub fn save_tree(&mut self, path_id: i64, value: &TreeValue) -> Result<()> {
         if self.object_type(path_id)?.schema.as_ref() != Some(value.node()) {
@@ -316,6 +345,7 @@ impl SerializedFile {
             externals: vec![],
             tail: self.tail.clone(),
             ref_types: self.ref_types,
+            ref_schemas: self.ref_schemas.clone(),
         }
     }
     /// The caller supplies the edited body, including any cross-file PPtr changes.

@@ -285,6 +285,19 @@ pub fn apply_stage_backdrop(
     recipe: &StageRecipe,
 ) -> Result<usize> {
     let _guard = ctx.operation_lock.lock().unwrap_or_else(|e| e.into_inner());
+    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
+    let mut tx = Transaction::new(scratch.path());
+    prepare_backdrop(ctx, &mut tx, stage, image_png, recipe)?;
+    tx.commit(|_| {})
+}
+
+pub(crate) fn prepare_backdrop(
+    ctx: &AtelierContext,
+    tx: &mut Transaction,
+    stage: u32,
+    image_png: &[u8],
+    recipe: &StageRecipe,
+) -> Result<()> {
     ensure!(discover_stage_ids(&ctx.assets).contains(&stage), "未知场地");
     let mut recipe = recipe.clone();
     if recipe.src.is_empty() {
@@ -292,18 +305,15 @@ pub fn apply_stage_backdrop(
     }
     let raw = prepared(ctx, stage, &recipe)?;
     let backdrop = scene::Backdrop::project(ctx, stage, &raw, &recipe)?;
-    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
-    let mut tx = Transaction::new(scratch.path());
     for name in scenes(stage) {
         if !ctx.assets.contains_key(&name) && name.contains("FullBake") {
             continue;
         }
         let current = fs::read(original_path(ctx, &name)?)?;
         let result = backdrop.rebuild(ctx, &name, &current, &recipe)?;
-        put_asset(ctx, &mut tx, &format!("战场-{stage}"), &name, result)?;
+        put_asset(ctx, tx, &format!("战场-{stage}"), &name, result)?;
     }
-    stage_recipe(ctx, &mut tx, stage, recipe)?;
-    tx.commit(|_| {})
+    stage_recipe(ctx, tx, stage, recipe)
 }
 pub fn restore_stage(ctx: &AtelierContext, stage: u32) -> Result<usize> {
     let _guard = ctx.operation_lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -323,4 +333,92 @@ pub fn restore_stage(ctx: &AtelierContext, stage: u32) -> Result<usize> {
     ensure!(found, "此场地没有可用的原始备份");
     clear_recipes(ctx, &mut tx, stage)?;
     tx.commit(|_| {})
+}
+
+/// Reconstruct a landscape preview from the six stored skybox faces of an older mod.
+pub fn installed_backdrop(
+    ctx: &AtelierContext,
+    stage: u32,
+    width: u32,
+) -> Result<atelier_tex::RgbaImage> {
+    use atelier_tex::{cubemap::Mat3, decode, DecodeOptions, RgbaImage, TextureFormat};
+    fn sample(image: &RgbaImage, u: f32, v: f32) -> image::Rgba<u8> {
+        let x = ((u + 1.) * image.width() as f32 * 0.5 - 0.5).clamp(0., (image.width() - 1) as f32);
+        let y =
+            ((v + 1.) * image.height() as f32 * 0.5 - 0.5).clamp(0., (image.height() - 1) as f32);
+        let (left, top) = (x as u32, y as u32);
+        let (right, bottom) = (
+            (left + 1).min(image.width() - 1),
+            (top + 1).min(image.height() - 1),
+        );
+        let (dx, dy) = (x - left as f32, y - top as f32);
+        let mut rgb = [255; 4];
+        for (c, value) in rgb[..3].iter_mut().enumerate() {
+            let a = f32::from(image[(left, top)][c]) * (1. - dx)
+                + f32::from(image[(right, top)][c]) * dx;
+            let b = f32::from(image[(left, bottom)][c]) * (1. - dx)
+                + f32::from(image[(right, bottom)][c]) * dx;
+            *value = (a * (1. - dy) + b * dy).round() as u8;
+        }
+        image::Rgba(rgb)
+    }
+    ensure!((16..=2560).contains(&width), "背景尺寸超限");
+    let env = load_bundle(ctx, &scenes(stage)[0])?;
+    let mut faces = None;
+    for (_, entry) in crate::bundles::cabs(&env) {
+        let f = SerializedFile::parse(&entry.data)?;
+        for id in ids(&f, ClassId::CUBEMAP) {
+            let value = f.read_tree(id)?;
+            if value.get("m_Name")?.as_str()? != "CraftStageBackdrop" {
+                continue;
+            }
+            let side = u32::try_from(value.get("m_Width")?.as_i64()?)?;
+            let format =
+                TextureFormat::try_from(i32::try_from(value.get("m_TextureFormat")?.as_i64()?)?)?;
+            let bytes = value.get("image data")?.bytes()?;
+            let step = bytes.len() / 6;
+            let length = format.level_size(side, side)?;
+            ensure!(bytes.len() % 6 == 0 && step >= length, "天空盒数据长度错误");
+            faces = Some(
+                (0..6)
+                    .map(|i| {
+                        decode(
+                            &bytes[i * step..i * step + length],
+                            side,
+                            side,
+                            format,
+                            DecodeOptions {
+                                flip_vertical: false,
+                            },
+                        )
+                    })
+                    .collect::<std::result::Result<Vec<_>, _>>()?,
+            );
+        }
+    }
+    let faces = faces.context("缺少取景原图，请先在电脑端重新保存背景")?;
+    let basis: Mat3 = camera_basis(ctx, stage)?;
+    let height = width * 9 / 16;
+    Ok(RgbaImage::from_fn(width, height, |x, y| {
+        let point = [
+            (x as f32 + 0.5 - width as f32 / 2.) * 2. / height as f32,
+            (height as f32 / 2. - 0.5 - y as f32) * 2. / height as f32,
+            3f32.sqrt(),
+        ];
+        let mut ray = basis.map(|r| r.into_iter().zip(point).map(|(a, b)| a * b).sum::<f32>());
+        let major = (1..3).fold(0, |i, j| if ray[j].abs() > ray[i].abs() { j } else { i });
+        let divisor = ray[major].abs().max(f32::EPSILON);
+        for axis in &mut ray {
+            *axis /= divisor;
+        }
+        let [x, y, z] = ray;
+        let face = 2 * major + usize::from(ray[major] < 0.);
+        let (u, v) = [(-z, -y), (z, -y), (x, z), (x, -z), (x, -y), (-x, -y)][face];
+        sample(&faces[face], u, v)
+    }))
+}
+
+pub fn installed_recipe(ctx: &AtelierContext, stage: u32) -> Result<Option<StageRecipe>> {
+    let raw = fs::read(&asset(ctx, &scenes(stage)[0])?.path)?;
+    current_recipe(ctx, stage, &raw)
 }

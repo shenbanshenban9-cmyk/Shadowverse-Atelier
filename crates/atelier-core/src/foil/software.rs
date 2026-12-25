@@ -201,7 +201,18 @@ fn frame(m: &FoilPreviewMaterial, face: &RgbaImage, points: &[Point], t: f32) ->
             let tex = sample(&d.image, mapping.uv(p));
             std::array::from_fn(|i| (tex[i] * 2. - 1.) * d.intensity[i])
         });
-        let mut rgb = dst.0.map(|v| v as f32 / 255.);
+        // A distortion-only material also moves the painting itself. Keep
+        // wrapped sampling for repeating effects, but clamp at the art edges.
+        let mut rgb = if p.mask[2] > 0. && (w1 != [0.; 2] || w2 != [0.; 2]) {
+            let uv = std::array::from_fn(|i| {
+                let edge = 0.5 / [face.width(), face.height()][i] as f32;
+                let shift = (w1[i] + w2[i]) * p.mask[2] * [0.5, -0.5][i];
+                (p.xy[i] + 0.5 + shift).clamp(edge, 1. - edge)
+            });
+            sample(face, uv)
+        } else {
+            dst.0.map(|v| v as f32 / 255.)
+        };
         for (channel, l, mapping, strength) in &layers {
             let amount = (p.mask[*channel] * strength).clamp(0., 1.);
             if amount == 0. {
@@ -371,6 +382,29 @@ mod tests {
         assert_eq!(
             frame(&m, &solid([0; 4]), &points(&m, 1, 1), 0.)[(0, 0)][0],
             255
+        );
+    }
+    #[test]
+    fn distortion_moves_the_painting_inside_the_mask_and_clamps_the_edges() {
+        let face = RgbaImage::from_fn(4, 1, |x, _| Rgba([60 * x as u8, 0, 0, 255]));
+        let m = FoilPreviewMaterial {
+            mask: Some(RgbaImage::from_fn(4, 1, |x, _| {
+                Rgba([if x == 0 { 0 } else { 255 }; 4])
+            })),
+            distortion: [
+                Some(Distortion {
+                    image: solid([255; 4]),
+                    intensity: [0.5, 0.],
+                    motion: motion(),
+                }),
+                None,
+            ],
+            ..Default::default()
+        };
+        let actual = frame(&m, &face, &points(&m, 4, 1), 0.);
+        assert_eq!(
+            actual.pixels().map(|p| p[0]).collect::<Vec<_>>(),
+            [0, 120, 180, 180]
         );
     }
     #[test]

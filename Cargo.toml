@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/atelier-web",
+    "crates/atelier-preview",
     "crates/atelier-master",
     "crates/atelier-unity",
     "crates/atelier-tex",
@@ -11,7 +13,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.0.0-alpha.0"
+version = "1.2.0"
 edition = "2021"
 
 [workspace.lints.clippy]

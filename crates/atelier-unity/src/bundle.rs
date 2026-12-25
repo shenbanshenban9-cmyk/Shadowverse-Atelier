@@ -7,6 +7,9 @@ use std::collections::HashSet;
 const MAX_BLOCK: usize = 96 << 20;
 const CHUNK: usize = 128 << 10;
 pub const MAX_ARCHIVE: usize = MAX_DATA + MAX_BLOCK + (1 << 16);
+// A reduced battle scene can contain a 187 MiB .resS *and* several CABs,
+// plus six new skybox faces. Keep individual CAB and ordinary bundle limits.
+const MAX_SCENE_DATA: usize = 384 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BundleCompression {
@@ -31,6 +34,23 @@ pub struct BundleArchive {
     prefix: Vec<u8>,
     version: u32,
     pub files: Vec<BundleEntry>,
+}
+
+fn unpacked_span(start: usize, len: usize, limit: usize) -> Result<std::ops::Range<usize>> {
+    span(start, len, limit).map_err(|_| Error::Limit("UnityFS unpacked bytes"))
+}
+
+#[test]
+fn only_reduced_scenes_allow_large_aggregate_data() {
+    let streams = 187 << 20;
+    let cabs = 42 << 20;
+    assert!(unpacked_span(streams, cabs, MAX_DATA).is_err());
+    assert_eq!(
+        unpacked_span(streams, cabs, MAX_SCENE_DATA).unwrap().end,
+        229 << 20
+    );
+    assert!(unpacked_span(MAX_SCENE_DATA, 1, MAX_SCENE_DATA).is_err());
+    assert!(unpacked_span(usize::MAX, 2, MAX_SCENE_DATA).is_err());
 }
 
 fn check_block(packed: usize, plain: usize, mode: u32) -> Result<()> {
@@ -101,7 +121,13 @@ impl BundleArchive {
         self.version
     }
     pub fn parse(data: &[u8]) -> Result<Self> {
-        check(data.len(), MAX_ARCHIVE, "archive")?;
+        Self::parse_with_limit(data, MAX_DATA)
+    }
+    pub fn parse_scene(data: &[u8]) -> Result<Self> {
+        Self::parse_with_limit(data, MAX_SCENE_DATA)
+    }
+    fn parse_with_limit(data: &[u8], limit: usize) -> Result<Self> {
+        check(data.len(), limit + MAX_BLOCK + (1 << 16), "archive")?;
         let mut input = Reader::new(data);
         if input.cstr()? != "UnityFS" {
             return Err(Error::Invalid("UnityFS signature"));
@@ -145,7 +171,7 @@ impl BundleArchive {
             let size = info.be32()? as usize;
             let mode = u16::from_be_bytes(info.bytes()?) & 63;
             check_block(size, len, mode.into())?;
-            let range = span(total, len, MAX_DATA)?;
+            let range = unpacked_span(total, len, limit)?;
             total = range.end;
             spans.push((blocks.take(size)?, range, mode));
         }
@@ -154,6 +180,9 @@ impl BundleArchive {
         for _ in 0..count(&mut info, 21)? {
             let range = span(info.be64()?.try_into()?, info.be64()?.try_into()?, total)?;
             let flags = info.be32()?;
+            if flags & 4 != 0 {
+                check(range.len(), MAX_DATA, "serialized file")?;
+            }
             let name = info.cstr()?;
             if !names.insert(name) {
                 return Err(Error::Invalid("duplicate bundle entry"));
@@ -161,18 +190,45 @@ impl BundleArchive {
             entries.push((name, flags, range));
         }
         disjoint(entries.iter().map(|e| e.2.clone()).collect())?;
-        let mut raw = vec![0; total];
-        for (src, range, mode) in spans {
-            decode(src, &mut raw[range], mode.into())?;
-        }
-        let files = entries
-            .into_iter()
+        // Decode in physical order, keeping directory order for external file IDs.
+        // A compressed block can straddle files or point into padding.
+        let mut files: Vec<_> = entries
+            .iter()
             .map(|(name, flags, range)| BundleEntry {
-                name: name.into(),
-                flags,
-                data: raw[range].to_vec(),
+                name: (*name).into(),
+                flags: *flags,
+                data: Vec::with_capacity(range.len()),
             })
             .collect();
+        let mut physical: Vec<_> = entries
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, (_, _, range))| (!range.is_empty()).then_some((i, range)))
+            .collect();
+        physical.sort_unstable_by_key(|(_, r)| r.start);
+        let mut next = 0;
+        let mut scratch = Vec::new();
+        for (src, block, mode) in spans {
+            let plain = if mode == 0 {
+                src
+            } else {
+                scratch.resize(block.len(), 0);
+                decode(src, &mut scratch, mode.into())?;
+                &scratch[..]
+            };
+            while let Some((i, file)) = physical.get(next) {
+                if file.start >= block.end {
+                    break;
+                }
+                let start = file.start.max(block.start) - block.start;
+                let end = file.end.min(block.end) - block.start;
+                files[*i].data.extend_from_slice(&plain[start..end]);
+                if file.end > block.end {
+                    break;
+                }
+                next += 1;
+            }
+        }
         Ok(Self {
             prefix,
             version,
@@ -181,11 +237,17 @@ impl BundleArchive {
     }
 
     pub fn encode(&self, compression: BundleCompression) -> Result<Vec<u8>> {
+        self.encode_with_limit(compression, MAX_DATA)
+    }
+    pub fn encode_scene(&self) -> Result<Vec<u8>> {
+        self.encode_with_limit(BundleCompression::Lz4, MAX_SCENE_DATA)
+    }
+    fn encode_with_limit(&self, compression: BundleCompression, limit: usize) -> Result<Vec<u8>> {
         if self.files.is_empty() {
             return Err(Error::Invalid("empty archive"));
         }
         check(self.files.len(), MAX_COUNT, "file count")?;
-        let mut raw = Writer::default();
+        let mut total = 0usize;
         let mut names = HashSet::new();
         let mut nodes = Writer::default();
         for file in &self.files {
@@ -193,22 +255,40 @@ impl BundleArchive {
             if file.name.contains('\0') || !names.insert(&file.name) {
                 return Err(Error::Invalid("bundle entry name"));
             }
-            nodes.push(&(raw.0.len() as u64).to_be_bytes())?;
+            nodes.push(&(total as u64).to_be_bytes())?;
             nodes.push(&(file.data.len() as u64).to_be_bytes())?;
             nodes.push(&file.flags.to_be_bytes())?;
             nodes.push(file.name.as_bytes())?;
             nodes.push(&[0])?;
             check(nodes.0.len(), MAX_BLOCK, "directory")?;
-            raw.push(&file.data)?;
+            if file.is_serialized() {
+                check(file.data.len(), MAX_DATA, "serialized file")?;
+            }
+            total = unpacked_span(total, file.data.len(), limit)?.end;
         }
         let lz4 = compression == BundleCompression::Lz4;
         let chunk = if lz4 { CHUNK } else { MAX_DATA };
-        let n = raw.0.len().div_ceil(chunk).max(1);
+        let n = total.div_ceil(chunk).max(1);
         let mut info = vec![0; 16];
         info.extend((n as u32).to_be_bytes());
-        let mut payload = Vec::with_capacity(raw.0.len());
-        for i in 0..n {
-            let block = &raw.0[i * chunk..((i + 1) * chunk).min(raw.0.len())];
+        let mut payload = Vec::with_capacity(total);
+        let mut stream = self.files.iter().map(|f| &f.data[..]);
+        let mut current: &[u8] = &[];
+        let mut pending = Vec::with_capacity(chunk.min(total));
+        for _ in 0..n {
+            pending.clear();
+            while pending.len() < chunk {
+                if current.is_empty() {
+                    let Some(next) = stream.next() else {
+                        break;
+                    };
+                    current = next;
+                }
+                let size = current.len().min(chunk - pending.len());
+                pending.extend_from_slice(&current[..size]);
+                current = &current[size..];
+            }
+            let block = &pending[..];
             let compressed = if lz4 {
                 lz4_flex::block::compress(block)
             } else {
@@ -224,7 +304,7 @@ impl BundleArchive {
             info.extend(mode.to_be_bytes());
             payload.extend_from_slice(bytes);
         }
-        drop(raw);
+        drop(pending);
         info.extend((self.files.len() as u32).to_be_bytes());
         info.extend(nodes.0);
         let plain = check(info.len(), MAX_BLOCK, "directory")?;

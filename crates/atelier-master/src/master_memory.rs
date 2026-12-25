@@ -115,7 +115,6 @@ impl<'a> MasterMemory<'a> {
     }
     /// `raw` 为解压后的完整 MsgPack 表。
     pub fn replace_table_block(&self, name: &str, raw: &[u8]) -> Result<Vec<u8>> {
-        let target = self.entry(name)?;
         let raw_len = u32::try_from(raw.len()).map_err(|_| BAD_EXT)?;
         let packed = lz4_flex::block::compress(raw);
         let size = u32::try_from(5 + packed.len()).map_err(|_| BAD_EXT)?;
@@ -124,6 +123,17 @@ impl<'a> MasterMemory<'a> {
         block.push(INT32);
         block.extend(raw_len.to_be_bytes());
         block.extend(packed);
+        self.with_block(name, &block)
+    }
+    pub fn restore_matching_table(&self, name: &str, original: &Self) -> Result<Vec<u8>> {
+        if self.table(name)? == original.table(name)? {
+            self.with_block(name, original.block(name)?)
+        } else {
+            Ok(self.data.to_vec())
+        }
+    }
+    fn with_block(&self, name: &str, block: &[u8]) -> Result<Vec<u8>> {
+        let target = self.entry(name)?;
         let mut out = self.data[..self.data_start].to_vec();
         for (key, t) in &self.toc {
             if out[t.offset_pos] != INT32 || out[t.length_pos] != INT32 {

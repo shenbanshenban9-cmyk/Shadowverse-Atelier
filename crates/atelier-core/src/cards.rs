@@ -21,7 +21,7 @@ use atelier_master::{
     schema::{CardMaster, CardResourceMaster, CardStyleResource},
 };
 use atelier_tex::{read_png, resize_lanczos3, write_png, RgbaImage};
-pub use modified::modified_card_ids;
+pub use modified::{modified_card_ids, modified_card_ids_for};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 pub use variant::{
@@ -115,8 +115,9 @@ pub(crate) fn configure(ctx: &mut AtelierContext, raw: &[u8]) -> Result<()> {
                 let Some(art) = arts.get(&rid).filter(|a| face_asset(ctx, a).is_some()) else {
                     continue;
                 };
-                // Paired styles describe the foil, while normal evolution uses art + 1.
-                if card.typ == 1 && pair != card.id {
+                // Styles can have a nonstandard foil ID for every card type.
+                // Only followers have a second, evolved face.
+                if pair != card.id {
                     if let Some(premium) = styles
                         .get(&pair)
                         .and_then(|s| s.get(&sid))
@@ -126,14 +127,18 @@ pub(crate) fn configure(ctx: &mut AtelierContext, raw: &[u8]) -> Result<()> {
                         ctx.premium_art
                             .entry(art.clone())
                             .or_insert_with(|| premium.clone());
-                        if let (Some(a), Some(p)) = (offset(art, 1), offset(premium, 1)) {
-                            ctx.premium_art.entry(a).or_insert(p);
+                        if card.typ == 1 {
+                            if let (Some(a), Some(p)) = (offset(art, 1), offset(premium, 1)) {
+                                ctx.premium_art.entry(a).or_insert(p);
+                            }
                         }
                     }
                 }
                 let mut faces = vec![VariantFace::new(art.clone(), 0, 0, Some(rid))];
                 if let Some(next) = offset(art, 1).filter(|n| {
-                    ctx.assets.contains_key(&format!("{HEADER}{n}")) && face_asset(ctx, n).is_some()
+                    card.typ == 1
+                        && ctx.assets.contains_key(&format!("{HEADER}{n}"))
+                        && face_asset(ctx, n).is_some()
                 }) {
                     faces.push(VariantFace::new(next.clone(), 0, 1, Some(next.parse()?)));
                 }
@@ -442,7 +447,30 @@ pub fn generate_card_header(
     )?)
 }
 pub fn card_hover_preview_png(ctx: &AtelierContext, card_id: i64, art: &str) -> Result<Vec<u8>> {
+    card_preview_png(ctx, card_id, art, false)
+}
+
+pub fn card_preview_png(
+    ctx: &AtelierContext,
+    card_id: i64,
+    art: &str,
+    large: bool,
+) -> Result<Vec<u8>> {
+    card_comparison_png(ctx, card_id, art, large, false)
+}
+pub fn card_comparison_png(
+    ctx: &AtelierContext,
+    card_id: i64,
+    art: &str,
+    large: bool,
+    original: bool,
+) -> Result<Vec<u8>> {
     let name = selected(ctx, card_id, art, true)?;
-    let current = texture_io::current_rgba(ctx, &name)?;
-    Ok(write_png(&resize_lanczos3(&current, 424, 512)?)?)
+    let current = if original {
+        texture_io::original_rgba(ctx, &name)?
+    } else {
+        texture_io::current_rgba(ctx, &name)?
+    };
+    let (width, height) = if large { (848, 1024) } else { (424, 512) };
+    Ok(write_png(&resize_lanczos3(&current, width, height)?)?)
 }

@@ -2,7 +2,7 @@
 """Synthetic installations only. Read CLI outputs independently with UnityPy and the PC modules."""
 import base64
 from contextlib import closing
-from hashlib import sha256
+from hashlib import md5, sha256
 import json
 from pathlib import Path
 import sqlite3
@@ -154,7 +154,8 @@ def setup(tmp):
             if name not in ids:
                 index = ids[name] = len(ids)+1
                 seed = seeds[name] = -index*37
-                key = base64.b32encode(sha256(name.encode()).digest()).decode()[:26]
+                stored = wbtool.decrypt_bytes(data, KEY, seed) if encrypt else data
+                key = base64.b32encode(md5(stored).digest()).decode().rstrip('=')
                 paths[name] = persistent / 'dat' / key[:2] / key
                 paths[name].parent.mkdir(parents=True, exist_ok=True)
                 db.execute('INSERT INTO a VALUES(?,?,?,?)', (index, name, key, seed))
@@ -230,7 +231,7 @@ def verify(cli, tmp):
     def apply_foil(action):
         run('foil', 'apply', '--card', CARD, '--art', ART, '--action', action)
 
-    for action in ['common', 'common:silk', 'common:frost', '999900000', '888800000']:
+    for action in ['common', 'common:silk', 'common:frost', '999900000']:
         apply_foil(action)
         env = load(TARGET)
         f = env.file.files[u.ROOT]
@@ -258,9 +259,13 @@ def verify(cli, tmp):
             equal(slots['_Back3Tex'].m_Scale.x, 1., 'frost scale')
         else:
             equal(mat.m_CustomRenderQueue, 2111, 'queue')
+    # An unavailable donor preserves the current foil, including any prior edit.
+    before_missing = paths[TARGET].read_bytes()
+    apply_foil('888800000')
+    equal(sha256(paths[TARGET].read_bytes()).digest(), sha256(before_missing).digest(), 'missing donor preserves current shader and layers')
     apply_foil('original')
     same([TARGET])
-    print('OK foil common/frost/silk, Python pixel parity, donor, fallback, shader and original face')
+    print('OK foil common/frost/silk, Python pixel parity, donor, missing donor, shader and original face')
 
     image = tmp / 'stage.png'
     cards.picture((80, 45), 'cyan', 'yellow').save(image)

@@ -120,23 +120,48 @@ fn inspect(data: &[u8]) -> atelier_master::Result<serde_json::Value> {
         .into_iter()
         .map(|r| (r.key, r.text))
         .collect();
-    let keys: BTreeMap<_, _> = CardText::read(&master)?
+    let texts: BTreeMap<_, _> = CardText::read(&master)?
         .into_iter()
-        .map(|r| (r.id, r.name))
+        .map(|r| (r.id, r))
         .collect();
-    let cards = CardMaster::read(&master)?
-        .into_iter()
+    let rows = CardMaster::read(&master)?;
+    let cards = rows
+        .iter()
         .map(|c| {
-            let name = keys
-                .get(&c.id)
-                .and_then(|key| labels.get(key))
+            let name = texts
+                .get(&c.text)
+                .and_then(|text| labels.get(&text.name))
                 .or_else(|| labels.get(&format!("CN_{}", c.id)))
                 .cloned()
                 .unwrap_or_else(|| c.id.to_string());
             json!({"id":c.id,"name":name,"resourceId":c.resource,"fields":coords.get(&c.resource)})
         })
         .collect::<Vec<_>>();
-    Ok(json!({"tables":tables,"cards":cards,"catalog":load_catalog(data)?}))
+    let by_id: BTreeMap<_, _> = rows.iter().map(|c| (c.id, c)).collect();
+    let description = |id: i64| {
+        by_id
+            .get(&id)
+            .and_then(|card| texts.get(&card.text))
+            .and_then(|text| labels.get(&text.description))
+            .or_else(|| labels.get(&format!("SD_{id}_01")))
+            .map(String::as_str)
+            .unwrap_or_default()
+    };
+    let mut catalog = Vec::new();
+    for entry in load_catalog(data)? {
+        let mut row = serde_json::to_value(&entry)?;
+        let mut effects = vec![description(entry.id)];
+        if let Some(pair) = by_id.get(&entry.id).map(|c| c.pair).filter(|&id| id != 0) {
+            let evolved = description(pair);
+            if !evolved.is_empty() && evolved != effects[0] {
+                effects.push(evolved);
+            }
+        }
+        row["printingId"] = json!(entry.printing_id);
+        row["effects"] = json!(effects);
+        catalog.push(row);
+    }
+    Ok(json!({"tables":tables,"cards":cards,"catalog":catalog}))
 }
 fn run(matches: &clap::ArgMatches) -> Result<(), Box<dyn std::error::Error>> {
     match Args::from_arg_matches(matches)?.command {
@@ -214,6 +239,22 @@ fn coordinates_checked_before_rounding() {
         parse_coordinates(&["-10"; 12].join(",")).unwrap(),
         [-10.; 12]
     );
+}
+
+#[test]
+fn inspect_resolves_shared_card_text() {
+    let data = include_bytes!("../../../shared/fixtures/generated/master_memory.bytes");
+    let report = inspect(data).unwrap();
+    let row = report["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == 10734121)
+        .unwrap();
+    assert_eq!(row["name"], "测试随从");
+    let entry = &report["catalog"][0];
+    assert!(entry.get("printingId").is_some());
+    assert_eq!(entry["effects"], json!(["召唤『纸偶』。"]));
 }
 
 #[test]

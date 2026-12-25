@@ -2,7 +2,7 @@ from pathlib import Path
 from PIL import Image
 import io,base64,math
 
-def source_crop(recipe,aspect):
+def source_crop(recipe,aspect,preview_width=None):
     raw=base64.b64decode(recipe['src'].split(',',1)[1],validate=True)
     image=Image.open(io.BytesIO(raw)).convert('RGB')
     zoom=float(recipe['zoom']);x=float(recipe['x']);y=float(recipe['y'])
@@ -10,10 +10,13 @@ def source_crop(recipe,aspect):
     width=min(image.width,image.height*aspect)/zoom;height=width/aspect
     left=(image.width-width)*x;top=(image.height-height)*y
     size=(max(1,round(width)),max(1,round(height)))
+    if preview_width and size[0]>preview_width:
+        size=(preview_width,round(preview_width/aspect))
     result=image.resize(size,Image.Resampling.LANCZOS,box=(left,top,min(image.width,left+width),min(image.height,top+height)))
     white=float(recipe['white'])/100
     if not 0<=white<=1:raise ValueError('无效白化程度')
     if white:result=Image.blend(result,Image.new('RGB',size,'white'),white)
+    if preview_width:return result
     buf=io.BytesIO();result.save(buf,'PNG');return buf.getvalue()
 
 class BattleStages:

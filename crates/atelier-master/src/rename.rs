@@ -23,14 +23,21 @@ fn validate(title: &str) -> Result<&str> {
     }
     Ok(title.trim())
 }
-fn name_key(texts: &[CardText], labels: &[MasterTextLabel], cid: i64) -> String {
+fn name_key(texts: &[CardText], labels: &[MasterTextLabel], cid: i64, text_id: i64) -> String {
     texts
         .iter()
         .rev()
-        .find(|t| t.id == cid)
+        .find(|t| t.id == text_id)
         .filter(|t| labels.iter().any(|l| l.key == t.name))
         .map(|t| t.name.clone())
         .unwrap_or_else(|| format!("CN_{cid}"))
+}
+fn text_id(master: &MasterMemory<'_>, cid: i64) -> Result<i64> {
+    Ok(CardMaster::read(master)?
+        .into_iter()
+        .find(|c| c.id == cid)
+        .map(|c| c.text)
+        .unwrap_or(cid))
 }
 pub fn card_name_key(data: &[u8], cid: i64) -> Result<String> {
     let master = MasterMemory::parse(data)?;
@@ -38,12 +45,18 @@ pub fn card_name_key(data: &[u8], cid: i64) -> Result<String> {
         &CardText::read(&master)?,
         &MasterTextLabel::read(&master)?,
         cid,
+        text_id(&master, cid)?,
     ))
 }
 pub fn card_name(data: &[u8], cid: i64) -> Result<String> {
     let master = MasterMemory::parse(data)?;
     let labels = MasterTextLabel::read(&master)?;
-    let key = name_key(&CardText::read(&master)?, &labels, cid);
+    let key = name_key(
+        &CardText::read(&master)?,
+        &labels,
+        cid,
+        text_id(&master, cid)?,
+    );
     Ok(labels
         .into_iter()
         .rev()
@@ -62,7 +75,11 @@ pub fn rename_card(
     let master = MasterMemory::parse(data)?;
     let mut rows = MasterTextLabel::read(&master)?;
     let texts = CardText::read(&master)?;
-    let key = name_key(&texts, &rows, cid);
+    let cards: HashMap<_, _> = CardMaster::read(&master)?
+        .into_iter()
+        .map(|c| (c.id, c.text))
+        .collect();
+    let key = name_key(&texts, &rows, cid, cards.get(&cid).copied().unwrap_or(cid));
     let index = rows
         .iter()
         .position(|r| r.key == key)
@@ -77,10 +94,6 @@ pub fn rename_card(
         return Ok(data.to_vec());
     }
     let labels: HashMap<_, _> = rows.iter().map(|r| (&r.key, r.text.as_str())).collect();
-    let cards: HashMap<_, _> = CardMaster::read(&master)?
-        .into_iter()
-        .map(|c| (c.id, c.text))
-        .collect();
     let texts: HashMap<_, _> = texts.into_iter().map(|t| (t.id, t)).collect();
     let text_for = |id: &i64| cards.get(id).and_then(|key| texts.get(key));
     let mut owners = BTreeMap::new();

@@ -3,7 +3,7 @@ use crate::{
     bundles::{cabs, put_asset},
     cross_server::{pack_material, rebind_material},
     pack_crypto,
-    texture_io::{crypt, encode_texture_asset, leaf, texture, unpack},
+    texture_io::{crypt, import_texture_image, leaf, texture, unpack},
 };
 use atelier_audio::pck::{self, MediaKey};
 use atelier_unity::SerializedFile;
@@ -54,6 +54,14 @@ struct Import<'a> {
     cross: bool,
 }
 impl Import<'_> {
+    fn record_homes(&mut self) -> Result<()> {
+        for (name, owner) in &self.written {
+            if let Some(n) = id(owner, "主界面-").filter(|&n| *name == home::resource(n)) {
+                home::recovery::stage(self.ctx, &mut self.tx, n, None)?;
+            }
+        }
+        Ok(())
+    }
     fn put(&mut self, owner: &str, name: &str, bytes: Vec<u8>) -> Result<()> {
         if name == MASTER {
             self.owners.insert(owner.to_owned());
@@ -171,7 +179,7 @@ impl Import<'_> {
         );
         let old = fs::read(original_path(ctx, name)?)?;
         let changed = item.base.as_deref() != Some(digest(&old).as_str());
-        if changed && name.starts_with("Scenes/BGb") {
+        if (changed || self.cross) && name.starts_with("Scenes/BGb") {
             if let Some(r) = recipe {
                 let stage = id(&item.owner, "战场-").context("场地编号无效")?;
                 return stages::rebuild_reduced_stage(
@@ -198,13 +206,7 @@ impl Import<'_> {
                     } else {
                         old
                     };
-                    encode_texture_asset(
-                        ctx,
-                        name,
-                        &source,
-                        &[(leaf(name).to_owned(), entry(zip, image)?)],
-                        None,
-                    )
+                    import_texture_image(ctx, name, &source, entry(zip, image)?)
                 } else {
                     crypt(ctx, name, &pack_material(ctx, name, &raw)?.0)
                 }
@@ -303,6 +305,63 @@ impl Import<'_> {
         Ok(())
     }
 }
+/// Import exactly one locally paused owner. The game may have updated or the
+/// same resource may now belong to another active mod. Do not overwrite it.
+pub(super) fn resume(ctx: &mut AtelierContext, path: &Path, owner: &str) -> Result<usize> {
+    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
+    let mut zip = ZipArchive::new(fs::File::open(path)?)?;
+    let items: Vec<Item> = serde_json::from_slice(&entry(&mut zip, "manifest")?)?;
+    ensure!(
+        !items.is_empty() && items.iter().all(|r| r.owner == owner),
+        "停用记录与模组不符"
+    );
+    let names = allowed(ctx, owner)?;
+    for item in &items {
+        ensure!(names.contains(&item.name), "无效的停用资源");
+        if item.kind == "recipe" || item.name == MASTER {
+            continue;
+        }
+        let bytes = fs::read(&asset(ctx, &item.name)?.path)?;
+        let base = if item.kind == "voice" {
+            let (bank, media) = item.media.context("语音槽位无效")?;
+            digest(
+                pck::media_slots(&bytes)?
+                    .get(&MediaKey { bank, media })
+                    .context("语音槽位已变化")?,
+            )
+        } else {
+            digest(&bytes)
+        };
+        if item.base.as_ref() != Some(&base) && item.kind == "home-bundle" {
+            if let Some(n) = id(owner, "主界面-").filter(|&n| item.name == home::resource(n)) {
+                let original = home::recovery::current_original(ctx, n)?;
+                if fs::read(original)? == bytes {
+                    continue;
+                }
+            }
+        }
+        ensure!(
+            item.base.as_ref() == Some(&base),
+            "游戏资源已更新或有新的修改，已保留停用模组，未覆盖 {}",
+            item.name
+        );
+    }
+    let mut batch = Import {
+        ctx,
+        tx: Transaction::new(scratch.path()),
+        owners: BTreeSet::new(),
+        written: BTreeMap::new(),
+        cross: false,
+    };
+    batch.manifest(
+        &mut zip,
+        &BTreeSet::from([owner.to_owned()]),
+        &mut |_, _| {},
+    )?;
+    batch.record_homes()?;
+    let Import { mut tx, owners, .. } = batch;
+    commit(ctx, &mut tx, owners, &mut |_, _| {})
+}
 pub(super) fn read(
     ctx: &mut AtelierContext,
     mut scope: PackScope,
@@ -342,6 +401,7 @@ pub(super) fn read(
         batch.plain_zip(&mut zip, &selected)?;
     }
     batch.sync_layers()?;
+    batch.record_homes()?;
     let Import { mut tx, owners, .. } = batch;
     commit(ctx, &mut tx, owners, progress)
 }

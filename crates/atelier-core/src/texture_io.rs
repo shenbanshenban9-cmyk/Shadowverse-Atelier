@@ -41,7 +41,12 @@ pub(crate) fn crypt(ctx: &AtelierContext, name: &str, raw: &[u8]) -> Result<Vec<
     )?)
 }
 pub(crate) fn unpack(ctx: &AtelierContext, name: &str, raw: &[u8]) -> Result<BundleArchive> {
-    Ok(BundleArchive::parse(&crypt(ctx, name, raw)?)?)
+    let plain = crypt(ctx, name, raw)?;
+    if name.starts_with("Scenes/BGb") && name.ends_with("_Reduction") {
+        Ok(BundleArchive::parse_scene(&plain)?)
+    } else {
+        Ok(BundleArchive::parse(&plain)?)
+    }
 }
 pub fn load_bundle(ctx: &AtelierContext, name: &str) -> Result<BundleArchive> {
     unpack(ctx, name, &fs::read(&asset(ctx, name)?.path)?)
@@ -215,6 +220,23 @@ fn named(bundle: &BundleArchive, name: &str) -> Result<(usize, TextureRef)> {
         }
     }
     found.with_context(|| format!("未找到贴图 {name}"))
+}
+/// Preview only. Multiple embedded timelines can carry the same atlas page.
+/// Keep the strict unique-name requirement for all editable textures.
+pub fn leader_atlas_page(bundle: &BundleArchive, name: &str) -> Result<RgbaImage> {
+    for entry in bundle.files.iter().filter(|e| e.is_serialized()) {
+        let file = SerializedFile::parse(&entry.data)?;
+        for (&pid, obj) in file.objects() {
+            if obj.class_id != ClassId::TEXTURE_2D {
+                continue;
+            }
+            let tree = file.read_tree(pid)?;
+            if tree.get("m_Name")?.as_str()? == name {
+                return TextureRef::read(bundle, pid, tree)?.rgba();
+            }
+        }
+    }
+    anyhow::bail!("未找到主战者图集 {name}")
 }
 pub fn read_texture_rgba(
     bundle: &BundleArchive,
@@ -394,16 +416,81 @@ pub fn encode_texture_asset(
     replacements: &[(String, Vec<u8>)],
     donor_asset: Option<&str>,
 ) -> Result<Vec<u8>> {
+    encode_textures(
+        ctx,
+        name,
+        current_encrypted,
+        replacements,
+        donor_asset,
+        false,
+    )
+}
+
+pub(crate) fn import_texture_image(
+    ctx: &AtelierContext,
+    name: &str,
+    current: &[u8],
+    png: Vec<u8>,
+) -> Result<Vec<u8>> {
+    let portable = [
+        TEXTURES,
+        MATERIALS,
+        "Card/Header/",
+        "Card/IconCrest/",
+        "UI/Emblem/",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix));
+    encode_textures(
+        ctx,
+        name,
+        current,
+        &[(leaf(name).to_owned(), png)],
+        None,
+        portable,
+    )
+}
+
+fn fit_texture(
+    image: RgbaImage,
+    (width, height): (u32, u32),
+    portable: bool,
+    name: &str,
+) -> Result<RgbaImage> {
+    let (w, h) = image.dimensions();
+    if (w, h) == (width, height) {
+        return Ok(image);
+    }
+    // Allow at most 1% aspect ratio drift for rounded texture sizes. Editor
+    // crops still have to match exactly. Never crop an imported composition.
+    let x = u64::from(w) * u64::from(height);
+    let y = u64::from(h) * u64::from(width);
+    ensure!(
+        portable && x.abs_diff(y).saturating_mul(100) <= x.max(y),
+        "裁切尺寸不匹配（{name}）：图片 {w}×{h}，游戏贴图 {width}×{height}。请按目标比例重新裁切。"
+    );
+    Ok(atelier_tex::resize_lanczos3(&image, width, height)?)
+}
+
+fn encode_textures(
+    ctx: &AtelierContext,
+    name: &str,
+    current_encrypted: &[u8],
+    replacements: &[(String, Vec<u8>)],
+    donor_asset: Option<&str>,
+    portable: bool,
+) -> Result<Vec<u8>> {
     ensure!(!replacements.is_empty(), "缺少替换图");
     let card = name.starts_with(TEXTURES) || name.starts_with(MATERIALS);
     let mut bundle = unpack(ctx, name, current_encrypted)?;
     for (key, raw) in replacements {
         let mut target = Target::find(ctx, name, &bundle, key, false)?;
-        let image = read_png(raw)?;
-        ensure!(
-            image.dimensions() == (target.texture.meta.width, target.texture.meta.height),
-            "裁切尺寸不匹配"
-        );
+        let image = fit_texture(
+            read_png(raw)?,
+            (target.texture.meta.width, target.texture.meta.height),
+            portable,
+            name,
+        )?;
         if replacements.len() == 1 {
             let path = original_path(ctx, name)?;
             if path != asset(ctx, name)?.path {

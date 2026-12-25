@@ -45,7 +45,7 @@ pub fn rebind_home_spine_skel(raw: &[u8], target: u32, donor: u32) -> Result<Vec
     let from = format!("dx_home_{donor}_");
     let to = format!("dx_home_{target}_");
     let pattern = Regex::new(&format!(
-        r"(?:(?:1_JP|2_US)/)?(?:Play_)?{from}[A-Za-z0-9_]+(?:\.mp3)?"
+        r"(?:(?:1_JP|2_US|JP|US)/)?(?:Play_)?{from}[A-Za-z0-9_]+(?: ?\.mp3)?"
     ))?;
     let mut result = Vec::with_capacity(raw.len());
     let mut pos = 0;
@@ -98,6 +98,9 @@ mod tests {
                 format!("1_JP/Play_dx_home_{id}_{}.mp3", "x".repeat(99)),
                 format!("2_US/dx_home_{id}_2"),
                 format!("dx_home_{id}_3"),
+                format!("JP/dx_home_{id}_1_jpn.mp3"),
+                format!("US/dx_home_{id}_2_eng.mp3"),
+                format!("1_JP/dx_home_{id}_1_jpn .mp3"),
             ] {
                 raw.extend(encode_varint(event.len() + 1));
                 raw.extend(event.bytes());

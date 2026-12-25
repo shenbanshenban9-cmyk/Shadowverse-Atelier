@@ -9,11 +9,15 @@ atelier-unity = { path = "../atelier-unity" }
 atelier-tex = { path = "../atelier-tex" }
 atelier-audio = { path = "../atelier-audio" }
 
+rusqlite = { version = "0.37", features = ["bundled"] }
+rmpv = "1"
 aes-gcm = "0.10"
 anyhow = "1"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["webp"] }
 blake2 = "0.10"
+data-encoding = "2"
+md-5 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 getrandom = { version = "0.4", features = ["std"] }
 hex = "0.4"
@@ -23,6 +27,7 @@ regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
+same-file = "1"
 tempfile = "3"
 zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 

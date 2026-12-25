@@ -232,10 +232,11 @@ pub fn input_signature(dxbc: &[u8]) -> Result<Vec<InputElement>> {
 pub fn quad_vertices(inputs: &[InputElement]) -> Vec<f32> {
     let mut vertices = Vec::new();
     for (x, y, u, v) in [
-        (-1., 1., 0., 0.),
-        (1., 1., 1., 0.),
-        (-1., -1., 0., 1.),
-        (1., -1., 1., 1.),
+        // Unity UVs begin at the bottom. Upload texture rows in that order too.
+        (-1., 1., 0., 1.),
+        (1., 1., 1., 1.),
+        (-1., -1., 0., 0.),
+        (1., -1., 1., 0.),
     ] {
         for input in inputs {
             vertices.extend(match input.semantic.as_bytes() {

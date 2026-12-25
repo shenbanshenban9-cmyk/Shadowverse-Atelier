@@ -51,13 +51,16 @@ impl<'a> Source<'a> {
         let resource = name(
             ctx,
             match action {
-                FoilAction::Current | FoilAction::Original => art,
+                FoilAction::Current | FoilAction::Original | FoilAction::Custom(_) => art,
                 FoilAction::DonorArt(donor) => donor,
                 _ => TEMPLATE,
             },
         )?;
         let common = !action.layers().is_empty();
-        let mut material = Material::load(if common || *action == FoilAction::Original {
+        let mut material = Material::load(if matches!(action, FoilAction::Custom(_)) {
+            let bytes = build_foil_replacement(ctx, art, action)?;
+            crate::texture_io::unpack(ctx, &resource, &bytes)?
+        } else if common || *action == FoilAction::Original {
             load_original_bundle(ctx, &resource)?
         } else {
             load_bundle(ctx, &resource)?
