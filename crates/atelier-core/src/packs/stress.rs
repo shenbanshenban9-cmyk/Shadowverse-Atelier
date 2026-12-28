@@ -12,7 +12,7 @@ const SAMPLE: &[u8] = include_bytes!("../../../../shared/fixtures/generated/mast
 
 #[test]
 fn title_import_keeps_each_backup_and_roundtrips_the_selected_cards() -> Result<()> {
-    let tmp = crate::test_tempdir()?;
+    let tmp = tempfile::tempdir()?;
     let init = |dir: &Path| -> Result<AtelierContext> {
         let mut ctx = profile(dir)?;
         let path = dir.join("game/dat/MA/MASTER");
@@ -86,7 +86,7 @@ fn put_json(path: &Path, member: &str, value: &Value) -> Result<()> {
 
 #[test]
 fn malformed_history_member_does_not_hide_healthy_versions() -> Result<()> {
-    let tmp = crate::test_tempdir()?;
+    let tmp = tempfile::tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let key = "10734120";
     let dir = ctx.data_dir.join("mod-versions").join(key);
@@ -103,8 +103,142 @@ fn malformed_history_member_does_not_hide_healthy_versions() -> Result<()> {
 }
 
 #[test]
+fn uninstalling_art_keeps_official_changes_after_master_hash_rotation() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut ctx = profile(tmp.path())?;
+    let key = "10734120";
+    let backups = ctx.settings.path.join(key);
+    fs::create_dir_all(&backups)?;
+    fs::write(backups.join("old-master"), SAMPLE)?;
+    let updated = rename::rename_card(SAMPLE, 10734120, "新版官方名称", None)?;
+    let master = tmp.path().join("game/new-master");
+    fs::write(&master, &updated)?;
+    ctx.cards = load_catalog(&updated)?;
+    ctx.assets.insert(
+        MASTER.into(),
+        Asset {
+            path: master.clone(),
+            seed: 0,
+        },
+    );
+    let face = tmp.path().join("game/face");
+    fs::write(&face, b"mod")?;
+    fs::write(backups.join("face"), b"original")?;
+    ctx.assets.insert(
+        format!("{TEXTURES}107341200"),
+        Asset {
+            path: face.clone(),
+            seed: 0,
+        },
+    );
+    assert_eq!(installed(&ctx, Some(key))?[key].1, BTreeSet::from(["卡面"]));
+    let scope = PackScope {
+        cards: true,
+        ..PackScope::default()
+    };
+    transfer_selection(&mut ctx, scope, &BTreeSet::from([key.to_owned()]), None)?;
+    assert_eq!(fs::read(&face)?, b"original");
+    assert_eq!(fs::read(&master)?, updated);
+    assert_eq!(fs::read(backups.join("old-master"))?, SAMPLE);
+    assert!(installed(&ctx, Some(key))?.is_empty());
+    // A backup that matches the current master still tracks ordinary name edits.
+    fs::write(backups.join("new-master"), &updated)?;
+    fs::write(
+        &master,
+        rename::rename_card(&updated, 10734120, "本地改名", None)?,
+    )?;
+    assert!(installed(&ctx, Some(key))?[key].1.contains("卡名"));
+    Ok(())
+}
+
+#[test]
+fn stale_paused_card_can_be_archived_without_restoring_old_game_files() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut ctx = profile(tmp.path())?;
+    let card = load_catalog(SAMPLE)?.remove(0);
+    let key = card.id.to_string();
+    let face = format!("{TEXTURES}{}", card.art);
+    let old_file = tmp.path().join("game/old-hash");
+    let backup = ctx.settings.path.join(&key).join("old-hash");
+    fs::create_dir_all(backup.parent().unwrap())?;
+    fs::write(&old_file, b"old mod")?;
+    fs::write(&backup, b"old original")?;
+    ctx.assets.insert(
+        face.clone(),
+        Asset {
+            path: old_file,
+            seed: 0,
+        },
+    );
+    let row = json!({"key":key,"id":card.id,"group":"cards","name":"unavailable","modified":23});
+    ctx.cards.push(card);
+    let ledger = workshop_install::path(&ctx);
+    let stamp = json!({"卡面":{"id":"a".repeat(32),"modVersion":1}});
+    fs::write(&ledger, serde_json::to_vec(&json!({(key.clone()):stamp}))?)?;
+    suspended::change(&mut ctx, &key, "disable", Some(&row))?;
+    let paused = suspended::location(&ctx, &key)?;
+    let saved = fs::read(&paused)?;
+    let updated = tmp.path().join("game/new-hash");
+    fs::write(&updated, b"new original")?;
+    ctx.assets.insert(
+        face,
+        Asset {
+            path: updated.clone(),
+            seed: 1,
+        },
+    );
+    assert!(installed(&ctx, Some(&key))?.is_empty());
+    let failure = suspended::change(&mut ctx, &key, "enable", None).unwrap_err();
+    assert!(failure.to_string().contains("游戏资源已更新"));
+    let mut archive =
+        json!({"action":"archive-paused","key":key,"server":ctx.server,"modified":24});
+    assert!(library::request(&mut ctx, &archive).is_err());
+    archive["modified"] = json!(23);
+    // A failed copy must leave both the snapshot and the installation ledger.
+    let blocked = ctx.data_dir.join("mod-versions");
+    fs::write(&blocked, b"blocked")?;
+    assert!(library::request(&mut ctx, &archive).is_err());
+    assert_eq!(fs::read(&paused)?, saved);
+    assert_eq!(workshop_install::snapshot(&ctx, &key)?, stamp);
+    fs::remove_file(blocked)?;
+    let archived = library::request(&mut ctx, &archive)?;
+    assert!(!paused.exists());
+    assert!(workshop_install::snapshot(&ctx, &key)?.is_null());
+    let version = archived["id"].as_str().unwrap();
+    let path = ctx
+        .data_dir
+        .join("mod-versions")
+        .join(&key)
+        .join(format!("{version}.zip"));
+    suspended::verify(&path)?;
+    let mut zip = zip::ZipArchive::new(fs::File::open(path)?)?;
+    let stored: Value = serde_json::from_reader(zip.by_name("item.json")?)?;
+    assert_eq!(stored["installed"], stamp);
+    assert_eq!(std::io::read_to_string(zip.by_name("0")?)?, "old mod");
+    let switch = json!({"action":"switch","key":key,"id":version});
+    assert!(library::request(&mut ctx, &switch).is_err());
+    assert_eq!(fs::read(&updated)?, b"new original");
+    assert_eq!(fs::read(&backup)?, b"old original");
+
+    // If there is a new active mod too, archiving must not untrack or overwrite it.
+    fs::write(&paused, saved)?;
+    let new_backup = ctx.settings.path.join(&key).join("new-hash");
+    fs::write(&new_backup, b"new original")?;
+    fs::write(&updated, b"new mod")?;
+    let active = json!({"卡面":{"id":"b".repeat(32),"modVersion":2}});
+    fs::write(&ledger, serde_json::to_vec(&json!({(key.clone()):active}))?)?;
+    library::request(&mut ctx, &archive)?;
+    assert_eq!(workshop_install::snapshot(&ctx, &key)?, active);
+    assert_eq!(fs::read(&updated)?, b"new mod");
+    suspended::change(&mut ctx, &key, "disable", Some(&row))?;
+    assert_eq!(fs::read(&updated)?, b"new original");
+    assert_eq!(fs::read(&backup)?, b"old original");
+    Ok(())
+}
+
+#[test]
 fn conflict_check_ignores_broken_audio_for_unselected_cards() -> Result<()> {
-    let tmp = crate::test_tempdir()?;
+    let tmp = tempfile::tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let mut first = load_catalog(SAMPLE)?.remove(0);
     first.catalog_ids = vec![first.id];
@@ -148,7 +282,7 @@ fn conflict_check_ignores_broken_audio_for_unselected_cards() -> Result<()> {
 #[ignore = "synthetic large profile, run separately for timing"]
 fn large_profile_conflicts_disabled_and_archives() -> Result<()> {
     const COUNT: usize = 512;
-    let tmp = crate::test_tempdir()?;
+    let tmp = tempfile::tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let template = load_catalog(SAMPLE)?.remove(0);
     let mut manifest = Vec::new();
@@ -234,7 +368,7 @@ fn large_profile_conflicts_disabled_and_archives() -> Result<()> {
 #[test]
 #[ignore = "64 MiB game resource and its backup, run in a separate process for peak memory"]
 fn equal_size_large_files_last_byte_differs() -> Result<()> {
-    let tmp = crate::test_tempdir()?;
+    let tmp = tempfile::tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let card = load_catalog(SAMPLE)?.remove(0);
     let owner = card.id.to_string();

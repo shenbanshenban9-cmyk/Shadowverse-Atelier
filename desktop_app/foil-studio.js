@@ -797,16 +797,41 @@ async function open(options){
    ${layers().length?button('edit','返回参数',null,'返回参数'):''}</div>
    <label class="fs-find">${icon('search')}<input type="search" aria-label="查找素材" placeholder="搜索名称或游戏文件名"></label>
    <div class="fs-cats">${groups.map((g,i)=>'<button type="button" data-group="'+i+'" aria-pressed="'+(i===group)+'">'+g+'</button>').join('')}</div>
-   <div class="fs-grid"></div><div class="fs-pager">${button('prev','上一页','left')}<small></small>${button('next','下一页','right')}</div>`;
+   <div class="fs-grid"></div><div class="fs-pager" role="group" aria-label="素材翻页">
+   ${button('prev','上一页','left')}<small></small>${button('next','下一页','right')}
+   <input type="text" inputmode="numeric" enterkeyhint="go" placeholder="页码" aria-label="素材目标页码" autocomplete="off">
+   ${button('jump','跳转到素材页',null,'跳转')}<span role="status"></span></div>`;
   const search=$('.fs-find input');search.value=query;
-  search.oninput=()=>{query=search.value;page=0;tiles();};
+  search.oninput=search.oncompositionend=e=>{
+   if(e.isComposing||query===search.value)return;
+   query=search.value;page=0;tiles();
+  };
+  const input=$('.fs-pager input');
+  input.oninput=()=>{input.removeAttribute('aria-invalid');$('.fs-pager span').textContent=''};
+  input.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();btn('jump').click()}
+  };
   tiles();
+ }
+ function jumpToMaterialPage(){
+  const input=$('.fs-pager input'),count=Number(input.dataset.pages);
+  const text=input.value.trim().replace(/[０-９]/g,c=>String(c.charCodeAt(0)-65296));
+  const n=Number(text);
+  if(!/^\d+$/.test(text)||n<1||n>count){
+   $('.fs-pager span').textContent='请输入 1 至 '+count+' 的整数页码';
+   input.setAttribute('aria-invalid','true');input.focus();input.select();return;
+  }
+  input.blur();page=n-1;tiles();panel.scrollTop=0;
  }
  function tiles(){
   const match=query.trim().toLowerCase(),grid=$('.fs-grid');
   const list=catalog.filter(v=>(!group||group===v.group)&&(v.name+' '+v.tex).toLowerCase().includes(match));
   const size=16,count=Math.max(1,Math.ceil(list.length/size));page=clamp(page,0,count-1);
   $('.fs-count').textContent=list.length+' 张';
+  $('.fs-pager').hidden=count<2;
+  const input=$('.fs-pager input');
+  input.dataset.pages=count;input.value='';input.removeAttribute('aria-invalid');
+  $('.fs-pager span').textContent='';
   $('.fs-pager small').textContent=(page+1)+' / '+count;
   btn('prev').disabled=!page;btn('next').disabled=page+1===count;
   grid.replaceChildren();
@@ -1150,6 +1175,7 @@ async function open(options){
     pane='paint';replace=false;show();return;
    case 'undo':restore(history,future);return;
    case 'redo':restore(future,history);return;
+   case 'jump':jumpToMaterialPage();return;
    case 'prev':case 'next':page+=cmd==='next'?1:-1;tiles();panel.scrollTop=0;return;
    case 'switch':case 'add':replace=cmd==='switch';pane='library';show();return;
    case 'edit':replace=false;pane='edit';show();return;

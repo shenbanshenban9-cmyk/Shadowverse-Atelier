@@ -62,7 +62,12 @@ dialog.fs-studio {
 .fs-studio .fs-grid button{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:4px;border-radius:10px}
 .fs-studio .fs-grid img{width:100%;height:clamp(70px,7.6vw,128px);object-fit:cover;display:block;background:linear-gradient(135deg,#273b5c,#101a2d);border-radius:6px}
 .fs-studio .fs-grid span{text-align:center;font-size:12px;padding:0 1px 3px}
-.fs-studio .fs-pager{margin:18px 0 0;gap:16px}
+.fs-studio .fs-pager{margin:18px 0 0;gap:6px;flex-wrap:wrap}
+.fs-studio .fs-pager button{padding-inline:8px}
+.fs-studio .fs-pager input[type=text]{width:4.2em;padding-inline:5px;text-align:center;font-variant-numeric:tabular-nums}
+.fs-studio .fs-pager input[aria-invalid=true]{outline:1px solid #b5253d}
+.fs-studio .fs-pager span{flex-basis:100%;text-align:center;color:#b5253d;font-size:13px}
+.fs-studio .fs-pager span:empty{display:none}
 .fs-studio .fs-section{padding:14px 0 4px;margin-top:12px;border-top:1px solid var(--line)}
 .fs-studio .fs-row button{padding:7px}
 .fs-studio .fs-select{flex:auto;justify-content:space-between;font-size:13px}

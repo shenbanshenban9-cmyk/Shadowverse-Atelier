@@ -379,7 +379,10 @@ const modShelf=(()=>{
    if(!await refreshEdits([key]))await open(true,true);
    notice((forget?'已删除停用记录':on?'已启用':'已停用')+'「'+x.name+'」'+(forget?'':'，请重启游戏查看'));
    all('[data-do=toggle]').find(el=>el.dataset.key===key)?.focus({preventScroll:true});
-  }catch(e){notice(e.message)}
+  }catch(e){
+   const canArchive=x.group==='cards'&&!forget&&list.some(row=>owner(row)===key&&!canPick(row)&&!row.damaged);
+   notice(e.message+(canArchive?' 可在「版本」中归档停用记录，再重新导入。':''));
+  }
   finally{busy=false;shell.inert=false;button?.removeAttribute('aria-busy')}
  }
  function articleHTML(x,i){
@@ -392,6 +395,43 @@ const modShelf=(()=>{
     '<div class="ms-item-actions"><button class="ms-uninstall" data-do="uninstall" data-key="'+x.key+'" title="'+(canPick(x)?'卸载模组并还原原文件':'删除停用记录')+'" aria-label="删除'+esc(x.name)+'">'+icon('trash')+'删除</button>'+
     '<button data-do="star" data-key="'+x.key+'" aria-label="收藏'+esc(x.name)+'" aria-pressed="'+stars.has(x.key)+'">'+icon('star')+(stars.has(x.key)?'已收藏':'收藏')+'</button>'+
     '<button data-do="edit" '+(canPick(x)?'':'disabled title="启用后可编辑" ')+'data-key="'+x.key+'" aria-label="编辑'+esc(x.name)+'">'+icon('edit')+'编辑</button></div></article>');
+ }
+ // Shelf and dialog pages share one-based input. Read the current page count
+ // at submit time, since a search or a sort can change it in place.
+ function pageControls(pager,page,total,go){
+  pager.hidden=total<2;
+  if(pager.hidden){pager.replaceChildren();return}
+  if(!pager.firstChild){
+   pager.innerHTML='<button type="button" data-step="-1">上一页</button><select></select><button type="button" data-step="1">下一页</button>'+
+    '<span class="ms-jump"><input type="text" inputmode="numeric" enterkeyhint="go" placeholder="页码" autocomplete="off"><button type="button">跳转</button></span>'+
+    '<span class="ms-page-error" role="status"></span>';
+   const select=pager.querySelector('select'),input=pager.querySelector('input'),error=pager.lastElementChild;
+   const label=pager.getAttribute('aria-label');
+   select.setAttribute('aria-label',label+'页码');
+   input.setAttribute('aria-label',label+'目标页码');
+   function jump(){
+    if(busy)return;
+    const text=input.value.trim().replace(/[０-９]/g,c=>String(c.charCodeAt(0)-65296));
+    const n=Number(text);
+    if(!/^\d+$/.test(text)||n<1||n>select.length){
+     error.textContent='请输入 1 至 '+select.length+' 的整数页码';
+     input.setAttribute('aria-invalid','true');input.focus();input.select();return;
+    }
+    input.blur();go(n-1);
+   }
+   for(const b of pager.querySelectorAll('[data-step]'))b.onclick=()=>go(select.selectedIndex+Number(b.dataset.step));
+   select.onchange=()=>go(select.selectedIndex);
+   input.oninput=()=>{error.textContent='';input.removeAttribute('aria-invalid')};
+   input.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();jump()}
+   };
+   pager.querySelector('.ms-jump button').onclick=jump;
+  }
+  const select=pager.querySelector('select'),input=pager.querySelector('input');
+  if(select.length!==total)select.replaceChildren(...Array.from({length:total},(_,i)=>new Option((i+1)+' / '+total,i)));
+  select.selectedIndex=page;
+  select.previousElementSibling.disabled=!page;select.nextElementSibling.disabled=page+1>=total;
+  input.value='';input.removeAttribute('aria-invalid');pager.lastElementChild.textContent='';
  }
  function turnPage(n){
   if(busy)return;
@@ -409,17 +449,7 @@ const modShelf=(()=>{
   const start=pageNo*pageSize,rows=results.slice(start,start+pageSize);
   const host=$('.ms-rows'),hero=$('.ms-hero');
   pictures?.disconnect();
-  for(const pager of all('.ms-pages')){
-   pager.hidden=total<2;
-   if(pager.hidden)continue;
-   const select=pager.querySelector('select');
-   if(select.options.length!==total){
-    select.replaceChildren(...Array.from({length:total},(_,i)=>new Option((i+1)+' / '+total,i)));
-    select.onchange=()=>turnPage(select.selectedIndex);
-   }
-   select.selectedIndex=pageNo;
-   pager.firstChild.disabled=!pageNo;pager.lastChild.disabled=pageNo===total-1;
-  }
+  for(const pager of all('.ms-pages'))pageControls(pager,pageNo,total,turnPage);
   hero.hidden=!rows.length;
   if(!rows.length){
    host.innerHTML='<div class="ms-empty"><h2>'+(list.length?'没有匹配的模组':connected?'这里还没有模组':'请先读取游戏')+'</h2></div>';
@@ -1224,27 +1254,14 @@ const modShelf=(()=>{
   function paginate(label,display){
    const pager=document.createElement('div');
    pager.className='ml-pages';pager.setAttribute('role','group');pager.setAttribute('aria-label',label);
-   const previous=document.createElement('button'),next=document.createElement('button'),select=document.createElement('select');
-   previous.textContent='上一页';next.textContent='下一页';
-   select.setAttribute('aria-label',label+'页码');
-   pager.append(previous,select,next);pane.append(pager);
-   let rows=[],page=0;
-   function go(index){
-    page=index;
-    previous.disabled=page===0;next.disabled=page+1>=select.length;
-    select.selectedIndex=page;
+   pane.append(pager);
+   let rows=[];
+   function go(page){
+    pageControls(pager,page,Math.ceil(rows.length/pageSize),go);
     display(rows.slice(page*pageSize,(page+1)*pageSize));
     pane.scrollTop=0;
    }
-   previous.onclick=()=>go(page-1);next.onclick=()=>go(page+1);
-   select.onchange=()=>go(select.selectedIndex);
-   return items=>{
-    rows=items;
-    const total=Math.ceil(rows.length/pageSize);
-    pager.hidden=total<2;
-    if(select.length!==total)select.replaceChildren(...Array.from({length:total},(_,i)=>new Option((i+1)+' / '+total,i)));
-    go(0);
-   };
+   return items=>{rows=items;go(0)};
   }
   function archiveIndex(){
    const byOwner=new Map(archived.map(x=>[String(x.key),x]));
@@ -1268,7 +1285,7 @@ const modShelf=(()=>{
     const query=search.value.trim().toLowerCase();
     display(query?ordered.filter(([key,x])=>[x.name,x.id,key].join(' ').toLowerCase().includes(query)):ordered);
    }
-   search.oninput=show;show();
+   search.oninput=search.oncompositionend=e=>{if(!e.isComposing)show()};show();
   }
   async function cardPage(card){
    if(!card){archiveIndex();return}
@@ -1291,9 +1308,23 @@ const modShelf=(()=>{
      await render('versions',current);message('已保存「'+name+'」');
     });
    }
+   if(!window.mobileMods&&paused&&!paused.damaged){
+    const actions=line('保留停用版本并解除占用','适用于游戏更新后无法启用，或需要重新导入同一张卡的情况。');
+    button(actions,'归档停用记录',async()=>{
+     if(!await askMod('归档「'+paused.name+'」的停用记录？','旧模组将保存在「卡牌版本」中，并从停用列表移出。游戏文件和原始备份会保留。游戏资源已变化时，旧版本仍可能无法直接启用。','确认归档'))return;
+     assertActive();
+     await libraryCall('archive-paused',{key,server:region,modified:paused.modified});
+     await finish('已归档停用记录，可重新导入此卡的模组。');
+    });
+   }
    if(!versions.length){note('暂无已存版本。保存当前卡面或导入新 MOD 后，可在这里预览和切换。');return}
-   const grid=document.createElement('div');grid.className='ml-versions';pane.append(grid);
-   for(const v of versions){
+   const grid=document.createElement('div');grid.className='ml-versions';
+   const display=paginate('历史版本',rows=>{
+    grid.replaceChildren();
+    for(const v of rows)showVersion(v);
+   });
+   pane.append(grid);display(versions);
+   function showVersion(v){
     const used=metadata.presets.filter(p=>p.entries.some(e=>e.key===key&&e.version===v.id));
     const article=document.createElement('article');grid.append(article);
     const picture=document.createElement('div');picture.className='ml-preview';article.append(picture);
@@ -1311,7 +1342,14 @@ const modShelf=(()=>{
      const names=document.createElement('small');names.textContent='搭配 · '+used.map(p=>p.name).join('、');article.append(names);
     }
     const bar=document.createElement('div');bar.className='ml-actions';article.append(bar);
-    button(bar,'切换',()=>activate(v),'ml-primary').disabled=!!v.damaged;
+    if(window.mobileMods&&!v.damaged){
+     button(bar,'导出配置',async()=>{
+      const result=await libraryCall('exportVersion',{key,id:v.id});
+      message('已导出 '+result.file);
+     },v.detached?'ml-primary':'');
+    }
+    if(window.mobileMods&&v.detached)tags.textContent+=' · 旧资源，请导出后重新导入';
+    else button(bar,'切换',()=>activate(v),'ml-primary').disabled=!!v.damaged;
     const remove=button(bar,'删除',async()=>{
      if(!await askMod('删除版本「'+v.name+'」？','此操作无法撤销。当前启用的模组和游戏原件会保留。','确认删除'))return;
      await libraryCall('remove',{key,id:v.id});stats=null;await read();await render('versions',card);
@@ -1368,7 +1406,6 @@ const modShelf=(()=>{
   const b=e.target.closest('button[data-do]');
   if(!b||busy)return;
   const op=b.dataset.do,k=b.dataset.key||focus;
-  if(op==='turn')return turnPage(pageNo+Number(b.dataset.step));
   if(op==='facets')return chooseFilters();
   if(op==='reset-group'){activeGroup=null;pageNo=0;draw();return}
   if(['versions','presets','groups','batch'].includes(op))return showLibrary(op,op==='versions'?find(k):null);
@@ -1434,7 +1471,7 @@ const modShelf=(()=>{
    return refreshEdits([...cachedEditor.dirty],[...cachedEditor.art],session);
   }
   view='mods';document.body.classList.add('in-shelf');window.scrollTo(0,0);
-  const paging='<nav class="ms-pages" aria-label="模组翻页" hidden><button data-do="turn" data-step="-1">上一页</button><select aria-label="跳转到第几页"></select><button data-do="turn" data-step="1">下一页</button></nav>';
+  const paging='<nav class="ms-pages" aria-label="模组翻页" hidden></nav>';
   main.innerHTML='<div class="ms-shell"><div class="ms-head"><button data-do="import" disabled>'+icon('plus')+'导入模组</button><h1>模组管理器</h1><label>'+icon('search')+'<input type="search" aria-label="搜索模组" placeholder="搜索名称、编号或改动"></label><button data-do="refresh" aria-label="刷新">'+icon('refresh')+'</button></div>'+
    '<div class="ms-nav" hidden><div class="ms-switch" role="tablist" aria-label="模组分类">'+Object.entries(categories).map(([f,t])=>'<button id="ms-'+f+'" role="tab" aria-controls="ms-page" data-do="page" data-page="'+f+'">'+t+' <span></span></button>').join('')+'</div>'+
    '<button data-do="facets" aria-haspopup="dialog">筛选</button><button data-do="filter" data-filter="fav">'+icon('star')+'收藏 <span></span></button><button data-do="filter" data-filter="picked">'+icon('tick')+'已选 <span></span></button>'+

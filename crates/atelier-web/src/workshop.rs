@@ -370,6 +370,12 @@ impl Client<'_> {
         } else {
             self.json("GET", &filters, None, response)?
         };
+        if params["following"] == true {
+            ensure!(
+                page["following"] == true,
+                "服务端尚未支持已关注列表，请稍后重试"
+            );
+        }
         if let Some((profile, _)) = cache {
             cache::attach(profile, &mut page);
         }
@@ -590,6 +596,18 @@ fn query(params: &Value) -> Result<String> {
     }
     if params["favorites"] == true {
         suffix.push_str("&favorites=1");
+    }
+    if let Some(following) = params.get("following") {
+        ensure!(following.is_boolean(), "关注筛选条件无效");
+        if following == true {
+            ensure!(
+                params["mine"] != true
+                    && params["favorites"] != true
+                    && params["authorId"].as_str().unwrap_or_default().is_empty(),
+                "不能同时使用多个作品范围"
+            );
+            suffix.push_str("&following=1");
+        }
     }
     if let Some(author) = params.get("authorId") {
         let author = author.as_str().context("作者编号无效")?;
@@ -1488,6 +1506,18 @@ mod tests {
         assert!(query(&json!({"mine":true,"scope":"queue&mine=0"})).is_err());
         assert_eq!(query(&json!({"kind":""}))?, "?page=1");
         assert_eq!(query(&json!({"authorId":""}))?, "?page=1");
+        assert_eq!(
+            query(&json!({"following":true,"page":2}))?,
+            "?page=2&following=1"
+        );
+        for args in [
+            json!({"following":true,"favorites":true}),
+            json!({"following":true,"mine":true}),
+            json!({"following":"true"}),
+            json!({"following":true,"authorId":"a".repeat(32)}),
+        ] {
+            assert!(query(&args).is_err());
+        }
         for id in [
             json!("a".repeat(31)),
             json!("B".repeat(32)),

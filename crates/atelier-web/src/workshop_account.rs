@@ -215,7 +215,50 @@ fn profile_reply(body: &Value, reply: &Value) -> Result<Value> {
     for key in ["works", "hearts", "downloads"] {
         public[key] = json!(profile[key].as_u64().context("作者统计无效")?);
     }
+    if ["following", "followers", "isFollowing", "canFollow"]
+        .iter()
+        .any(|k| profile.get(k).is_some())
+    {
+        for key in ["following", "followers"] {
+            public[key] = json!(profile[key].as_u64().context("关注统计无效")?);
+        }
+        for key in ["isFollowing", "canFollow"] {
+            public[key] = json!(profile[key].as_bool().context("关注状态无效")?);
+        }
+    }
+    if let Some(state) = body["state"].as_str() {
+        ensure!(
+            !own && public["isFollowing"].as_bool() == Some(state == "1"),
+            "关注操作未生效，请刷新主页"
+        );
+    }
     Ok(json!({"profile":public}))
+}
+
+fn relations_reply(body: &Value, reply: &Value) -> Result<Value> {
+    let page = reply["page"].as_u64().context("关注列表页码无效")?;
+    let total = reply["total"].as_u64().context("关注列表统计无效")?;
+    let items = reply["items"].as_array().context("关注列表无效")?;
+    ensure!(
+        page.to_string() == body["page"].as_str().unwrap_or_default()
+            && reply["pageSize"] == 12
+            && items.len() <= 12,
+        "关注列表页码无效"
+    );
+    let mut public = Vec::new();
+    for entry in items {
+        let id = entry["authorId"].as_str().context("作者编号无效")?;
+        ensure!(
+            valid_hex(id, 32) && entry["isFollowing"].is_boolean(),
+            "关注关系无效"
+        );
+        check_profile_fields(entry, 64)?;
+        public.push(
+            json!({"authorId":id, "nickname":entry["nickname"], "avatar":entry["avatar"],
+                           "signature":entry["signature"], "isFollowing":entry["isFollowing"]}),
+        );
+    }
+    Ok(json!({"items":public, "page":page, "pageSize":12, "total":total}))
 }
 
 fn payload(op: &str, params: &Value, device: &str) -> Result<Value> {
@@ -230,6 +273,8 @@ fn payload(op: &str, params: &Value, device: &str) -> Result<Value> {
         "deleteAccount" => &["password"],
         "nickname" => &["nickname"],
         "profile" => &["authorId"],
+        "follow" => &["authorId", "state"],
+        "relations" => &["kind", "page"],
         "saveProfile" => &["nickname", "signature", "avatar"],
         "status" | "claim" => return Ok(json!({"device":device})),
         "logout" => &[],
@@ -264,6 +309,21 @@ fn payload(op: &str, params: &Value, device: &str) -> Result<Value> {
     if op == "profile" {
         let id = body["authorId"].as_str().context("作者编号无效")?;
         ensure!(id.is_empty() || valid_hex(id, 32), "作者编号无效");
+    } else if op == "follow" {
+        ensure!(
+            valid_hex(body["authorId"].as_str().unwrap_or_default(), 32)
+                && matches!(body["state"].as_str(), Some("0" | "1")),
+            "关注请求无效"
+        );
+    } else if op == "relations" {
+        let page = body["page"].as_str().unwrap_or_default();
+        ensure!(
+            matches!(body["kind"].as_str(), Some("following" | "followers"))
+                && (1..=7).contains(&page.len())
+                && !page.starts_with('0')
+                && page.bytes().all(|b| b.is_ascii_digit()),
+            "关注列表或页码无效"
+        );
     } else if op == "saveProfile" {
         check_profile_fields(&body, 20)?;
     }
@@ -309,11 +369,12 @@ fn post(client: &Client<'_>, op: &str, body: &Value) -> Result<(u16, Value)> {
     if client.url == super::endpoint()? {
         super::local::ensure_running()?;
     }
-    let (mut cmd, _ca) = client.curl(
-        "POST",
-        RESPONSE_LIMIT,
-        if op == "logout" { "8" } else { "30" },
-    )?;
+    let limit = if op == "relations" {
+        1 << 20
+    } else {
+        RESPONSE_LIMIT
+    };
+    let (mut cmd, _ca) = client.curl("POST", limit, if op == "logout" { "8" } else { "30" })?;
     let mut child = cmd
         .args([
             "--header",
@@ -346,9 +407,9 @@ fn post(client: &Client<'_>, op: &str, body: &Value) -> Result<(u16, Value)> {
             .stdout
             .take()
             .context("网络组件不可用")?
-            .take(RESPONSE_LIMIT + 1)
+            .take(limit + 1)
             .read_to_end(&mut response)?;
-        ensure!(response.len() as u64 <= RESPONSE_LIMIT, "账号响应过大");
+        ensure!(response.len() as u64 <= limit, "账号响应过大");
         Ok(())
     })();
     if let Err(e) = transfer {
@@ -423,7 +484,10 @@ pub(super) fn request(profile: &Path, url: &str, params: &Value) -> Result<Value
     if verifying {
         return verification_reply(op, &value);
     }
-    if matches!(op, "profile" | "saveProfile") {
+    if op == "relations" {
+        return relations_reply(&body, &value);
+    }
+    if matches!(op, "profile" | "saveProfile" | "follow") {
         return profile_reply(&body, &value);
     }
     let mut result = json!({"account":null});
@@ -626,6 +690,41 @@ mod tests {
         bytes.resize(36_844, 0);
         bytes.extend([0xff, 0xd9]);
         format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes))
+    }
+
+    #[test]
+    fn follow_and_relation_payloads_are_bounded_and_private() -> Result<()> {
+        let id = "a".repeat(32);
+        let member = json!({"authorId":id,"nickname":"作者","avatar":"","signature":"",
+                           "isFollowing":true,"username":"private"});
+        let body = payload(
+            "relations",
+            &json!({"kind":"followers","page":"2","authorId":id}),
+            "",
+        )?;
+        assert!(body.get("authorId").is_none());
+        let reply = json!({"items":[member],"page":2,"pageSize":12,"total":13});
+        assert!(relations_reply(&body, &reply)?["items"][0]
+            .get("username")
+            .is_none());
+        for p in ["", "0", "01", "1.5", "10000000", "-1"] {
+            assert!(payload("relations", &json!({"kind":"following","page":p}), "").is_err());
+        }
+        let follow = payload("follow", &json!({"authorId":id,"state":"1"}), "")?;
+        assert!(payload("follow", &json!({"authorId":id,"state":true}), "").is_err());
+        let mut info = member.clone();
+        for k in ["works", "hearts", "downloads", "following", "followers"] {
+            info[k] = json!(0);
+        }
+        info["own"] = json!(false);
+        info["canFollow"] = json!(true);
+        assert_eq!(
+            profile_reply(&follow, &json!({"profile":info}))?["profile"]["isFollowing"],
+            true
+        );
+        info["isFollowing"] = json!(false);
+        assert!(profile_reply(&follow, &json!({"profile":info})).is_err());
+        Ok(())
     }
 
     #[test]

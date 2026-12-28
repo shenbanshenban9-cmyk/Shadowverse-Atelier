@@ -347,6 +347,32 @@ body.home button.ws-launch{
 :host .profile-body>.portrait{align-self:start;width:clamp(106px,10vw,138px);font-size:46px;margin-top:-68px;box-shadow:0 0 0 5px #fff,0 5px 14px #0c26601c}
 :host .profile-copy h1{font-size:clamp(26px,2.35vw,38px);line-height:1.22;letter-spacing:0;overflow-wrap:anywhere}
 :host .profile-copy p{color:#52627f;font-size:15px;margin-top:7px;line-height:1.65;overflow-wrap:anywhere}
+:host .social-counts{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;margin-top:6px;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+:host .social-counts b{color:#192644;font-size:16px}
+:host .social-counts button{min-height:36px;padding:0;gap:5px;background:none;border-color:transparent;font-weight:500}
+:host .social-counts button svg{width:14px;height:14px;transform:rotate(180deg)}
+:host .social-counts button:hover b{color:inherit}
+:host .people{max-width:848px;margin-inline:auto}
+:host .people-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+:host .people-head .tabs{width:auto;gap:18px;margin-bottom:0}
+:host .people-head .refresh{padding:8px;width:42px}
+:host .people-total{color:var(--muted);font-size:14px}
+:host .person{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:12px 0;border-top:1px solid var(--edge)}
+:host .person-open{justify-content:flex-start;gap:14px;padding:5px 6px;background:none;border-color:transparent;text-align:left}
+:host .person-open span{min-width:0}
+:host .person-open b,:host .person-open small{display:block;overflow:hidden;text-overflow:ellipsis}
+:host .person-open small{margin-top:3px;font-weight:400;font-size:14px;color:var(--muted)}
+:host .person-open .portrait{width:48px;font-size:20px}
+:host .person .follow-toggle{min-width:94px;padding:7px 12px;font-size:14px}
+:host .follow-error{display:block;grid-column:1/-1;font-size:14px;color:#a42538;white-space:normal;overflow-wrap:anywhere}
+:host .follow-error:empty{display:none}
+@media(max-width:540px){
+ :host .people-head{gap:7px}
+ :host .people-head .tabs{gap:12px}
+ :host .person-open{gap:8px;padding-inline:0}
+ :host .person-open .portrait{width:38px;font-size:17px}
+ :host .person .follow-toggle{min-width:80px;padding:6px 8px;font-size:13px}
+}
 :host .profile-buttons{position:absolute;top:var(--pad);right:var(--pad);display:flex;gap:8px}
 :host .profile-buttons button{min-height:38px;border:1px solid #ffffff61;border-radius:10px;color:#183981;background:#fff;font-size:14px;padding:7px 13px}
 :host .profile-buttons .profile-settings{color:white;background:#12286845;padding:8px;width:38px}
@@ -451,10 +477,21 @@ body.home button.ws-launch{
 @container(max-width:145px){
 :host .card-badges{flex-wrap:wrap;max-width:75px}
 }
-:host .pages{margin:28px 0;justify-content:center}
+:host .pages{margin:28px 0;justify-content:center;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+:host .page-jump{display:flex;align-items:center;gap:6px}
+:host .page-jump input{width:64px;height:40px;padding:3px 5px;text-align:center;color:#192644}
+:host .page-jump input[aria-invalid=true]{border-color:#a42538}
+:host .page-error{flex-basis:100%;text-align:center;font-size:13px;color:#a42538}
+:host .page-error:empty{display:none}
 :host .choice-paging[hidden]{display:none}
 :host .choice-paging{margin:16px 0;gap:8px}
 :host .choice-paging button,:host .choice-paging select{min-height:36px;padding:6px 10px;font-size:13px}
+:host .choice-paging input{height:36px}
+@media(max-width:540px){
+ :host .pages{gap:6px;font-size:13px}
+ :host .pages button,:host .choice-paging select{padding-inline:8px;min-height:40px}
+ :host .page-jump input{width:52px;height:40px}
+}
 :host .zero{min-height:clamp(310px,43vh,540px);background:linear-gradient(115deg,#f2f6ff 30%,#e2ebff 70%,#c9d9ff)}
 :host .zero h2{font-size:clamp(28px,3.1vw,48px);margin:0 0 26px}
 :host .zero .primary{gap:18px;min-height:44px}
@@ -1076,6 +1113,11 @@ body.home button.ws-launch{
 :host .shell[data-page=list] .tools{margin-bottom:14px}
 :host .shell[data-page=list] .tabs{gap:clamp(16px,2.2vw,34px)}
 :host .shell[data-page=list] .tabs button{font-size:16px;min-height:42px}
+@media(min-width:1081px) and (max-width:1250px){
+ :host .shell[data-page=list] .tools{flex-wrap:wrap}
+ :host .shell[data-page=list] .tabs{width:100%}
+ :host .shell[data-page=list] .tools form{flex:1;min-width:0;width:auto}
+}
 :host .submission-scopes,:host .updates-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%}
 :host .submission-scopes button{background:none;border-color:transparent;color:var(--muted);font-size:14px;padding:6px 13px}
 :host .submission-scopes [aria-pressed=true]{background:var(--tint);color:var(--primary)}

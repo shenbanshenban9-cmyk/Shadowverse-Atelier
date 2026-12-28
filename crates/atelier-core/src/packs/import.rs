@@ -496,6 +496,42 @@ fn open_archive(path: &Path, scratch: &Path) -> Result<Archive> {
     Ok(ZipArchive::new(file)?)
 }
 
+// Stage the full original archives, including voice, field and header rows.
+// Deliberately drop each transaction without committing to the game.
+#[cfg(test)]
+#[test]
+#[ignore = "requires game assets and two external single-card archives"]
+fn legacy_full_card_archives_stage_without_extending_to_other_prints() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let game = PathBuf::from(std::env::var("ATELIER_FOIL_GAME")?);
+    let key = fs::read(std::env::var("ATELIER_FOIL_KEY")?)?;
+    let ctx = AtelierContext::open(tmp.path().join("data"), key)?.reader(&game)?;
+    for owner in ["10474120", "10874110"] {
+        let path = PathBuf::from(std::env::var(format!("ATELIER_FACE_{owner}"))?);
+        let mut zip = open_archive(&path, tmp.path())?;
+        let mut batch = Import {
+            ctx: &ctx,
+            tx: Transaction::new(tmp.path()),
+            owners: BTreeSet::new(),
+            written: BTreeMap::new(),
+            cross: false,
+        };
+        batch.manifest(&mut zip, &[owner.to_owned()].into(), &mut |_, _| {})?;
+        batch.sync_layers()?;
+        batch.sync_foils()?;
+        for suffix in [0, 1, 3] {
+            let name = format!("{TEXTURES}{owner}{suffix}");
+            let path = &asset(&ctx, &name)?.path;
+            assert_eq!(batch.tx.contains(path), suffix != 3);
+            if suffix == 1 {
+                let image = unpack(&ctx, &name, &batch.tx.current(path)?)?;
+                assert!(texture(&ctx, &name, &image, false)?.rgba()?.width() > 0);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn import_scope(mut scope: PackScope) -> PackScope {
     if !scope.homes && !scope.cards && !scope.stages {
         scope = PackScope {

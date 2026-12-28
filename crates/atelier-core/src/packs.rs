@@ -233,10 +233,11 @@ fn owner_records(
                     {
                         backup = baseline.clone().or(backup);
                     }
-                } else {
-                    backup = backup.or_else(|| legacy_master(ctx, &owner));
-                    if backup.is_some() {
-                        backup = baseline.clone().or(backup);
+                } else if let Some(current) = baseline {
+                    // An old master can identify a previously edited card, but
+                    // must never be used as the new game's name/crop baseline.
+                    if backup.is_some() || legacy_master(ctx, &owner).is_some() {
+                        backup = Some(current.clone());
                     }
                 }
             }

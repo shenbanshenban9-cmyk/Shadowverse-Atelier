@@ -225,6 +225,7 @@ window.cardWorkshop = (() => {
       <section><h2>个人主页与作品</h2>
         <p>昵称、你选择的头像与签名、审核通过的投稿及评论可被其他用户看到。投稿时会上传所选模组、预览和作品说明，请勿夹带个人信息。</p>
         <p>工坊记录收藏、点赞和下载计数，用于显示互动和统计。举报、审核及管理记录用于处理违规和申诉。</p>
+        <p>关注作者后，工坊会保存关注关系，在「已关注」中展示对方的公开作品。主页会显示关注数和粉丝数，只有本人可查看自己的名单。对方会在粉丝列表看到你。可在对方主页或自己的关注列表取消关注，注销账号时会清除与该账号有关的关注关系。</p>
       </section>`+overseasNotice+`
       <section><h2>管理与保留</h2>
         <p>在个人主页可修改资料，账号设置中可修改密码、退出登录或自助注销。我们在提供服务期间保留必要的账号信息。注销后会删除账号资料、解除邮箱绑定、终止各设备登录、下架作品并清理评论正文与互动。</p>
@@ -254,6 +255,7 @@ window.cardWorkshop = (() => {
         <section>
           <h2>三、使用须知</h2>
           <ul>
+            <li>在作者主页关注后，可在「已关注」查看其公开作品。在自己的主页点关注数或粉丝数即可查看名单，也可以从关注列表取消关注。</li>
             <li>下载的模组会自动尝试适配当前平台及区服，部分资源可能存在兼容性问题。</li>
             <li>请在使用模组前<strong>妥善备份原始游戏资源</strong>。</li>
             <li>游戏版本更新可能导致部分模组失效，请及时检查模组的适用性。</li>
@@ -544,7 +546,7 @@ window.cardWorkshop = (() => {
       return updateCheck;
     }
     let account,accountBack,accountExpired,identityVersion=0,authorPage=null;
-    let myProfile=null,profileEditor=null,firstPage=null;
+    let myProfile=null,profileEditor=null,firstPage=null,followTask=null;
     let operations,receivedAt,operationsTimer;
     const expandedNotices=new Set();
     const submissionStatus='<div id="submission-status" role="status" hidden></div>';
@@ -618,6 +620,7 @@ window.cardWorkshop = (() => {
         else if(editing.fromList)showList(true);
         else detail(editing.row);
       }
+      else if(view==='relations')leaveRelations();
       else if(view==='list'&&authorPage)leaveAuthor();
       else dialog.close();
       return true;
@@ -663,7 +666,7 @@ window.cardWorkshop = (() => {
       paintDetail=null;
       stopVoice?.();
       closeZoom?.();drawerClose?.();clearTimeout(searchJob);
-      const depth={login:0,list:0,choose:1,detail:1,compose:2};
+      const depth={login:0,list:0,relations:1,choose:1,detail:1,compose:2};
       const travel=shell.clientWidth<600?10:20;
       const dx=!view?0:depth[kind]>depth[view]?travel:-travel*.8;
       const changed=view!==kind;
@@ -844,9 +847,9 @@ window.cardWorkshop = (() => {
       showList();
     }
     async function call(action,params,onProgress){
-      if(action!=='account'&&!account)throw Error('请先登录工坊账号');
+      const protectedAction=action!=='account'||['profile','saveProfile','deleteAccount','follow','relations'].includes(params?.op);
+      if(protectedAction&&!account)throw Error('请先登录工坊账号');
       const owner=identityVersion;
-      const protectedAction=action!=='account'||['profile','saveProfile','deleteAccount'].includes(params?.op);
       try{
         const result=await nativeCall(action,params,onProgress);
         if(protectedAction&&owner!==identityVersion)throw Error('登录状态已变化');
@@ -873,6 +876,7 @@ window.cardWorkshop = (() => {
       account=next;
       if(changed){
         myProfile=null;
+        followTask=null;
         identityVersion++;
         invalidateUpdates();checkGeneration++;updateCheck=null;installed=new Map();available=new Map();incomplete=new Set();
         data=null;cache.clear();loads.clear();heartRequests.clear();
@@ -978,7 +982,7 @@ window.cardWorkshop = (() => {
             policyLinks+'<div class="account-end">'+action('logout','退出登录')+action('deleteAccount','注销账号','text danger')+'</div>';
         }
         if(mode==='deleteAccount')return '<section class="delete-summary"><strong>永久注销 @'+safe(account.username)+'</strong>'+
-          '<p>所有设备会退出登录。账号资料和邮箱绑定将删除，投稿会下架，评论正文、点赞和收藏将清理。注销后无法恢复。</p></section>'+
+          '<p>所有设备会退出登录。账号资料和邮箱绑定将删除，投稿会下架，评论正文、点赞、收藏及关注关系将清理。注销后无法恢复。</p></section>'+
           '<p>本机模组、备份和他人已下载的副本会保留。匿名回复结构、必要的审核记录和历史备份可能继续保留。</p>'+
           field('password','当前密码','输入密码验证身份','password','','current-password')+
           '<label class="account-check"><input type="checkbox" name="deleteConfirmed" required><span>我了解上述影响，确认永久注销这个账号</span></label>';
@@ -1310,6 +1314,51 @@ window.cardWorkshop = (() => {
     }
     const waiting = text => '<div class="empty" role="status"><i></i>'+safe(text)+'</div>';
     const empty = (title,action='') => '<div class="empty" role="status"><strong>'+safe(title)+'</strong>'+action+'</div>';
+    // The service accepts up to seven decimal digits for either remote list.
+    const remotePages=(total,size)=>Math.min(9999999,Math.max(1,Math.ceil(total/size)));
+    function pageControls(choice=false){
+      return (choice?'<div class="pages choice-paging" hidden>':'<div class="pages">')+
+        '<button type="button" class="earlier'+(choice?' prev-choice':'')+'">上一页</button>'+
+        (choice?'<select aria-label="选择卡牌页码"></select>':'<span class="page-position"></span>')+
+        '<button type="button" class="later'+(choice?' next-choice':'')+'">下一页</button>'+
+        '<div class="page-jump"><input type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="输入页码" placeholder="页码">'+
+        '<button type="button">跳转</button></div><span class="page-error" role="alert"></span></div>';
+    }
+    function bindPages(el,current,pages,go){
+      const prev=el.querySelector('.earlier'),next=el.querySelector('.later');
+      prev.disabled=current<=1;next.disabled=current>=pages;
+      prev.onclick=()=>go(current-1);next.onclick=()=>go(current+1);
+      const select=el.querySelector('select');
+      if(select){
+        if(select.options.length!==pages)
+          select.replaceChildren(...Array.from({length:pages},(_,i)=>new Option((i+1)+' / '+pages,i)));
+        select.selectedIndex=current-1;
+        select.onchange=()=>go(select.selectedIndex+1);
+      }else el.querySelector('.page-position').textContent=current+' / '+pages;
+      const input=el.querySelector('input'),error=el.querySelector('.page-error');
+      input.value='';
+      const clear=()=>{error.textContent='';input.removeAttribute('aria-invalid')};
+      input.oninput=clear;
+      clear();
+      const jump=()=>{
+        const value=input.value.trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
+        const n=Number(value);
+        if(!/^[0-9]+$/.test(value)||!Number.isSafeInteger(n)||n<1||n>pages){
+          error.textContent='请输入 1 到 '+pages+' 之间的整数页码';
+          input.setAttribute('aria-invalid','true');
+          input.focus();input.select();
+          return;
+        }
+        clear();
+        if(n!==current)go(n);
+        else input.value='';
+      };
+      el.querySelector('.page-jump button').onclick=jump;
+      input.onkeydown=e=>{
+        if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+        e.preventDefault();e.stopPropagation();jump();
+      };
+    }
     const field = placeholder => '<label class="find">'+searchIcon+'<input type="search" aria-label="'+placeholder+'" placeholder="'+placeholder+'" maxlength="100"></label>';
     function renderArt(node,url) {
       if (!url) { node.innerHTML=emptyArt; return; }
@@ -1623,6 +1672,125 @@ window.cardWorkshop = (() => {
           (authorId?p.authorId!==authorId:p.own!==true))throw Error('无法读取个人资料，请刷新重试');
       return p;
     }
+    const relationLabels={following:'关注',followers:'粉丝'};
+    const validCount=n=>Number.isSafeInteger(n)&&n>=0;
+    function hasRelations(p){
+      return validCount(p?.following)&&validCount(p.followers)&&
+        typeof p.isFollowing==='boolean'&&typeof p.canFollow==='boolean';
+    }
+    function socialCounts(p){
+      if(!hasRelations(p))return '';
+      return '<div class="social-counts">'+Object.entries(relationLabels).map(([kind,label])=>{
+        const content='<b title="'+p[kind]+'">'+countLabel(p[kind])+'</b> '+label;
+        return p.own?'<button type="button" data-relations="'+kind+'">'+content+arrow+'</button>':
+          '<span>'+content+'</span>';
+      }).join('')+'</div>';
+    }
+    function followButton(p){
+      const label=p.isFollowing?'取消关注':'关注';
+      return '<button type="button" class="follow-toggle'+(p.isFollowing?'':' primary')+'" aria-pressed="'+p.isFollowing+
+        '" aria-label="'+label+' '+safe(p.nickname)+'"'+(followTask?' disabled':'')+'>'+
+        (p.isFollowing?'':glyph('M5 12h14M12 5v14'))+label+'</button>';
+    }
+    // Serialize mutations and any navigation that needs to read their result.
+    // A network error leaves the previous state visible, never a guessed toggle.
+    async function toggleFollow(p,button){
+      if(!account||followTask||!button.isConnected||p.own||p.authorId===authorPage?.relations?.owner)return;
+      const id=token,owner=identityVersion,state=!p.isFollowing;
+      for(const b of main.querySelectorAll('.follow-toggle'))b.disabled=true;
+      button.setAttribute('aria-busy','true');
+      const problemBox=button.closest('.person,.author-heading').querySelector('.follow-error');
+      problemBox.textContent='';
+      const request=call('account',{op:'follow',authorId:p.authorId,state:state?'1':'0'});
+      followTask=request;
+      let fresh;
+      try{
+        const {profile}=await request;
+        if(!hasRelations(profile)||profile.authorId!==p.authorId||profile.own||!profile.nickname||profile.isFollowing!==state)
+          throw Error('关注状态未同步，请刷新后再试');
+        fresh=profile;
+      }catch(err){
+        if(id===token&&owner===identityVersion)problemBox.textContent=problem(err);
+      }finally{
+        if(followTask===request){
+          followTask=null;
+          for(const b of main.querySelectorAll('.follow-toggle'))b.disabled=false;
+          button.removeAttribute('aria-busy');
+        }
+      }
+      if(!fresh||owner!==identityVersion||!dialog.open)return;
+      for(let a=authorPage;a;a=a.previous.parent){
+        if(a.id===p.authorId)a.profile=fresh;
+        else if(a.profile?.own)a.profile=null;
+      }
+      if(id!==token)return;
+      if(view==='relations')showRelations(shell.scrollTop);
+      else if(view==='list'&&authorPage?.id===p.authorId){
+        renderProfile(fresh);
+        $('.follow-toggle')?.focus({preventScroll:true});
+      }
+    }
+    function openRelations(kind){
+      if(!authorPage?.profile?.own||!account||busy)return;
+      authorPage.relations={owner:authorPage.id,kind,page:1,backTop:shell.scrollTop};
+      showRelations();
+    }
+    function leaveRelations(){
+      if(!authorPage?.relations)return;
+      listTop=authorPage.relations.backTop;
+      authorPage.relations=null;
+      authorPage.profile=null;
+      showList(true);
+    }
+    async function showRelations(top=0){
+      const state=authorPage?.relations;
+      if(!account||!state)return;
+      const {kind,page:n}=state;
+      const id=page('relations','<div class="crumb"><button type="button" class="text relations-back">返回个人主页</button><span>/</span>我的'+relationLabels[kind]+'</div>'+
+        '<section class="panel people"><div class="people-head"><div class="tabs">'+
+        Object.entries(relationLabels).map(([key,label])=>'<button type="button" data-people="'+key+'" aria-pressed="'+(kind===key)+'">我的'+label+'</button>').join('')+
+        '</div><span class="people-total" role="status"></span><button type="button" class="refresh" aria-label="刷新名单">'+refreshIcon+'</button></div>'+
+        '<div class="people-content">'+waiting('正在读取名单')+'</div></section>');
+      $('.relations-back').onclick=leaveRelations;
+      $('.refresh').onclick=()=>showRelations(top);
+      const turn=value=>{state.page=value;showRelations()};
+      for(const b of main.querySelectorAll('[data-people]'))b.onclick=()=>{
+        if(kind!==b.dataset.people){state.kind=b.dataset.people;turn(1)}
+      };
+      const target=$('.people-content');
+      try{
+        if(followTask)await followTask.catch(()=>{});
+        if(id!==token)return;
+        const result=await call('account',{op:'relations',kind,page:String(n)});
+        if(id!==token)return;
+        const {items,total,pageSize}=result;
+        if(result.page!==n||pageSize!==12||!validCount(total)||!Array.isArray(items)||items.length>pageSize||
+            items.some(p=>!p||!/^[a-f0-9]{32}$/.test(p.authorId)||p.authorId===state.owner||
+              !p.nickname||typeof p.isFollowing!=='boolean'))
+          throw Error('无法确认名单内容，请刷新或检查工坊服务版本。');
+        const pages=remotePages(total,pageSize);
+        if(n>pages){turn(pages);return}
+        $('.people-total').textContent=total+' 人';
+        if(!items.length){
+          target.innerHTML=empty(kind==='following'?'还没有关注作者':'还没有粉丝');
+          return;
+        }
+        target.innerHTML=items.map(p=>'<div class="person"><button type="button" class="person-open">'+portrait(p)+
+          '<span><b dir="auto">'+safe(p.nickname)+'</b>'+(p.signature?'<small dir="auto">'+safe(p.signature)+'</small>':'')+'</span></button>'+
+          followButton(p)+'<span class="follow-error" role="alert"></span></div>').join('')+(pages>1?pageControls():'');
+        target.querySelectorAll('.person').forEach((el,i)=>{
+          const b=el.querySelector('.follow-toggle');
+          el.querySelector('.person-open').onclick=()=>openAuthor(items[i]);
+          b.onclick=()=>toggleFollow(items[i],b);
+        });
+        if(pages>1)bindPages(target.querySelector('.pages'),n,pages,turn);
+        shell.scrollTop=top;
+      }catch(err){
+        if(id!==token)return;
+        target.innerHTML=empty(problem(err),'<button type="button" class="text retry">重试</button>');
+        $('.retry').onclick=()=>showRelations(top);
+      }
+    }
     function profileHeader(p){
       const metrics=[['works','公开作品'],['hearts','收到红心'],['downloads','下载量']];
       const edit=glyph('M14 5l5 5M4 20l5-1L21 7l-4-4L5 15z');
@@ -1635,12 +1803,13 @@ window.cardWorkshop = (() => {
         '<path fill="currentColor" d="m474 10 6 42 33 8-33 6-6 43-7-43-32-6 32-8zm-173 50 3 12 10 3-10 3-3 12-3-12-10-3 10-3zm332-37 3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/></svg>';
       return '<div class="profile-strip">'+foil+'</div><div class="profile-body">'+
         portrait(p)+'<div class="profile-copy"><h1 dir="auto">'+safe(p.nickname)+'</h1>'+
-        '<p dir="auto">'+safe(p.signature||(p.own?'写一句签名，介绍一下自己吧。':'还没有填写个人签名。'))+'</p></div>'+
+        '<p dir="auto">'+safe(p.signature||(p.own?'写一句签名，介绍一下自己吧。':'还没有填写个人签名。'))+'</p>'+socialCounts(p)+
+        '<span class="follow-error" role="alert"></span></div>'+
         '<dl class="profile-stats">'+metrics.map(([key,label])=>'<div><dt>'+label+'</dt><dd title="'+totalCount(p[key])+'">'+countLabel(p[key])+'</dd></div>').join('')+'</dl></div>'+
         (p.own?'<div class="profile-buttons"><button type="button" class="profile-edit">'+edit+'编辑资料</button>'+
           '<button type="button" class="profile-settings" title="账号设置" aria-label="账号设置">'+
           glyph('M10 2h4l.7 2.5 2 .9 2.4-1.2 2.5 3.9-2 1.9v4l2 1.9-2.5 3.9-2.4-1.2-2 .9L14 22h-4l-.7-2.5-2-.9-2.4 1.2-2.5-3.9 2-1.9v-4l-2-1.9 2.5-3.9 2.4 1.2 2-.9z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0')+
-          '</button></div>':'');
+          '</button></div>':hasRelations(p)&&(p.canFollow||p.isFollowing)?'<div class="profile-buttons">'+followButton(p)+'</div>':'');
     }
     function renderProfile(p){
       const heading=$('.author-heading');
@@ -1650,6 +1819,10 @@ window.cardWorkshop = (() => {
         myProfile=p;
         $('.profile-edit').onclick=()=>editProfile(p);
         $('.profile-settings').onclick=()=>openAccount();
+        for(const b of heading.querySelectorAll('[data-relations]'))b.onclick=()=>openRelations(b.dataset.relations);
+      }else{
+        const b=heading.querySelector('.follow-toggle');
+        if(b)b.onclick=()=>toggleFollow(p,b);
       }
     }
     function editProfile(profile){
@@ -1762,7 +1935,8 @@ window.cardWorkshop = (() => {
       Object.assign(filters,saved.filters);
       selectedFilters=saved.selectedFilters;workKind=saved.workKind;
       data=null;listTop=saved.top;
-      if(saved.detail){
+      if(authorPage?.relations)showRelations(saved.top);
+      else if(saved.detail){
         detail(saved.detail);
         shell.scrollTop=saved.scroll;
       }else showList(true);
@@ -1771,6 +1945,7 @@ window.cardWorkshop = (() => {
       const request={...filters,mine:['published','queue'].includes(filters.scope)};
       if(authorPage)request.authorId=authorPage.id;
       if(filters.scope==='favorites')request.favorites=true;
+      if(filters.scope==='following'&&!authorPage)request.following=true;
       if(filters.scope==='updates'){
         await refreshVersions();
         if(!available.size){
@@ -1799,6 +1974,7 @@ window.cardWorkshop = (() => {
       const initial=filters.scope||authorPage?null:firstPage;firstPage=null;
       if(!window.mobileMods)Object.assign(request,tileHints());
       const result=initial||await call('list',request);
+      if(request.following&&result.following!==true)throw Error('当前工坊服务暂不支持「已关注」，请等待服务端更新。');
       if(result.moderation!==1)throw Error('作品库尚未启用审核，请重启新版测试服务。');
       if(request.workIds&&result.items?.some(row=>!request.workIds.includes(row.id)))
         throw Error('更新列表有变动，请重新检查。');
@@ -1819,12 +1995,12 @@ window.cardWorkshop = (() => {
       const count=facetsCount(selectedFilters)+Number(!!filters.platform)+Number(!!filters.server);
       const creator=['published','queue'].includes(filters.scope);
       const heading=authorPage?
-        '<div class="crumb"><button type="button" class="text author-back">返回'+(authorPage.previous.detail?'作品详情':'作品列表')+'</button><span>/</span>个人主页</div>'+
+        '<div class="crumb"><button type="button" class="text author-back">返回'+(authorPage.previous.parent?.relations?'名单':authorPage.previous.detail?'作品详情':'作品列表')+'</button><span>/</span>个人主页</div>'+
         '<section class="author-heading" aria-label="个人资料"></section><div class="tools profile-tools"><h2>公开作品</h2>':
         '<div class="heading"><h1>卡牌创意工坊</h1><div class="account-actions">'+
         '<button class="account-entry"></button><button class="primary publish" data-submission>'+glyph('M5 12h14M12 5v14')+'发布模组</button></div></div>'+
         submissionStatus+'<section class="workshop-news" aria-label="工坊公告" hidden></section>'+
-        '<div class="tools"><div class="tabs"><button data-tab="all">发现作品</button><button data-tab="favorites">我的收藏</button>'+
+        '<div class="tools"><div class="tabs"><button data-tab="all">发现作品</button><button data-tab="following">已关注</button><button data-tab="favorites">我的收藏</button>'+
         '<button data-tab="updates">可更新<span class="update-count" aria-live="polite">'+(available.size?countLabel(available.size):'')+'</span></button>'+
         '<button data-tab="creator">我的投稿</button></div>';
       const id=page('list',heading+
@@ -1838,7 +2014,7 @@ window.cardWorkshop = (() => {
       paintOperations();
       if(authorPage){
         $('.author-back').onclick=leaveAuthor;
-        if(authorPage.profile)renderProfile(authorPage.profile);
+        if(authorPage.profile&&!followTask)renderProfile(authorPage.profile);
         else $('.author-heading').innerHTML=waiting('正在读取个人资料');
         if(!restore)enter($('.author-heading'),0,6);
       }else $('.account-entry').onclick=()=>openAuthor();
@@ -1846,7 +2022,7 @@ window.cardWorkshop = (() => {
       const results=$('.results');
       // Keep the thumb, focus and sorting control in place between responses.
       if(!inQueue){
-        results.innerHTML='<section class="gallery" aria-label="'+(authorPage?'作者作品':{published:'我的发布',favorites:'我的收藏',updates:'可更新'}[filters.scope]||'发现作品')+'">'+
+        results.innerHTML='<section class="gallery" aria-label="'+(authorPage?'作者作品':{published:'我的发布',following:'已关注作者的作品',favorites:'我的收藏',updates:'可更新'}[filters.scope]||'发现作品')+'">'+
           '<div class="rail-head"><div class="summary"><span class="work-count" aria-live="polite"></span></div>'+
           '<button class="sort-toggle" aria-expanded="false" aria-haspopup="dialog"></button></div>'+
           '<div class="work-list">'+waiting('正在读取作品')+'</div></section>';
@@ -1878,7 +2054,7 @@ window.cardWorkshop = (() => {
       }
       const reset=()=>{Object.assign(filters,{platform:'',server:'',q:'',page:1});selectedFilters={};showList()};
       for(const b of ui.querySelectorAll('[data-tab]')){
-        const scope={all:'',queue:'queue',mine:'published',creator:'published',favorites:'favorites',updates:'updates'}[b.dataset.tab];
+        const scope={all:'',queue:'queue',mine:'published',creator:'published',following:'following',favorites:'favorites',updates:'updates'}[b.dataset.tab];
         b.setAttribute('aria-pressed',String(b.dataset.tab==='creator'?creator:filters.scope===scope));
         b.onclick=()=>{
           const previous=$('.tabs [aria-pressed=true]');
@@ -1895,6 +2071,7 @@ window.cardWorkshop = (() => {
           filters.scope=scope;filters.page=1;showList();
           const next=$('.tabs [aria-pressed=true]');
           if(!next||!width||!next.offsetWidth)return;
+          if(next.parentElement.scrollWidth>next.parentElement.clientWidth)next.scrollIntoView({block:'nearest',inline:'nearest'});
           next.style.setProperty('--tab-x',(left-next.offsetLeft)+'px');
           next.style.setProperty('--tab-ratio',width/next.offsetWidth);
           next.classList.add('glide');
@@ -1916,7 +2093,7 @@ window.cardWorkshop = (() => {
         info=null;filters.q=input.value.trim();refreshVersions(true).catch(()=>{});showList();
       };
       function exhibit(rows,total){
-        const pages=Math.ceil(total/20);
+        const pages=remotePages(total,20);
         const hasFilter=count||filters.q;
         if(filters.scope==='updates'){
           const head=$('.updates-head'),message=head.querySelector('span');
@@ -1936,6 +2113,11 @@ window.cardWorkshop = (() => {
         }
         if(!inQueue)$('.work-count').textContent=total+' 件';
         if(!rows.length){
+          if(!hasFilter&&!workKind&&filters.scope==='following'){
+            list.innerHTML=empty('暂无已关注作者的作品','<button class="text discover">去发现作品</button>');
+            $('.discover').onclick=()=>$('[data-tab=all]').click();
+            return;
+          }
           if(!hasFilter&&!workKind&&['favorites','updates'].includes(filters.scope)){
             list.innerHTML=empty(filters.scope==='favorites'?'点亮作品的红心即可收藏':incomplete.size?'部分作品缺少增量清单，请稍后刷新':'暂无可更新的模组');
             return;
@@ -1950,7 +2132,7 @@ window.cardWorkshop = (() => {
           if(!hasFilter)decorate($('.fan'));
           return;
         }
-        const paging=pages>1?'<div class="pages"><button class="earlier">上一页</button>'+filters.page+' / '+pages+'<button class="later">下一页</button></div>':'';
+        const paging=pages>1?pageControls():'';
         if(inQueue){
           const summary='<div class="summary"><h2>审核进度</h2><span>'+total+' 件</span>'+
             (hasFilter?'<button class="text reset">清除筛选 ×</button>':'')+'</div>';
@@ -1989,11 +2171,7 @@ window.cardWorkshop = (() => {
         }
         if(!restore)enter(list.firstElementChild,0,9);
         if(inQueue&&hasFilter)$('.reset').onclick=reset;
-        if(pages>1){
-          $('.earlier').disabled=filters.page===1;$('.later').disabled=filters.page>=pages;
-          $('.earlier').onclick=()=>{filters.page--;showList()};
-          $('.later').onclick=()=>{filters.page++;showList()};
-        }
+        if(pages>1)bindPages(list.querySelector('.pages'),filters.page,pages,n=>{filters.page=n;showList()});
         if(inQueue||filters.scope==='updates'){
           lazyArt(rows,id);
           if(restore)shell.scrollTop=listTop;
@@ -2047,14 +2225,15 @@ window.cardWorkshop = (() => {
         }
         try{
           await identify();
+          if(followTask)await followTask.catch(()=>{});
           if(id!==token||n!==requestNo)return;
           if(authorPage){
             if(!authorPage.profile){
               const p=await loadProfile(authorPage.id);
               if(id!==token||n!==requestNo)return;
               authorPage.profile=p;
-              renderProfile(p);
             }
+            if(!$('.profile-body'))renderProfile(authorPage.profile);
             authorPage.id=authorPage.profile.authorId;
           }
           const reused=allowCache&&data;
@@ -2077,7 +2256,11 @@ window.cardWorkshop = (() => {
           }
           if(!updateCheck)refreshVersions().catch(()=>{});
           data=result;
-          if(!result.items.length&&filters.page>1){filters.page=1;showList();return}
+          if(!result.items.length&&filters.page>1){
+            const last=remotePages(result.total,20);
+            filters.page=last<filters.page?last:1;
+            showList();return;
+          }
           observer?.disconnect();
           exhibit(result.items,result.total);
           syncSubmissionButtons();
@@ -3302,7 +3485,7 @@ window.cardWorkshop = (() => {
       if(paused()){showList(true);return}
       if(!restore)choicePage=0;
       const pageSize=48;
-      const paging='<div class="pages choice-paging" hidden><button class="prev-choice">上一页</button><select aria-label="选择卡牌页码"></select><button class="next-choice">下一页</button></div>';
+      const paging=pageControls(true);
       const count=facetsCount(localFilters);
       const packLabel=()=>multi?'取消多选':layers+'多选发布整合包';
       const id=page('choose','<div class="heading"><h1>'+(updatingBundle?'更新整合包':'选择卡牌')+'</h1><span class="total"></span></div>'+
@@ -3371,12 +3554,6 @@ window.cardWorkshop = (() => {
           $('.choice-paging select').focus({preventScroll:true});
           shell.scrollTop=0;
         }
-        for(const p of pagers){
-          p.firstChild.onclick=()=>turn(choicePage-1);
-          p.lastChild.onclick=()=>turn(choicePage+1);
-          const select=p.querySelector('select');
-          select.onchange=()=>turn(select.selectedIndex);
-        }
         function draw(){
           keyword=input.value;
           const matches=localMatches(localFilters,keyword);
@@ -3385,12 +3562,7 @@ window.cardWorkshop = (() => {
           for(const p of pagers){
             p.hidden=pages<2;
             if(p.hidden)continue;
-            const select=p.querySelector('select');
-            if(select.options.length!==pages)
-              select.replaceChildren(...Array.from({length:pages},(_,i)=>new Option((i+1)+' / '+pages,i)));
-            select.selectedIndex=choicePage;
-            p.firstChild.disabled=!choicePage;
-            p.lastChild.disabled=choicePage===pages-1;
+            bindPages(p,choicePage+1,pages,n=>turn(n-1));
           }
           const current=matches.slice(choicePage*pageSize,(choicePage+1)*pageSize);
           $('.total').textContent=matches.length+' 张';

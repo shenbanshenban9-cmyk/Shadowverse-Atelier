@@ -2,14 +2,10 @@
 // bridge mocks. All interface actions go through the DOM. No real profiles are used.
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {spawnSync}=require('node:child_process');
-const chrome=process.env.CHROME_BIN||(process.platform==='win32'&&process.env.ProgramFiles
- ?path.join(process.env.ProgramFiles,'Google/Chrome/Application/chrome.exe'):'google-chrome');
-const root=path.resolve(__dirname,'..');
-const read=name=>fs.readFileSync(path.join(root,'desktop_app',name),'utf8');
-// Optionally point ATELIER_ANDROID_REPO at a separate Android source checkout.
-const mobileRepo=process.env.ATELIER_ANDROID_REPO;
-const android=name=>fs.readFileSync(path.join(mobileRepo,'android_app/assets',name),'utf8');
-if(!mobileRepo)console.log('SKIP Android layouts (set ATELIER_ANDROID_REPO to enable)');
+const chrome=process.env.CHROME_BIN||'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const root=path.resolve(__dirname,'../..');
+const read=name=>fs.readFileSync(path.join(root,'rewrite-v1.2/desktop_app',name),'utf8');
+const android=name=>fs.readFileSync(path.join(root,'android_app/assets',name),'utf8');
 
 async function exercise(width){
  const mobile=width<1000,region=mobile?'global':'cn',profile=mobile?'user10-global-':region;
@@ -260,6 +256,35 @@ async function exercise(width){
   bulk.push({key,bytes:i,backup:i,versions:0});
  }
  await modShelf.open(false,true);
+ const type=(input,text,event='input')=>{
+  input.value=text;
+  input.dispatchEvent(new Event(event));
+ };
+ const jump=(pager,text,mode='click')=>{
+  const input=pager.querySelector('input[inputmode=numeric]');
+  check(input&&input.enterKeyHint==='go','numeric jump field unavailable');
+  type(input,text);
+  if(mode==='click')click(pager.querySelector('.ms-jump button,[data-do=jump]'));
+  else input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:mode==='ime',bubbles:true,cancelable:true}));
+  return input;
+ };
+ const [top,bottom]=all('.ms-pages');
+ fits('.ms-pages');
+ const current=()=>all('.ms-pages select').map(s=>s.selectedIndex+1).join();
+ for(const text of ['','0','-1','1.5','1e1','43','42abc','99999999999999999999']){
+  check(jump(top,text).getAttribute('aria-invalid')==='true'&&current()==='1,1','invalid page '+text);
+ }
+ jump(top,'42','ime');check(current()==='1,1','IME committed as Enter');
+ jump(top,' ４２ ','enter');
+ check(current()==='42,42'&&all('.ms-track article').length===36,'jump last page');
+ jump(bottom,'2');
+ check(current()==='2,2'&&all('.ms-track article').length===48,'jump back from footer');
+ type($('.ms-head input'),'测试卡 200000');
+ check(current()==='1,1'&&top.querySelector('select').length===3,'filtered pagination reset');
+ jump(top,'4');check(current()==='1,1','stale page count');
+ jump(bottom,'3');check(current()==='3,3'&&all('.ms-track article').length===3,'filtered last page');
+ type($('.ms-head input'),'20000548');check(top.hidden&&bottom.hidden,'single page needs no pager');
+ type($('.ms-head input'),'');check(current()==='1,1','reset after search');
  await open('[data-do=groups]');
  await tab('versions');
  const mounted=all('.ml-card-index').length;
@@ -274,15 +299,25 @@ async function exercise(width){
  };
  last();
  check(all('.ml-table tbody tr').length===35,'space last page');
+ const space=$(library+' .ml-pages');
+ fits('.ml-pages');
+ jump(space,'1','enter');check(all('.ml-table tbody tr').length===48,'typed stats first page');
+ jump(space,'42');check(all('.ml-table tbody tr').length===35,'typed stats last page');
  const select=$(library+' select[aria-label="空间排序"]');
  select.value='backup';select.dispatchEvent(new Event('change'));
  check(first()===item(b).name&&all('.ml-table tbody tr').length===48,'sort across all pages');
  await tab('versions');
- last();
+ jump($(library+' .ml-pages'),'42','enter');
  check(all('.ml-card-index').length===36&&$(library+' section').textContent.includes('20002000'),'version last page');
  const query=$(library+' input[type=search]');
  query.value='20000548';query.dispatchEvent(new Event('input'));
  check(all('.ml-card-index').length===1&&$('.ml-card-index').textContent.includes(query.value),'version global search');
+ check($(library+' .ml-pages').hidden,'version search page reset');
+ for(let i=1;i<=49;i++)archive(a,'测试版本 '+i);
+ type(query,a);click('.ml-card-index');await ready();
+ check(all('.ml-versions article').length===48,'single-card history capped');
+ jump($(library+' .ml-pages'),'2');
+ check(all('.ml-versions article').length===versions.get(a).length-48,'single-card history jump');
  await close();
  click('[data-do=all]');
  check($('#ms-count').textContent==='已选 2004 项','bulk selection across pages');
@@ -294,21 +329,32 @@ async function exercise(width){
  const changed=calls.slice(begin).filter(x=>x.action==='disable');
  check(changed.map(x=>x.key).join()===[a,b,'20000003'].join(),'stop after current item or conflict skip failed');
  check(item('20000001').enabled&&item('20000002').enabled&&item('20000004').enabled,'unselected batch mutation');
+ await FoilStudio.open({face:image,texture:()=>image,library:()=>({textures:Array.from({length:34},(_,i)=>'tx_foil_sample_'+(i+1))})});
+ const materials=$('.fs-pager');
+ fits('.fs-pager');
+ jump(materials,'3','ime');check($('.fs-pager small').textContent==='1 / 3','material IME');
+ jump(materials,'３','enter');check(all('.fs-grid button').length===2,'material last page');
+ check(jump(materials,'1.5').getAttribute('aria-invalid')==='true'&&all('.fs-grid button').length===2,'invalid material page');
+ jump(materials,'2');check($('.fs-pager small').textContent==='2 / 3','material click');
+ type($('.fs-find input'),'tx_foil_sample_34');
+ check(materials.hidden&&all('.fs-grid button').length===1,'material search resets page');
+ $('.fs-studio').close();
 }
 
 const work=path.join(root,'.work');
 fs.mkdirSync(work,{recursive:true});
 const dir=fs.mkdtempSync(path.join(work,'mod-library-'));
 try{
- const widths=mobileRepo?[390,768,1440]:[1440];
+ const widths=[320,390,768,1440];
  for(const width of widths){
   const mobile=width<1000;
+  const foil=mobile?android:read;
   const template=mobile?android('mods.html'):read('index.html');
   const styles=[mobile?android('mobile.css'):'',read('mods.css'),
-   ...Array.from(template.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi),m=>m[1]),read('workshop.css')];
+   ...Array.from(template.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi),m=>m[1]),read('workshop.css'),foil('foil-studio.css')];
   const html='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';script-src \'unsafe-inline\';style-src \'unsafe-inline\';img-src data:">'+
    '<style>'+styles.join('\n')+'</style><header></header><main></main><script>'+read('workshop.js')+
-   '</script><script>'+read('mods.js')+'</script><script>'+
+   '</script><script>'+read('mods.js')+'</script><script>'+foil('foil-studio.js')+'</script><script>'+
    'const send=v=>parent.postMessage(innerWidth+" "+v,"*");onerror=m=>send("FAIL "+m);onunhandledrejection=e=>send("FAIL "+e.reason);'+
    '('+exercise.toString()+')('+width+').then(()=>send("PASS"),e=>send("FAIL "+e.stack))</script>';
   fs.writeFileSync(path.join(dir,width+'.html'),html);
@@ -324,7 +370,7 @@ try{
  const report=result.stdout.match(/<pre>([\s\S]*?)<\/pre>/)?.[1]||'';
  if(result.status||report.includes('FAIL')||widths.some(w=>!report.includes(w+' PASS')))
   throw Error(report||result.stderr.slice(-500)||'no browser response');
- console.log('PASS mod library: groups, batch, presets, version preview/switch/rollback, 2004 cards and 2003 stats with 48 mounted at '+widths);
+ console.log('PASS mod library: groups, batch, presets, version preview/switch/rollback, 2004 cards, 2003 stats, page input and foil library at '+widths);
 }finally{
  if(path.dirname(dir)===work&&path.basename(dir).startsWith('mod-library-')&&fs.realpathSync(dir)===dir)
   fs.rmSync(dir,{recursive:true,force:true,maxRetries:5});
