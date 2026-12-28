@@ -732,7 +732,7 @@ mod tests {
 
     #[test]
     fn mixed_sources_keep_only_the_last_owner_of_each_installed_part() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let ctx = AtelierContext::open(tmp.path().join("data"), vec![])?;
         let selected = BTreeSet::from(["10734120".to_owned()]);
         let a = "a".repeat(32);
@@ -775,7 +775,7 @@ mod tests {
 
     #[test]
     fn subset_import_does_not_resolve_skipped_members_or_replace_other_parts() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let mut ctx = AtelierContext::open(tmp.path().join("data"), vec![])?;
         ctx.settings.path = tmp.path().join("backup");
         ctx.persistent = Some(tmp.path().join("game"));
@@ -1011,7 +1011,7 @@ mod tests {
 
     #[test]
     fn android_normal_and_foil_become_one_native_field_edit() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let mut ctx = AtelierContext::open(tmp.path().join("data"), vec![])?;
         let path = tmp.path().join("master");
         fs::write(&path, SAMPLE)?;

@@ -201,8 +201,8 @@
     },
     {
       "path": "crates/atelier-core/src/foil/custom.rs",
-      "size": 49871,
-      "sha256": "f329a2c00906fbed1c6cda52361ba3fa56ca6283d7ce8a86793cd5d5365925e8"
+      "size": 49881,
+      "sha256": "79f37f25f9b3b2ee8d41ffa16fa7b37cd8cde6aa62335ce1672e83c30e7544f5"
     },
     {
       "path": "crates/atelier-core/src/foil/face.rs",
@@ -291,8 +291,8 @@
     },
     {
       "path": "crates/atelier-core/src/lib.rs",
-      "size": 718,
-      "sha256": "49a383c13fdc1b7dc08fc9d8fa565f4b257d19e3d008f454dd804c4a2a856eac"
+      "size": 1061,
+      "sha256": "2e8693b676bf8729889149e05b73d38ac70270015c65a83a2439928feedd8315"
     },
     {
       "path": "crates/atelier-core/src/master_edits.rs",
@@ -341,13 +341,13 @@
     },
     {
       "path": "crates/atelier-core/src/packs/library.rs",
-      "size": 22246,
-      "sha256": "daa9917843d2fd397f6003c25c39fe20860810fb1ba7f400f2a6392a136d206f"
+      "size": 22250,
+      "sha256": "160a149210d9968f515153bf949f265f199e3f08de157cd7e4d696f72093f88f"
     },
     {
       "path": "crates/atelier-core/src/packs/stress.rs",
-      "size": 10557,
-      "sha256": "2cbeb20d8ae45c00601a860e132947684ec96f0070d4c1d252f1ccd448c2b588"
+      "size": 10567,
+      "sha256": "646a2daa54fcceeda8730a7dbb0fcc31ee3a36f6389f14498910c51d5b793e7a"
     },
     {
       "path": "crates/atelier-core/src/packs/suspended.rs",
@@ -356,8 +356,8 @@
     },
     {
       "path": "crates/atelier-core/src/packs/workshop_download.rs",
-      "size": 41933,
-      "sha256": "762abc7ffa3835aa67c3ba775b680ea14d92a6a87c279d56194ac902e9172398"
+      "size": 41939,
+      "sha256": "e91816aed0203e9e6fba2cad7b2b00bff4b32e7dcfc12be1c3f4aca7e366d875"
     },
     {
       "path": "crates/atelier-core/src/packs/workshop_export.rs",
@@ -381,8 +381,8 @@
     },
     {
       "path": "crates/atelier-core/src/resource_watch.rs",
-      "size": 4659,
-      "sha256": "5794b6beef16c2aa7925bbe467155964e8867244d8a946ace33da86f76310a7c"
+      "size": 4661,
+      "sha256": "f17b2097abd89537f72ad56b3db70995570f74a61c8ca08b6324f2f133f9c192"
     },
     {
       "path": "crates/atelier-core/src/stages.rs",
@@ -406,8 +406,8 @@
     },
     {
       "path": "crates/atelier-core/src/transaction.rs",
-      "size": 15176,
-      "sha256": "4f38a4c5b6295e6b73cd973197c56eb8debba33f6b66f818171dc4a92fa48c12"
+      "size": 15182,
+      "sha256": "10ea63605825c08fe6f0d3bcb9c150fdb34e4ed49e2d1ae4ee7e1367882c7762"
     },
     {
       "path": "crates/atelier-core/tests/diagnostics.rs",

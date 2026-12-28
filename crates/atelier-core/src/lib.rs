@@ -25,6 +25,16 @@ pub use anyhow::Result;
 /// 两个前端共用的工作区版本。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+// macOS can place TMPDIR under /var, a symlink to /private/var.
+// Resolve only the fixture parent. Links inside fixtures must still be rejected.
+#[cfg(test)]
+fn test_tempdir() -> std::io::Result<tempfile::TempDir> {
+    let root = std::env::temp_dir();
+    #[cfg(unix)]
+    let root = root.canonicalize()?;
+    tempfile::tempdir_in(root)
+}
+
 #[test]
 fn package_identity() {
     assert_eq!(env!("CARGO_PKG_NAME"), "atelier-core");

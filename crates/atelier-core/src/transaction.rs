@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn first_backup_uses_snapshot_and_empty_backup_blocks_publication() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let asset = tmp.path().join("game");
         let backup = tmp.path().join("backup/original");
         fs::write(&asset, b"first")?;
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn corrupted_staging_rolls_back_already_published_file() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let targets = [tmp.path().join("a"), tmp.path().join("b")];
         let mut tx = Transaction::new(tmp.path());
         for path in &targets {
@@ -383,7 +383,7 @@ mod tests {
     #[ignore = "large batch, writes and syncs 512 synthetic files and backup copies"]
     fn large_batch_last_conflict_rolls_back_then_retries() -> Result<()> {
         const N: usize = 512;
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let game = tmp.path().join("game");
         let backup = tmp.path().join("backup");
         let scratch = tmp.path().join("stage");

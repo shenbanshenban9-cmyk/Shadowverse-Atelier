@@ -879,7 +879,7 @@ mod tests {
 
     #[test]
     fn interrupted_editor_restores_only_the_same_art_and_profile() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let open = || AtelierContext::open(tmp.path().into(), vec![]);
         let mut recipe = multiple(8, &[128, 255, 0]);
         recipe["masks"] = json!((0..8).map(painted).collect::<Vec<_>>());
@@ -924,7 +924,7 @@ mod tests {
         mode.push_str(&" ".repeat(RECIPE_BYTES - json.len()));
         assert!(mode.parse::<FoilAction>().is_ok());
         assert!(format!("{mode} ").parse::<FoilAction>().is_err());
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let open = || AtelierContext::open(tmp.path().into(), vec![]);
         presets(
             &open()?,
@@ -954,7 +954,7 @@ mod tests {
         use std::{fs::File, io::Write, path::PathBuf};
         use zip::{write::SimpleFileOptions, ZipWriter};
 
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let game = PathBuf::from(std::env::var("ATELIER_FOIL_GAME")?);
         let key = fs::read(std::env::var("ATELIER_FOIL_KEY")?)?;
         let mut ctx = AtelierContext::open(tmp.path().join("data"), key)?.reader(&game)?;
@@ -1069,7 +1069,7 @@ mod tests {
     #[test]
     #[ignore = "needs ATELIER_FOIL_GAME and ATELIER_FOIL_KEY, reads game resources only"]
     fn native_custom_material_round_trip() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let game = std::path::PathBuf::from(std::env::var("ATELIER_FOIL_GAME")?);
         let key = fs::read(std::env::var("ATELIER_FOIL_KEY")?)?;
         let mut ctx = AtelierContext::open(tmp.path().join("data"), key)?.reader(&game)?;
@@ -1231,7 +1231,7 @@ mod tests {
 
     #[test]
     fn named_presets_survive_reopen_and_reject_stale_edits() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::test_tempdir().unwrap();
         let open = || AtelierContext::open(tmp.path().into(), vec![]).unwrap();
         let list = || {
             serde_json::from_slice::<Value>(&presets(&open(), &json!({"action":"list"})).unwrap())

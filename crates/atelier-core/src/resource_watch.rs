@@ -116,7 +116,7 @@ mod tests {
     use atelier_master::index::Asset;
     #[test]
     fn changed_assets_group_by_mod_and_restore_clears_watch() -> crate::Result<()> {
-        let temp = tempfile::tempdir()?;
+        let temp = crate::test_tempdir()?;
         let mut ctx = AtelierContext::open(temp.path().to_owned(), vec![])?;
         ctx.persistent = Some(temp.path().to_owned());
         for name in ["face", "header"] {
