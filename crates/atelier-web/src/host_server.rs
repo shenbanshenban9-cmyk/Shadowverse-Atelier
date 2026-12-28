@@ -34,6 +34,7 @@ pub struct Server {
     tools: ExternalTools,
     downloads: crate::workshop::Downloads,
     updates: Mutex<backend::updates::Updates>,
+    update_exit: Mutex<Option<tao::event_loop::EventLoopProxy<String>>>,
     link: Mutex<Option<crate::host_link::Session>>,
 }
 
@@ -124,9 +125,18 @@ impl Server {
             tools,
             downloads: Default::default(),
             updates,
+            update_exit: Mutex::new(None),
             link: Mutex::new(None),
         })
     }
+    pub fn enable_install(&self, exit: tao::event_loop::EventLoopProxy<String>) {
+        *self.update_exit.lock().unwrap_or_else(|e| e.into_inner()) = Some(exit);
+    }
+
+    pub fn cancel_program_download(&self) {
+        let _ = backend::updates::Updates::request(&self.updates, json!({"action":"shutdown"}));
+    }
+
     pub fn data(&self) -> PathBuf {
         self.context
             .lock()
@@ -252,10 +262,41 @@ impl Server {
             }
             if endpoint == "pc-update" {
                 ensure!(bytes.len() <= 6 * 1024 * 1024 + 32768, "资源包过大");
+                let install = body["action"] == "install";
+                let _idle = if install {
+                    ensure!(
+                        self.update_exit
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .is_some(),
+                        "此模式不能安装更新"
+                    );
+                    Some(
+                        self.context
+                            .try_lock()
+                            .map_err(|_| anyhow!("正在处理游戏数据，请完成后再安装"))?,
+                    )
+                } else {
+                    None
+                };
                 let result = match backend::updates::Updates::request(&self.updates, body) {
                     Ok(result) => result["status"].clone(),
                     Err(error) => json!({"error":error.to_string()}),
                 };
+                if install && result["transfer"]["state"] == "installing" {
+                    if let Some(exit) = self
+                        .update_exit
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take()
+                    {
+                        // Give the webview the response before normal event-loop shutdown.
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(200));
+                            let _ = exit.send_event("install".into());
+                        });
+                    }
+                }
                 return Ok(("application/json", serde_json::to_vec(&result)?));
             }
             let mut ctx = self.context.lock().unwrap_or_else(|e| e.into_inner());

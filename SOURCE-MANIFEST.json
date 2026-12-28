@@ -801,8 +801,8 @@
     },
     {
       "path": "crates/atelier-web/src/host.rs",
-      "size": 5271,
-      "sha256": "4f9c99f56e285290a0afcb0a18673e7acef6cb8a9465291cee1d51c8e14794d0"
+      "size": 5505,
+      "sha256": "ad2dc51c2d8824cc0aabe059319bf70eb89bab8bcd6880aec5be863ee631d1ed"
     },
     {
       "path": "crates/atelier-web/src/host_instance.rs",
@@ -816,8 +816,8 @@
     },
     {
       "path": "crates/atelier-web/src/host_server.rs",
-      "size": 39930,
-      "sha256": "91c3a9f6f3b32192baaf35c857c3c82f976e18433f736eb9232eb9c94d8bd2e0"
+      "size": 41725,
+      "sha256": "cf9f5c72f4b5392905c6f32af3adc83020536be67a40148ebe82c83a827db80c"
     },
     {
       "path": "crates/atelier-web/src/inbox.rs",
@@ -850,14 +850,19 @@
       "sha256": "03327f84c2d12c89113fd0c47144a65f3b25ab45acf6b8a04ae8d4e964f883d7"
     },
     {
+      "path": "crates/atelier-web/src/program_update.rs",
+      "size": 13938,
+      "sha256": "f33308b63f5317f5bbdb79b90b3403a2ed4c20ac9918508ce89e6ae1cf214378"
+    },
+    {
       "path": "crates/atelier-web/src/settings.rs",
       "size": 956,
       "sha256": "861ff6c7aa0340968e952af876f12a61f6da43ba674f9050b17fe8ba2ff56523"
     },
     {
       "path": "crates/atelier-web/src/updates.rs",
-      "size": 20289,
-      "sha256": "354ef7e60d10f9fc68d8d5d82f2fe3683c048632af50c329f82274ee0c4227fe"
+      "size": 21414,
+      "sha256": "199f99d8550ce497a811e458c774c036da618b0263fb3b626a0d6e7c5ef4983c"
     },
     {
       "path": "crates/atelier-web/src/usb.rs",
@@ -1171,8 +1176,8 @@
     },
     {
       "path": "desktop_app/index.html",
-      "size": 113873,
-      "sha256": "23993ffbc96eb5b50c61d2ed9d73fce7af923515dc7d55e4f43f363716509840"
+      "size": 117866,
+      "sha256": "9b33e49e38cb92385ca5175409616f247d6ed4ebc8ca53f2fd7cf630f0806009"
     },
     {
       "path": "desktop_app/leader_entry.png",
@@ -1351,8 +1356,8 @@
     },
     {
       "path": "docs/release/v1.3.1.md",
-      "size": 893,
-      "sha256": "7a549d60d33b15268dbeef6e2c8846fda1247a076a46c0cda2f0279b73a4ae08"
+      "size": 1055,
+      "sha256": "b95e92dce57062d1a1908c1801f51b110da84439400e412a060f4191f2102893"
     },
     {
       "path": "docs/release/使用说明.md",
@@ -1380,6 +1385,11 @@
       "sha256": "08bdd045520ed877476455d92cf2eb1384082430236ab449cc69bbe7fb994f65"
     },
     {
+      "path": "installer/apply-in-app.ps1",
+      "size": 7102,
+      "sha256": "7e7e34f5ea8729c9b132cf5acdffa49e1298a076d33a17becce4c9396ccfc3a9"
+    },
+    {
       "path": "installer/build_installer.py",
       "size": 4159,
       "sha256": "59baed2c9cf83d573bc64131300a9930a3f8e44c1f5d893f5c21a0aab66fffec"
@@ -1393,6 +1403,11 @@
       "path": "installer/install-ui.ps1",
       "size": 10404,
       "sha256": "5197c13313177c54e44db289b9c2cd15f36ea75fb45464ff958066cd676d5372"
+    },
+    {
+      "path": "installer/test_apply_in_app.py",
+      "size": 8230,
+      "sha256": "fbc891322ebc6d110be7b74b2520ccf665bd42b6f7ff67579389f4cf37323fad"
     },
     {
       "path": "installer/test_installer.py",
@@ -1705,6 +1720,11 @@
       "sha256": "120028110b469e23b344cb7ab7ea86824c48854982effe3b747ce0da32b707f1"
     },
     {
+      "path": "maintenance/test-pc-program-update.cjs",
+      "size": 6631,
+      "sha256": "89dfee805d25c733484b973013077d7068f97840dd6c60e2c28ad11fb3f821c8"
+    },
+    {
       "path": "maintenance/test-preview.py",
       "size": 1953,
       "sha256": "0118675a08881fb05e257523bacddb343db0394a0e028950c455c8f53a4ebf2e"
@@ -1936,8 +1956,8 @@
     },
     {
       "path": "初次使用指南.md",
-      "size": 12409,
-      "sha256": "cee883d4e8e86392c1024b1c2490778a6057be08b888eff4645c361e32e77376"
+      "size": 12719,
+      "sha256": "1db4a5b2725d9760b6a2fb80204f57f4716eb54c3b40e05c39649063551f3e8c"
     },
     {
       "path": "影之工坊v1.1更新日志.md",

@@ -118,10 +118,16 @@ fn verify(packet: &Value, fresh: bool) -> Result<Value> {
     Ok(manifest)
 }
 
+#[path = "program_update.rs"]
+mod program_update;
+
+#[derive(Clone)]
 struct ProgramUpdate {
     version: String,
     url: String,
     notes: String,
+    size: u64,
+    sha256: Option<String>,
 }
 
 pub(crate) struct Updates {
@@ -133,6 +139,7 @@ pub(crate) struct Updates {
     check_ticket: u64,
     launch_checked: bool,
     release: Option<ProgramUpdate>,
+    transfer: program_update::Transfer,
 }
 
 impl Updates {
@@ -186,6 +193,7 @@ impl Updates {
             check_ticket: 0,
             launch_checked: false,
             release: None,
+            transfer: Default::default(),
         }
     }
 
@@ -236,9 +244,10 @@ impl Updates {
         }
         let ticket = {
             let mut local = lock();
-            if auto && local.launch_checked {
+            if (auto && local.launch_checked) || local.transfer.pending() {
                 return local.action(json!({}));
             }
+            local.transfer = Default::default();
             local.launch_checked = true;
             local.check_ticket += 1;
             local.candidate = Value::Null;
@@ -246,7 +255,7 @@ impl Updates {
             local.check_ticket
         };
         let (program, resource) = std::thread::scope(|scope| {
-            let latest = scope.spawn(|| fetch_json(RELEASE_API).and_then(|r| program_release(&r)));
+            let latest = scope.spawn(program_update::latest);
             let packet = fetch_json(URL);
             (
                 latest
@@ -274,8 +283,6 @@ impl Updates {
         }
         let mut result = local.action(json!({}))?;
         result["status"]["issues"] = json!(issues);
-        result["status"]["program"] = json!(local.release.as_ref().map(|r| &r.version));
-        result["status"]["programNotes"] = json!(local.release.as_ref().map(|r| &r.notes));
         Ok(result)
     }
 
@@ -307,14 +314,32 @@ impl Updates {
                 self.save(Value::Object(skipped))?;
             }
             "download" => {
-                let ProgramUpdate { version, url, .. } =
-                    self.release.as_ref().context("请重新检查更新")?;
-                ensure!(req["program"] == version.as_str(), "请重新检查更新");
-                let system = std::env::var_os("SystemRoot").context("找不到 Windows 系统目录")?;
-                Command::new(Path::new(&system).join("explorer.exe"))
-                    .arg(url)
-                    .spawn()
-                    .context("无法打开下载链接")?;
+                let update = self
+                    .release
+                    .as_ref()
+                    .filter(|r| req["program"] == r.version)
+                    .context("请重新检查更新")?;
+                self.transfer.start(update.clone())?;
+            }
+            "cancel" => {
+                ensure!(
+                    self.release
+                        .as_ref()
+                        .is_some_and(|r| req["program"] == r.version),
+                    "请重新检查更新"
+                );
+                self.transfer.cancel()?;
+            }
+            "shutdown" => {
+                self.transfer.cancel()?;
+            }
+            "install" => {
+                let update = self
+                    .release
+                    .as_ref()
+                    .filter(|r| req["program"] == r.version)
+                    .context("请重新检查更新")?;
+                self.transfer.install(update)?;
             }
             "import" => {
                 self.check_ticket += 1;
@@ -359,6 +384,9 @@ impl Updates {
         };
         Ok(json!({
             "status":{
+                "program":self.release.as_ref().map(|r|&r.version),
+                "programNotes":self.release.as_ref().map(|r|&r.notes),
+                "transfer":self.transfer.status(),
                 "version":self.active["sequence"].as_u64().unwrap_or(0),
                 "note":self.active["note"].as_str().unwrap_or(""),
                 "next":next["sequence"],"description":next["note"].as_str().unwrap_or(""),
@@ -400,14 +428,24 @@ fn program_release(release: &Value) -> Result<Option<ProgramUpdate>> {
         return Ok(None);
     }
     let file = format!("Shadowverse-Atelier-v{version}-Windows.zip");
+    let asset = release["assets"]
+        .as_array()
+        .and_then(|files| {
+            files
+                .iter()
+                .find(|a| a["name"] == file && a["state"] == "uploaded")
+        })
+        .context("该版本缺少 Windows 安装包")?;
+    let size = asset["size"].as_u64().context("缺少安装包大小")?;
     ensure!(
-        release["assets"]
-            .as_array()
-            .is_some_and(|files| files.iter().any(|a| a["name"] == file
-                && a["state"] == "uploaded"
-                && a["size"].as_u64().unwrap_or_default() > 0)),
-        "该版本缺少 Windows 安装包"
+        (1..=program_update::LIMIT).contains(&size),
+        "安装包大小无效"
     );
+    let sha256 = asset["digest"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(|s| program_update::digest(s.strip_prefix("sha256:").context("安装包摘要格式无效")?))
+        .transpose()?;
     let notes = release["body"]
         .as_str()
         .unwrap_or_default()
@@ -418,6 +456,8 @@ fn program_release(release: &Value) -> Result<Option<ProgramUpdate>> {
         version: version.to_string(),
         url: format!("https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/releases/download/{tag}/{file}"),
         notes,
+        size,
+        sha256,
     }))
 }
 
@@ -492,6 +532,8 @@ mod tests {
             version: "8.0.0".into(),
             url: "test".into(),
             notes: String::new(),
+            size: 0,
+            sha256: None,
         });
         assert!(updates
             .action(json!({"action":"ignore","program":"8.1.0"}))

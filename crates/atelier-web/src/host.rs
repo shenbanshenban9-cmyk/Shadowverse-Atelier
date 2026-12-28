@@ -45,10 +45,13 @@ fn run() -> Result<()> {
         server.serve();
         return Ok(());
     }
-    let serving = Arc::clone(&server);
-    std::thread::spawn(move || serving.serve());
     let smoke = std::env::args().any(|arg| arg == "--smoke-test");
     let event_loop = EventLoopBuilder::<String>::with_user_event().build();
+    if !smoke {
+        server.enable_install(event_loop.create_proxy());
+    }
+    let serving = Arc::clone(&server);
+    std::thread::spawn(move || serving.serve());
     let proxy = event_loop.create_proxy();
     let deadline = event_loop.create_proxy();
     if smoke {
@@ -119,6 +122,10 @@ fn run() -> Result<()> {
     event_loop.run(move |event, _, control| {
         *control = ControlFlow::Wait;
         if let Event::UserEvent(ref report) = event {
+            if !smoke {
+                *control = ControlFlow::Exit;
+                return;
+            }
             let bytes = if report == "timeout" {
                 b"{\"error\":\"timeout\"}".as_slice()
             } else {
@@ -134,6 +141,7 @@ fn run() -> Result<()> {
                 ..
             }
         ) {
+            server.cancel_program_download();
             *control = ControlFlow::Exit;
         }
     })
