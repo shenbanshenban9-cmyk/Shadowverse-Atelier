@@ -341,8 +341,8 @@
     },
     {
       "path": "crates/atelier-core/src/packs/library.rs",
-      "size": 23811,
-      "sha256": "6e677a97dee852567161e84bf8b1983632455dc98d1a3816ac9807e6d20e4dea"
+      "size": 23787,
+      "sha256": "7c67550918c99bce98fa8ce539aad5b9111806dc5db7bd0539a822b3bd7196d4"
     },
     {
       "path": "crates/atelier-core/src/packs/stress.rs",

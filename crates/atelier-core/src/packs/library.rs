@@ -206,10 +206,9 @@ fn save_active(
             if row["automatic"] == automatic
                 && row["versionName"] == title
                 && row["fingerprint"] == fingerprint
+                && suspended::verify(&path).is_ok()
             {
-                if suspended::verify(&path).is_ok() {
-                    return Ok(Some(version));
-                }
+                return Ok(Some(version));
             }
         }
     }
