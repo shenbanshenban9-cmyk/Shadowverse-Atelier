@@ -56,6 +56,9 @@ pub fn apply_android_inbox(
     let path = ctx.data_dir.join("待导入").join(format!("{token}.zip"));
     crate::backup::reject_links(&path)?;
     let mut zip = ZipArchive::new(fs::File::open(&path)?)?;
+    if zip.index_for_name(MANIFEST).is_none() {
+        return super::workshop_inbox::apply(ctx, &path, zip, chosen);
+    }
     let mut manifest: Value = serde_json::from_slice(&payload(&mut zip, MANIFEST, 4 << 20)?)?;
     ensure!(
         manifest["schema"] == 1
@@ -97,6 +100,15 @@ pub fn apply_android_inbox(
             out.start_file(name, options)?;
             out.write_all(&bytes)?;
         }
+        // A stage thumbnail is an optional companion, not a separately selectable mod.
+        for item in rest.iter().filter(|item| item["kind"] == "stage") {
+            let name = format!("stage/{}-preview.png", identifier(&item["id"])?);
+            if zip.index_for_name(&name).is_some() {
+                let bytes = payload(&mut zip, &name, stages::preview::PNG_LIMIT)?;
+                out.start_file(&name, options)?;
+                out.write_all(&bytes)?;
+            }
+        }
         let remaining = all.difference(chosen).collect::<Vec<_>>();
         manifest["items"] = json!(rest);
         manifest["count"] = json!(remaining.len());
@@ -134,6 +146,7 @@ pub fn apply_android_inbox(
     let mut owners = BTreeSet::new();
     let mut total = 0usize;
     let mut allow = BTreeMap::new();
+    let mut visuals = BTreeSet::new();
     for item in selected {
         let id = identifier(&item["id"])?;
         let owner = id.to_string();
@@ -168,6 +181,7 @@ pub fn apply_android_inbox(
             let name = crate::cards::foil_name(ctx, &art).context("闪卡不存在")?;
             let bytes = crate::foil::build_foil_replacement(ctx, &art, &action)?;
             put_asset(ctx, &mut tx, &owner, &name, bytes)?;
+            visuals.insert(id);
             continue;
         }
         if kind == "name" {
@@ -232,7 +246,18 @@ pub fn apply_android_inbox(
         total = total.checked_add(data.len()).context("模组过大")?;
         ensure!(total <= 1usize << 31, "模组过大");
         if kind == "stage" {
+            let name = format!("stage/{id}-preview.png");
+            let preview = if zip.index_for_name(&name).is_some() {
+                Some(stages::StagePreview::transferred(&payload(
+                    &mut zip,
+                    &name,
+                    stages::preview::PNG_LIMIT,
+                )?)?)
+            } else {
+                None
+            };
             let recipe = stages::StageRecipe {
+                preview,
                 white: item["white"].as_f64().context("无效白化参数")?,
                 post_exposure: item["exposure"].as_f64().context("无效曝光参数")? as f32,
                 neutral_post: item["neutral"].as_bool().unwrap_or(false),
@@ -292,9 +317,23 @@ pub fn apply_android_inbox(
             _ => bail!("无效模组类型"),
         };
         put_asset(ctx, &mut tx, &owner, &name, patched)?;
+        if name.starts_with(TEXTURES) {
+            visuals.insert(id);
+        }
+    }
+    for card in ctx.cards.iter().filter(|c| visuals.contains(&c.id)) {
+        crate::foil::sync_card_faces(ctx, &mut tx, card)?;
     }
     drop(zip);
-    let writes = commit(ctx, &mut tx, owners, &mut |_, _| {})?;
+    let mut history = 0;
+    for key in chosen {
+        if let Some(owner) = key.strip_prefix("cards-") {
+            if library::capture_before(ctx, &mut tx, owner, false)? {
+                history += 1;
+            }
+        }
+    }
+    let writes = commit(ctx, &mut tx, owners, &mut |_, _| {})?.saturating_sub(history);
     if let Some(temp) = rest_zip {
         temp.persist(&path)?;
     } else {

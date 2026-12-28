@@ -3,10 +3,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import runpy
+import ssl
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 import tomllib
 import zipfile
@@ -14,16 +16,55 @@ import zipfile
 repo = Path(__file__).resolve().parents[1]
 workspace = repo.parent
 work = workspace / '.work' / 'v12'
-out = workspace / 'release-v1.2'
+checks = runpy.run_path(str(repo / 'maintenance' / 'verify-native-release.py'))
 app = repo / 'desktop_app'
 env = os.environ.copy()
 env['CARGO_TARGET_DIR'] = str(Path(env.get('CARGO_TARGET_DIR', work / 'target')).resolve())
 target = Path(env['CARGO_TARGET_DIR']) / 'release'
 parser = argparse.ArgumentParser()
 parser.add_argument('--package-only', action='store_true')
-parser.add_argument('--output', type=Path, default=out, help='Stage a full build in an isolated directory')
+parser.add_argument('--cloud-test', action='store_true', help='Build a separate, private HTTPS workshop test client')
+parser.add_argument('--output', type=Path, help='Stage a full build in an isolated directory')
 args = parser.parse_args()
-out = args.output.resolve()
+if not args.cloud_test and not (repo / 'workshop_server' / 'server.py').is_file():
+    env.setdefault('ATELIER_WORKSHOP_URL', 'https://svatelier.hyw.mom')
+code = env.get('ATELIER_TEST_CODE', '')
+url = env.get('ATELIER_WORKSHOP_URL', '')
+if 'ATELIER_WORKSHOP_URL' in env:
+    endpoint = re.fullmatch(r'https://[A-Za-z0-9.-]+(?::(\d{1,5}))?/?', url)
+    if not endpoint or not 1 <= int(endpoint[1] or 443) <= 65535:
+        parser.error('Invalid HTTPS workshop URL')
+    env['ATELIER_WORKSHOP_URL'] = url = url.rstrip('/')
+if args.cloud_test:
+    if args.package_only or not re.fullmatch('[0-9a-f]{64}', code):
+        parser.error('The cloud test requires a full build and a test code')
+    if not url:
+        parser.error('Invalid HTTPS workshop URL')
+    cert = Path(env.get('ATELIER_WORKSHOP_CA', ''))
+    if not cert.is_absolute() or not cert.is_file():
+        parser.error('Missing workshop CA')
+    pem = cert.read_text('ascii').strip()
+    if 'PRIVATE KEY' in pem or pem.count('-----BEGIN') != 1 or not ssl.PEM_cert_to_DER_cert(pem):
+        parser.error('Expected one public CA certificate')
+elif 'ATELIER_TEST_CODE' in env or 'ATELIER_WORKSHOP_CA' in env:
+    parser.error('Test configuration is only allowed with --cloud-test')
+
+channel = 'cloud-test' if args.cloud_test else 'release' if url else 'test'
+local_test = channel == 'test'
+version, default_out, package = checks['package_spec'](channel)
+out = args.output.resolve() if args.output else default_out
+# Test builds never publish into a stable release root, even with --output.
+if channel != 'release':
+    if out.parent == workspace and re.fullmatch(r'release-v\d+\.\d+', out.name, re.I):
+        out /= channel
+    if (out / 'SHA256.txt').exists() or (out / 'SOURCE-MANIFEST.json').exists():
+        manifest = out / 'SOURCE-MANIFEST.json'
+        if not manifest.is_file() or json.loads(manifest.read_bytes()).get('channel') != channel:
+            parser.error('Refusing to replace another release channel with a test build')
+elif checks['active_install'](out):
+    parser.error('Refusing to replace a live installation or another channel with a release build')
+if '影之工坊数据' in out.parts or '创意工坊测试数据' in out.parts or out.resolve() != out:
+    parser.error('Invalid build output directory')
 
 
 def copy_webview_loader(stage):
@@ -45,16 +86,13 @@ def copy_webview_loader(stage):
 
 work.mkdir(parents=True, exist_ok=True)
 if not args.package_only:
-    zig = env.get('ZIG') or shutil.which('zig') or str(work / 'cc' / 'ziglang' / 'zig.exe')
-    if not Path(zig).is_file():
-        raise SystemExit('Set ZIG to the full path of zig.exe or add Zig to PATH')
     for binary, feature in [('atelier-host', ['--features', 'native-host']), ('atelier-web', [])]:
         subprocess.run(['cargo', 'rustc', '--release', '--locked', '-p', 'atelier-web',
                         *feature, '--bin', binary, '--', '-C', 'linker=rust-lld',
                         '-C', 'linker-flavor=ld.lld'], cwd=repo, env=env, check=True)
     subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
                     '-File', str(repo / 'maintenance' / 'build-legacy-encoder.ps1'),
-                    '-Zig', str(Path(zig).resolve()), '-Output', str(target / 'legacy-bcn.dll')], cwd=workspace, env=env, check=True)
+                    '-Output', str(target / 'legacy-bcn.dll')], cwd=workspace, env=env, check=True)
 
 with tempfile.TemporaryDirectory(prefix='native-package-', dir=work) as folder:
     stage = Path(folder).resolve()
@@ -65,9 +103,7 @@ with tempfile.TemporaryDirectory(prefix='native-package-', dir=work) as folder:
     shutil.copyfile(target / 'atelier-web.exe', stage / 'atelier-web.exe')
     shutil.copyfile(target / 'legacy-bcn.dll', stage / 'legacy-bcn.dll')
     copy_webview_loader(stage)
-    front = ['index.html', 'leaders.js', 'mods.css', 'mods.js', 'card_hover.js', 'server_profiles.js',
-             'background.js', 'home_background.js', 'field.js', 'voice.js', 'foil.js', 'foil-studio.js', 'foil-studio.css','wallpaper.js','wallpaper.css',
-             'candidate.bin', 'home_entry.webp', 'leader_entry.png', 'icon.ico']
+    front = checks['FRONTEND']
     for name in front:
         shutil.copyfile(app / name, assets / name)
     spine = assets / 'hero1223'
@@ -87,22 +123,35 @@ with tempfile.TemporaryDirectory(prefix='native-package-', dir=work) as folder:
     if marker >= 0:
         (notices / 'bc7enc-NOTICES.txt').write_text(source[marker:], 'utf8')
     shutil.copyfile(repo / '初次使用指南.md', assets / '初次使用指南.md')
-    shutil.copyfile(repo / 'V1.2.md', stage / 'V1.2.md')
-    shutil.copyfile(repo / 'BUILD-1.2.md', stage / 'BUILD-1.2.md')
+    # Only the WebView host contains the workshop transport. The helper never carries its code.
+    binary = (stage / '影之工坊.exe').read_bytes()
+    checks['check_host'](binary, version, channel)
+    if url and url.encode() not in binary:
+        raise RuntimeError('Client binary does not match requested workshop endpoint')
+    if args.cloud_test and (code.encode() not in binary or code.encode() in (stage / 'atelier-web.exe').read_bytes()):
+        raise RuntimeError('Unexpected workshop credentials in the client package')
+    helpers = set()
+    if local_test:
+        shutil.copyfile(repo / 'workshop_server' / 'TESTING.md', stage / checks['LOCAL_GUIDE'])
+        (stage / 'workshop_local').mkdir()
+        for relative in checks['LOCAL_HELPERS']:
+            helpers.add(relative)
+            shutil.copyfile(repo / 'workshop_server' / Path(relative).name, stage / relative)
     for name in front:
         assert (assets / name).read_bytes() == (app / name).read_bytes()
     paths = sorted(path for path in stage.rglob('*') if path.is_file())
-    assert all(path.suffix.lower() not in {'.py', '.pyc', '.pyd'} for path in paths)
+    assert {path.relative_to(stage).as_posix() for path in paths
+            if path.suffix.lower() in {'.py', '.pyc', '.pyd'}} == helpers
     assert all('影之工坊数据' not in str(path.relative_to(stage)) for path in paths)
     sizes = {str(path.relative_to(stage)): path.stat().st_size for path in paths}
     checksums = {str(path.relative_to(stage)): hashlib.sha256(path.read_bytes()).hexdigest()
                  for path in paths}
     (stage / 'SOURCE-MANIFEST.json').write_text(json.dumps({
-        'version': '1.2.1', 'runtime': 'Rust + WebView2',
+        'version': version, 'channel': channel, 'runtime': 'Rust + WebView2',
         'frontend': front, 'files': checksums, 'sizes': sizes,
     }, ensure_ascii=False, indent=2), 'utf8')
     paths.append(stage / 'SOURCE-MANIFEST.json')
-    archive = stage / 'Shadowverse-Atelier-v1.2.1-Windows.zip'
+    archive = stage / package
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=4) as package:
         for path in paths:
             package.write(path, path.relative_to(stage))
@@ -110,19 +159,33 @@ with tempfile.TemporaryDirectory(prefix='native-package-', dir=work) as folder:
         assert package.testzip() is None
         assert package.read('影之工坊.exe') == (target / 'atelier-host.exe').read_bytes()
         assert package.read('atelier-web.exe') == (target / 'atelier-web.exe').read_bytes()
-        assert all(not name.endswith(('.py', '.pyc', '.pyd')) for name in package.namelist())
-    out.mkdir(exist_ok=True)
-    for path in paths:
-        destination = out / path.relative_to(stage)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_name(destination.name + '.update')
-        shutil.copyfile(path, temporary)
-        os.replace(temporary, destination)
-    temporary = out / (archive.name + '.update')
-    shutil.copyfile(archive, temporary)
-    os.replace(temporary, out / archive.name)
+        assert {name for name in package.namelist() if name.lower().endswith(('.py', '.pyc', '.pyd'))} == helpers
     hashed = ['影之工坊.exe', 'atelier-web.exe', 'legacy-bcn.dll', 'WebView2Loader.dll', archive.name]
-    (out / 'SHA256.txt').write_text(''.join(
-        hashlib.sha256((out / name).read_bytes()).hexdigest() + '  ' + name + '\n'
+    sha_file = stage / 'SHA256.txt'
+    sha_file.write_text(''.join(
+        hashlib.sha256((stage / name).read_bytes()).hexdigest() + '  ' + name + '\n'
         for name in hashed), 'utf8')
+    checks['verify'](stage, channel=channel)
+    # The launcher refers to the adjacent source checkout. Keep it outside the ZIP.
+    if local_test and out == default_out:
+        launcher = stage / '启动创意工坊测试版.cmd'
+        cmd = (repo / 'workshop_server' / 'launch-local.cmd').read_bytes()
+        launcher.write_bytes(cmd.replace(b'"..\\', b'"..\\..\\', 1))
+        paths.append(launcher)
+    # Preserve a compact cloud distribution after duplicate installations have been removed.
+    if channel == 'cloud-test' and out == default_out and checks['packed_cloud_test'](out):
+        paths = [stage / checks['MANIFEST']]
+    out.mkdir(parents=True, exist_ok=True)
+    for path in [*paths, archive, sha_file]:
+        destination = out / path.relative_to(stage)
+        if destination.parent.resolve() != destination.parent:
+            raise RuntimeError('Unexpected link in package output')
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=destination.parent, suffix='.update', delete=False) as tmp:
+            temporary = Path(tmp.name)
+        try:
+            shutil.copyfile(path, temporary)
+            os.replace(temporary, destination)
+        finally:
+            temporary.unlink(missing_ok=True)
     print('PASS native Windows package', out / archive.name)

@@ -1,4 +1,5 @@
 //! Battle field catalog, portable crop recipes and atomic scene replacement.
+pub(crate) mod preview;
 mod scene;
 use crate::{
     bundles::{cabs, ids, put_asset},
@@ -11,6 +12,7 @@ use atelier_master::index::Asset;
 use atelier_tex::{crop_lanczos3, read_png, write_png};
 use atelier_unity::{ClassId, SerializedFile};
 use base64::{engine::general_purpose::STANDARD, Engine};
+pub use preview::StagePreview;
 pub use scene::{camera_basis, rebuild_reduced_stage};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -19,7 +21,7 @@ use std::{
     fs,
     path::PathBuf,
 };
-const COVER: &str = "UI/BattleStage/utx_pict_stage_";
+pub(crate) const COVER: &str = "UI/BattleStage/utx_pict_stage_";
 const PNG: &str = "data:image/png;base64,";
 pub fn discover_stage_ids(assets: &BTreeMap<String, Asset>) -> Vec<u32> {
     assets
@@ -37,7 +39,7 @@ pub(crate) fn scenes(stage: u32) -> [String; 2] {
         format!("Scenes/BGb{stage:05}_FullBake_Reduction"),
     ]
 }
-pub(crate) fn resources(stage: u32) -> [String; 5] {
+pub(crate) fn resources(stage: u32) -> [String; 6] {
     let [a, b] = scenes(stage);
     [
         format!("Battle/Textures/FieldLow/Field{stage:02}"),
@@ -45,6 +47,7 @@ pub(crate) fn resources(stage: u32) -> [String; 5] {
         format!("Assets/_Wizard2Resources/3d/Env/Battle/BGb{stage:05}"),
         a,
         b,
+        format!("{COVER}{stage}"),
     ]
 }
 #[derive(Clone, Copy, Debug, Default)]
@@ -80,7 +83,10 @@ pub fn requires_post_fix(stage: u32) -> bool {
 }
 
 pub fn stage_cover_png(ctx: &AtelierContext, stage: u32) -> Result<Vec<u8>> {
-    Ok(write_png(&original_rgba(ctx, &format!("{COVER}{stage}"))?)?)
+    Ok(write_png(&crate::texture_io::current_rgba(
+        ctx,
+        &format!("{COVER}{stage}"),
+    )?)?)
 }
 pub fn stage_layers(
     ctx: &AtelierContext,
@@ -88,7 +94,7 @@ pub fn stage_layers(
     include_scene: bool,
 ) -> Result<Vec<(String, String)>> {
     ensure!(discover_stage_ids(&ctx.assets).contains(&stage), "未知场地");
-    let [low, superlow, env, _, _] = resources(stage);
+    let [low, superlow, env, ..] = resources(stage);
     let mut layers = vec![
         (low, format!("Field{stage:02}")),
         (superlow, format!("Field{stage:02}")),
@@ -124,6 +130,8 @@ pub struct StageRecipe {
     pub compatibility: bool,
     pub compatibility_size: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<StagePreview>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scene_hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stamp: Option<String>,
@@ -142,6 +150,7 @@ impl Default for StageRecipe {
             neutral_post: false,
             compatibility: false,
             compatibility_size: 1024,
+            preview: None,
             scene_hash: None,
             stamp: None,
             max_face_size: None,
@@ -157,6 +166,9 @@ impl StageRecipe {
             "无效构图"
         );
         ensure!((0.0..=100.).contains(&self.white), "无效白化程度");
+        if let Some(preview) = &self.preview {
+            preview.check()?;
+        }
         ensure!(
             self.post_exposure.is_finite() && matches!(self.compatibility_size, 1024 | 2048),
             "曝光无效或兼容模式分辨率不是 1024/2048"
@@ -169,20 +181,36 @@ impl StageRecipe {
     }
 }
 pub fn crop_stage_source(recipe: &StageRecipe, aspect: f64) -> Result<Vec<u8>> {
+    Ok(write_png(&crop_image(recipe, aspect, None)?)?)
+}
+
+fn crop_image(
+    recipe: &StageRecipe,
+    aspect: f64,
+    preview_size: Option<(u32, u32)>,
+) -> Result<atelier_tex::RgbaImage> {
     ensure!(aspect.is_finite() && aspect > 0., "无效宽高比");
     let mut src = read_png(&recipe.source()?)?;
     for p in src.pixels_mut() {
         p[3] = 255;
     }
     let (w, h) = (src.width() as f64, src.height() as f64);
-    let width = w.min(h * aspect) / recipe.zoom;
+    let (x, y, zoom) = preview_size
+        .and(recipe.preview.as_ref())
+        .map(|p| (p.x, p.y, p.zoom))
+        .unwrap_or((recipe.x, recipe.y, recipe.zoom));
+    let width = w.min(h * aspect) / zoom;
     let height = width / aspect;
-    let left = (w - width) * recipe.x;
-    let top = (h - height) * recipe.y;
-    let mut dst = crop_lanczos3(
-        &src,
+    let left = (w - width).max(0.) * x;
+    let top = (h - height).max(0.) * y;
+    let (out_w, out_h) = preview_size.unwrap_or((
         width.round_ties_even().max(1.) as u32,
         height.round_ties_even().max(1.) as u32,
+    ));
+    let mut dst = crop_lanczos3(
+        &src,
+        out_w,
+        out_h,
         [left, top, (left + width).min(w), (top + height).min(h)],
     )?;
     let white = (recipe.white / 100.) as f32;
@@ -193,7 +221,7 @@ pub fn crop_stage_source(recipe: &StageRecipe, aspect: f64) -> Result<Vec<u8>> {
             }
         }
     }
-    Ok(write_png(&dst)?)
+    Ok(dst)
 }
 pub(crate) fn prepared(ctx: &AtelierContext, stage: u32, r: &StageRecipe) -> Result<Vec<u8>> {
     let template = resources(stage)[0].clone();
@@ -288,7 +316,7 @@ pub fn apply_stage_backdrop(
     let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
     let mut tx = Transaction::new(scratch.path());
     prepare_backdrop(ctx, &mut tx, stage, image_png, recipe)?;
-    tx.commit(|_| {})
+    tx.commit_game(ctx, |_| {})
 }
 
 pub(crate) fn prepare_backdrop(
@@ -313,6 +341,7 @@ pub(crate) fn prepare_backdrop(
         let result = backdrop.rebuild(ctx, &name, &current, &recipe)?;
         put_asset(ctx, tx, &format!("战场-{stage}"), &name, result)?;
     }
+    preview::prepare(ctx, tx, stage, &recipe)?;
     stage_recipe(ctx, tx, stage, recipe)
 }
 pub fn restore_stage(ctx: &AtelierContext, stage: u32) -> Result<usize> {
@@ -332,7 +361,7 @@ pub fn restore_stage(ctx: &AtelierContext, stage: u32) -> Result<usize> {
     }
     ensure!(found, "此场地没有可用的原始备份");
     clear_recipes(ctx, &mut tx, stage)?;
-    tx.commit(|_| {})
+    tx.commit_game(ctx, |_| {})
 }
 
 /// Reconstruct a landscape preview from the six stored skybox faces of an older mod.

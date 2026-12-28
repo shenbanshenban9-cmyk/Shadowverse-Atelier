@@ -13,25 +13,24 @@
 
 ## 保留与校验
 
-- 保留「影之工坊数据」、双服配置、缓存、备份和未被安装包列出的额外文件；不会清空安装目录。
-- 包体先下载到临时目录，检查 SHA-256（发布方提供时）、ZIP 路径和可解压性、EXE 文件头，再覆盖安装。
+- 保留「影之工坊数据」、双服配置、缓存、备份和未被安装包列出的额外文件。更新旧版请选择程序目录。请给正式版和测试版分别选择独立目录。
+- 包体先下载到临时目录，检查 SHA-256（发布方提供时）、ZIP 路径和可解压性、EXE 文件头。1.3 起还会检查正式渠道、版本、运行时、文件列表和各文件哈希，通过后才开始安装。
 - 写入前检查目标文件是否被占用；覆盖失败或取消操作时回滚程序文件。若文件因外部占用无法恢复，会明确显示恢复文件所在目录。
 - 连接中断会自动重新下载一次；仍失败时可切换直连或更改镜像后重试。
-- 同一目录只允许一个安装任务。相同版本可以重新覆盖安装，以获取同版本修订包；能够识别版本号时会阻止降级。
+- 同一目录只允许一个安装任务。相同版本可重新安装。安装器检查程序版本、安装记录和原生包清单，阻止下载低于安装器自身版本的包，阻止降级到低于已识别本地版本的包。
 - 日志和上次安装目录保存于 `%LOCALAPPDATA%\ShadowverseAtelier-Installer`，界面提供「查看安装日志」按钮。不会自动上传日志。
 - 支持 Windows 10 / 11 自带 Windows PowerShell 5.1。运行环境受企业策略限制时，请联系设备管理员。
 
 ## 发布到 GitHub Release
 
-目标仓库：`shenbanshenban9-cmyk/Shadowverse-Atelier`。
-
-在同一个最新正式 Release 中上传：
+目标仓库为 `shenbanshenban9-cmyk/Shadowverse-Atelier`。正式发布以 Windows ZIP 为主，BAT 可单独分发。安装器运行时会联网查询最新正式 Release 并下载程序。
 
 | 文件 | 用途 |
 | --- | --- |
-| Windows 分发 ZIP（保持原文件名） | 实际程序包体 |
-| `Shadowverse-Atelier-Installer.bat` | 用户下载并双击的独立安装器 |
-| `SHA256.txt`（可选） | 提供额外文件校验；安装器优先使用 GitHub API 返回的 SHA-256 |
+| `Shadowverse-Atelier-vX.Y.Z-Windows.zip` | 正式程序包，版本应与 Release 标签一致 |
+| `Shadowverse-Atelier-Installer.bat`（可选） | 独立安装器，中文副本内容相同 |
+| `SHA256.txt`（可选） | 程序包校验，安装器优先使用 GitHub API 返回的 SHA-256 |
+| `SHA256-Installer.txt`（可选） | 两个安装器的校验值 |
 
 将该 Release 标记为最新正式版本。安装器不跟随草稿或预发布版本。
 
@@ -39,24 +38,30 @@
 
 优先查询 GitHub API；匿名 API 限流或不可用时，回退到官方 Release 页面及动态附件列表。镜像模式下也会尝试所选镜像的 API / 页面。部分镜像只支持包体下载，若官方页面和镜像元数据接口都不可访问，版本查询仍会失败，此时需要切换网络或镜像。
 
-发布时上传实际 Windows 分发 ZIP 和 `Shadowverse-Atelier-Installer.bat`，并将 Release 标记为最新正式版本即可。一个 Release 建议只保留一个 Windows 分发 ZIP；ZIP 名称可变，保持名称包含 `Shadowverse-Atelier` 或 `影之工坊`，以及 `Windows` / `Win64` / `x64` / `PC` 标识。安装器忽略 Android、源码、调试符号等压缩包，不会下载 GitHub 自动生成的 Source code。
+从 1.3 开始按版本精确匹配 Windows ZIP 和下载路径。不会把云端测试包、本地测试包、服务端补丁或其他版本的附件当作正式包。
 
 GitHub API 提供资产 SHA-256 时会自动校验。如果另外发布了 `SHA256.txt`，请保持其中的包名和哈希与 ZIP 一致；哈希不匹配会停止安装。发布方没有提供可用校验值时，会检查下载大小、ZIP 结构、解压路径与 EXE 格式，并在完成后提示缺少发布方哈希。
 
-在仓库工作目录执行：
+## 构建安装器
+
+构建使用 Python 3.11 或更高版本。在项目根目录执行以下命令。第一条只读核验正式包与安装器模板。如目录中已有任一安装器产物，还会核对全部三个文件。第二条用于正式包已就绪且尚未生成安装器时。
 
 ```powershell
+python installer/build_installer.py --check
 python installer/build_installer.py
 ```
 
-输出均位于 `release-v1.1-fix`。此命令不修改 EXE、不重新压缩程序包，只生成独立 BAT 与本地 SHA256.txt。以后发布新版 ZIP，安装器会查询实际发布的最新附件，无需修改安装器里的版本号或包名。
+版本取自 `Cargo.toml` 的 `workspace.package.version`。原生校验器检查 `release-vX.Y` 下的正式包、解压文件及 `SHA256.txt`，通过后在同一目录生成两份 BAT 与 `SHA256-Installer.txt`。不改动 EXE、ZIP 或主包校验文件。目标文件已存在时停止，先备份旧产物再重新构建。
+
+单独构建下载器时，可指定分发目录以外的独立文件夹。此方式不核验本地正式包，运行 BAT 时仍需对应或更高版本的 GitHub 正式包。
+
+```powershell
+python installer/build_installer.py --standalone .work/installer-preview
+```
 
 ## 源码与验证
 
-- `install-core.ps1`：版本解析、下载、校验、解压、保留用户文件、事务式覆盖、快捷方式。
-- `install-ui.ps1`：Windows Forms 界面与后台任务，不阻塞窗口交互。
-- `build_installer.py`：生成单文件 BAT 与文件校验值。
-
-已在 Windows PowerShell 5.1 验证：新安装、更新、数据保留、文件占用、失败回滚、错误哈希、路径穿越拒绝、版本比较，以及包含中文、空格、`&`、`!` 的 BAT 路径。已通过 GHFast 完整下载安装当前公开的 Windows Release，并在隔离目录验证快捷方式。
-
-发布附件统一使用生成后的文件名；当前包体为 `Shadowverse-Atelier-v1.1-Windows.zip`。 安装器遇到已查询的包体地址返回 404 时，会重新查询实际附件。
+- `install-core.ps1` 负责版本解析、下载、校验、解压、用户文件保留、覆盖回滚和快捷方式。
+- `install-ui.ps1` 包含 Windows Forms 界面与后台任务。
+- `build_installer.py` 生成独立 BAT 和校验文件。
+- `python -B installer/test_installer.py -v` 在 `.work` 临时目录中测试版本、正式包检查、文件冲突和模拟附件。Windows PowerShell 可用时还会解析内嵌脚本并解压模拟包。测试结束自动清理，无需联网，也不会启动安装程序。

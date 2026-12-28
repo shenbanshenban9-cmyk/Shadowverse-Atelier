@@ -1,7 +1,7 @@
 //! A home is one logical edit, even though the client stores its art, speech
 //! and subtitles in different files. Never publish a generation's encrypted
 //! backup under the filename of a different generation.
-use super::{event_slots, resource, resources, validate_home_bundle};
+use super::{event_slots, previews, resource, resources, validate_home_bundle};
 use crate::{
     backup::{owner_backup, reject_links},
     bundles::put_asset,
@@ -38,9 +38,11 @@ struct Edit {
     applied: String,
     plain: String,
     voices: BTreeMap<String, Voice>,
+    #[serde(default)]
+    previews: Option<previews::Stamps>,
 }
 
-fn sha(bytes: &[u8]) -> String {
+pub(super) fn sha(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 fn path(ctx: &AtelierContext, id: u32) -> Result<PathBuf> {
@@ -76,7 +78,7 @@ fn filename(file: &Path) -> Result<&str> {
 
 // The client's 26-character name is the Base32 content ID of the stored
 // illustration. This is a file identity check, not a signature check.
-fn matches_file(file: &Path, expected: &str) -> Result<bool> {
+pub(super) fn matches_file(file: &Path, expected: &str) -> Result<bool> {
     if expected.len() != 26 || !file.is_file() {
         return Ok(false);
     }
@@ -152,6 +154,16 @@ pub(crate) fn stage(
     id: u32,
     source: Option<u32>,
 ) -> Result<()> {
+    stage_with_previews(ctx, tx, id, source, |_| false)
+}
+
+pub(crate) fn stage_with_previews(
+    ctx: &AtelierContext,
+    tx: &mut Transaction,
+    id: u32,
+    source: Option<u32>,
+    supplied: impl Fn(&str) -> bool,
+) -> Result<()> {
     let name = resource(id);
     let a = asset(ctx, &name)?;
     let current = tx.current(&a.path)?;
@@ -160,6 +172,8 @@ pub(crate) fn stage(
         return clear(ctx, tx, id);
     }
     let plain = crypt(ctx, &name, &current)?;
+    let (source, previews) = previews::stage(ctx, tx, id, source, &plain, supplied)
+        .with_context(|| format!("生成主界面 {id} 的预览图"))?;
     let mut voices = BTreeMap::new();
     for (lang, n) in resources(ctx, id) {
         let p = &asset(ctx, &n)?.path;
@@ -200,6 +214,7 @@ pub(crate) fn stage(
         applied: sha(&current),
         plain: sha(&plain),
         voices,
+        previews: Some(previews),
     };
     tx.put(binary, plain)?;
     tx.put(file, serde_json::to_vec(&edit)?)?;
@@ -253,6 +268,16 @@ pub(crate) fn voice_changed(ctx: &AtelierContext, id: u32) -> Result<bool> {
         }
     }
     Ok(false)
+}
+
+pub(super) fn restore_previews(ctx: &AtelierContext, tx: &mut Transaction, id: u32) -> Result<()> {
+    let record = load(ctx, id)?;
+    previews::check(
+        ctx,
+        id,
+        record.as_ref().and_then(|e| e.previews.as_ref()),
+        Some(tx),
+    )
 }
 
 pub(crate) fn restore_voices(ctx: &AtelierContext, tx: &mut Transaction, id: u32) -> Result<()> {
@@ -383,6 +408,7 @@ pub fn pending(ctx: &AtelierContext) -> Result<Vec<u32>> {
                     || filename(&a.path)? != edit.filename
                     || a.seed != edit.seed
                     || hex::encode(fingerprint(&a.path)?) != edit.applied
+                    || previews::pending(ctx, id, edit.source, edit.previews.as_ref())
                     || edit.voices.iter().any(|(lang, v)| {
                         voices.get(lang).is_none_or(|n| {
                             fingerprint(&ctx.assets[n].path)
@@ -539,6 +565,7 @@ pub(crate) fn prepare(
     let current_sha = hex::encode(fingerprint(current)?);
     let reset = current == &original || current_sha == hex::encode(fingerprint(&original)?);
     let source = if let Some(edit) = load(ctx, id)? {
+        previews::check(ctx, id, edit.previews.as_ref(), None)?;
         ensure!(
             reset || current_sha == edit.applied,
             "画面已有其他修改，未覆盖，请先核实当前模组"

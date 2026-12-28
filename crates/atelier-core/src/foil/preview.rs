@@ -65,6 +65,8 @@ impl<'a> Source<'a> {
         } else {
             load_bundle(ctx, &resource)?
         })?;
+        let custom_colors = matches!(action, FoilAction::Custom(_))
+            || (!common && custom::material_mode(&material)?.is_some());
         let props = material.tree.get_mut("m_SavedProperties")?;
         if common {
             preset(props, action)?;
@@ -78,11 +80,22 @@ impl<'a> Source<'a> {
         }
         for pair in props.get("m_Colors")?.array_elements()? {
             let color = pair.get("second")?;
-            let rgba = ["r", "g", "b", "a"]
+            let name = pair.get("first")?.as_str()?;
+            let mut rgba = ["r", "g", "b", "a"]
                 .map(|k| color.get(k)?.as_f32())
                 .into_iter()
                 .collect::<atelier_unity::Result<Vec<_>>>()?;
-            values.insert(pair.get("first")?.as_str()?.to_owned(), rgba);
+            if custom_colors
+                && name.ends_with("Color")
+                && ["_Back", "_Middle", "_Front"]
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix))
+            {
+                for c in &mut rgba[..3] {
+                    *c = custom::shader_rgb(*c);
+                }
+            }
+            values.insert(name.to_owned(), rgba);
         }
         let mut slots = Vec::new();
         for pair in props.get("m_TexEnvs")?.array_elements()? {
@@ -182,6 +195,10 @@ impl<'a> Source<'a> {
         let keywords = keywords(&self.material.tree)?;
         let enabled = |kw: &str| keywords.as_ref().is_none_or(|set| set.contains(kw));
         let mut result = FoilPreviewMaterial::default();
+        let primary = self.texture("_MaskTex")?;
+        result.independent_masks = primary
+            .as_ref()
+            .is_some_and(|(tag, _)| tag.starts_with(custom::TAG));
         for i in 0..self.slots.len() {
             let slot = &self.slots[i];
             if slot.pointer.1 == 0 {
@@ -225,10 +242,13 @@ impl<'a> Source<'a> {
                 .values
                 .get(&format!("{key}Color"))
                 .filter(|v| v.len() == 4);
+            let blend = self.float(key, "_RenderType", 1.) as i32;
+            let custom = result.independent_masks;
             if let Some(tint) = color {
                 for p in image.pixels_mut() {
                     for c in 0..3 {
-                        p[c] = (p[c] as f32 * tint[c].max(0.)).round_ties_even() as u8;
+                        p[c] = (p[c] as f32 * tint[c].max(0.) * if custom { 2. } else { 1. })
+                            .round_ties_even() as u8;
                     }
                 }
             }
@@ -242,17 +262,26 @@ impl<'a> Source<'a> {
                 minimum: f("FlashMin", 0.),
                 maximum: f("FlashMax", 1.),
                 warp: f("_Distortion", 0.) as i32,
-                blend: f("_RenderType", 1.) as i32,
-                alpha: color.map_or(1., |v| v[3]),
+                blend,
+                // Add/subtract already include the gain in RGB.
+                alpha: if custom && blend != 3 {
+                    1.
+                } else {
+                    color.map_or(1., |v| v[3])
+                },
             });
         }
-        let mut mask = |name: &str| -> Result<_> {
-            self.texture(name)?
-                .map(|(_, img)| tile(img, true))
-                .transpose()
+        // Custom maps carry Middle coverage in alpha. Keep all four planes at
+        // their native resolution so transparent pixels retain RGB data too.
+        let mask = |(_, img)| {
+            if result.independent_masks {
+                Ok(img)
+            } else {
+                tile(img, true)
+            }
         };
-        result.mask = mask("_MaskTex")?;
-        result.secondary = mask("_MaskTexSub")?;
+        result.mask = primary.map(mask).transpose()?;
+        result.secondary = self.texture("_MaskTexSub")?.map(mask).transpose()?;
         Ok(result)
     }
 }
@@ -267,7 +296,7 @@ fn layer_enabled(key: &str, enabled: impl Fn(&str) -> bool) -> bool {
     }
 }
 
-// foilWebGL uploads every map to a 384-square texture array. Masks ignore alpha.
+// Legacy fallback maps are uploaded to a 384-square texture array.
 fn tile(mut image: RgbaImage, opaque: bool) -> Result<RgbaImage> {
     if opaque {
         for p in image.pixels_mut() {

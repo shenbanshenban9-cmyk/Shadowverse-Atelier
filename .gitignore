@@ -35,3 +35,11 @@ __pycache__/
 .DS_Store
 Thumbs.db
 /target/
+
+# Local builds and private workshop configuration
+/release-v1.3/
+/workshop_server/
+/workshop_review/
+*.dpapi
+*.key
+review-cloud.json

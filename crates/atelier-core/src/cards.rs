@@ -70,7 +70,7 @@ impl VariantFace {
     }
 }
 pub type StyleFaces = BTreeMap<(String, String), BTreeMap<i64, Vec<VariantFace>>>;
-fn face_asset(ctx: &AtelierContext, art: &str) -> Option<String> {
+pub(crate) fn face_asset(ctx: &AtelierContext, art: &str) -> Option<String> {
     [format!("{TEXTURES}{art}"), format!("{MATERIALS}{art}_M")]
         .into_iter()
         .find(|n| ctx.assets.contains_key(n))
@@ -78,7 +78,7 @@ fn face_asset(ctx: &AtelierContext, art: &str) -> Option<String> {
 fn offset(art: &str, delta: i64) -> Option<String> {
     Some(art.parse::<i64>().ok()?.checked_add(delta)?.to_string())
 }
-pub(crate) fn foil_name(ctx: &AtelierContext, art: &str) -> Option<String> {
+pub fn foil_name(ctx: &AtelierContext, art: &str) -> Option<String> {
     let premium = ctx
         .premium_art
         .get(art)
@@ -226,7 +226,7 @@ pub fn variant_resource(ctx: &AtelierContext, card: &CardEntry, group: u32) -> R
     ensure!(group > 0, "无效的异画分组");
     variant_face(ctx, card, group)?.resource_id()
 }
-pub(crate) fn voice_pack(card: &CardEntry) -> String {
+pub fn voice_pack(card: &CardEntry) -> String {
     voice::pack(&voice::name(card))
 }
 fn lookup(ctx: &AtelierContext, id: i64) -> Result<&CardEntry> {
@@ -271,6 +271,14 @@ pub fn describe_slots(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<Slot
 
 // Identifying an edit or matching voice events doesn't require unpacking every face.
 pub fn slot_index(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<SlotDescriptor>> {
+    let mut slots = visual_slots(ctx, card)?;
+    slots.extend(voice::slots(ctx, card)?);
+    Ok(slots)
+}
+
+/// The editor's image slots are a stable prefix. Reading an image does not need
+/// the voice package, which can be missing or require a full media scan.
+pub fn visual_slots(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<SlotDescriptor>> {
     let faces = variant_faces(ctx, card);
     let mut slots = vec![];
     let mut add = |face: &VariantFace, kind: SlotKind, label: String, name: String| -> Result<()> {
@@ -348,15 +356,14 @@ pub fn slot_index(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<SlotDesc
             )?;
         }
     }
-    slots.extend(voice::slots(ctx, card)?);
     Ok(slots)
 }
 fn selected(ctx: &AtelierContext, card_id: i64, art: &str, hover: bool) -> Result<String> {
     let card = lookup(ctx, card_id)?;
     ensure!(
-        variant_faces(ctx, card).iter().any(
-            |f| f.art == art && (!hover || (f.variant == 0 && (card.typ == 1 || f.state == 0)))
-        ),
+        variant_faces(ctx, card)
+            .iter()
+            .any(|f| f.art == art && (!hover || card.typ == 1 || f.state == 0)),
         "无效的卡图预览"
     );
     face_asset(ctx, art).context("未找到卡面")

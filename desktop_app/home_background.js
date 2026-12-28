@@ -14,7 +14,7 @@ async function homeCatalog(){
   const render=()=>{
    const query=main.querySelector('#homeSearch').value.trim();
    const list=homeEntries.filter(item=>(item.name+item.id).includes(query));
-   main.querySelector('.home-catalog-grid').innerHTML=list.length?list.map(item=>'<button data-home="'+item.id+'" '+(!item.available?'disabled':'')+'><img loading="lazy" src="home-cover?id='+item.id+'"><b>'+esc(item.name)+' · '+item.id+(item.pending?' · 待恢复':item.modified?' · 已修改':'')+(!item.available?' · 待下载':'')+'</b></button>').join(''):'<p>没有符合条件的主界面。</p>';
+   main.querySelector('.home-catalog-grid').innerHTML=list.length?list.map(item=>'<button data-home="'+item.id+'" '+(!item.available?'disabled':'')+'><img loading="lazy" src="home-cover?id='+item.id+'&v='+Date.now()+'"><b>'+esc(item.name)+' · '+item.id+(item.pending?' · 待恢复':item.modified?' · 已修改':'')+(!item.available?' · 待下载':'')+'</b></button>').join(''):'<p>没有符合条件的主界面。</p>';
    for(const button of main.querySelectorAll('[data-home]'))button.onclick=()=>openHomeEditor(Number(button.dataset.home));
   };
   main.querySelector('#homeSearch').oninput=render;render();
@@ -66,14 +66,14 @@ async function openHomeEditor(identifier){
  function updateDonor(){
   const selected=homeEntries.find(item=>String(item.id)===donor.value);
   main.querySelector('#homeVoiceStatus').textContent=selected.voice?(entry.voice?'':'目标无独立语音，仅换画面'):'来源无可用语音，仅换画面';
-  donor.innerHTML='<img src="home-cover?id='+selected.id+'" alt=""><span>'+esc(selected.name)+' · '+selected.id+'</span><span aria-hidden="true">⌄</span>';
+  donor.innerHTML='<img src="home-cover?id='+selected.id+'&original=1" alt=""><span>'+esc(selected.name)+' · '+selected.id+'</span><span aria-hidden="true">⌄</span>';
  }
  function closeChoices(focus=false){choices.hidden=true;donor.setAttribute('aria-expanded','false');if(focus)donor.focus()}
  function renderChoices(){
   const query=main.querySelector('#homeChoiceSearch').value.trim();
   const list=homeEntries.filter(item=>item.available&&(item.name+item.id).includes(query));
   const grid=main.querySelector('#homeChoiceGrid');
-  grid.innerHTML=list.length?list.map(item=>'<button data-donor="'+item.id+'" aria-pressed="'+(String(item.id)===donor.value)+'"><img loading="lazy" src="home-cover?id='+item.id+'" alt=""><b>'+esc(item.name)+' · '+item.id+'</b></button>').join(''):'<p>没有符合条件的主界面。</p>';
+  grid.innerHTML=list.length?list.map(item=>'<button data-donor="'+item.id+'" aria-pressed="'+(String(item.id)===donor.value)+'"><img loading="lazy" src="home-cover?id='+item.id+'&original=1" alt=""><b>'+esc(item.name)+' · '+item.id+'</b></button>').join(''):'<p>没有符合条件的主界面。</p>';
   for(const button of grid.querySelectorAll('[data-donor]'))button.onclick=()=>{
    donor.value=button.dataset.donor;updateDonor();closeChoices(true);refresh();
   };
@@ -99,7 +99,7 @@ async function openHomeEditor(identifier){
  }
  main.querySelector('#homeApply').onclick=async()=>{
   const limitation=!entry.voice?'\n此目标没有语音和台词槽位，本次仅替换画面。要同步点击语音和文字，请改选原本带语音的主界面作为目标。':'';
-  if(!await nativeConfirm('确认替换你已拥有的「'+entry.name+'」？原资源会先备份。'+limitation))return;
+  if(!await nativeConfirm('确认替换你已拥有的「'+entry.name+'」？将同步更新预览图，原资源会先备份。'+limitation))return;
   run(async()=>{
    const response=await fetch('home-apply',{method:'POST',body:JSON.stringify({target:identifier,donor:Number(donor.value)})});
    const message=await response.text();if(!response.ok)throw Error(message);modShelf.changed('主界面-'+identifier);return message;

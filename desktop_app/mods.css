@@ -36,6 +36,9 @@ body.in-shelf{--accent:#2857ef;background:#fff;color:#151e30;color-scheme:light}
 .ms-switch button[aria-selected=true]{color:#204dd5;font-weight:750}
 .ms-nav button[aria-pressed=true]{background:#e9f0ff;color:#204dd5}
 .ms-nav select{margin-left:6px;cursor:pointer}
+.ms-pages{display:flex;justify-content:center;align-items:center;gap:8px}
+.ms-hero+.ms-pages{margin-top:18px}
+.ms-pages button,.ms-pages select{font-size:13px;padding:6px 10px;min-height:36px}
 .ms-track{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:22px 18px;padding:24px 0}
 .ms-track article{position:relative;min-width:0;border-radius:12px;background:white;box-shadow:0 3px 14px #14275010,0 0 0 1px #e1e6ef;animation:ms-deal .3s ease-out var(--delay) backwards}
 .ms-track.cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,178px),1fr))}
@@ -203,3 +206,110 @@ dialog.ms-facets{box-sizing:border-box;max-width:calc(100vw - 24px);width:540px;
 .usb-dialog p{white-space:pre-line;max-height:52dvh;overflow:auto;overscroll-behavior:contain}
 .ms-dock{width:max-content;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center}
 .ms-shell.ms-resumed .ms-track article,.ms-shell.ms-resumed .ms-hero>img{animation:none}
+.ms-links button.has-updates,.ms-rows button[data-do=card-updates],.ms-updates button.ms-update-now{background:#234ed6;color:#fff;border-color:#234ed6}
+.ms-rows button[data-do=card-updates]{position:absolute;z-index:2;top:44px;right:8px;padding:5px 8px;font-size:12px;border-radius:7px;box-shadow:0 0 0 1px #ffffffad}
+.ms-links button.has-updates:hover,.ms-rows button[data-do=card-updates]:hover,.ms-updates button.ms-update-now:enabled:hover{background:#143dbb;color:#fff}
+.ms-updates header{margin:0;align-self:stretch}
+.ms-updates header h2{flex:1;white-space:nowrap}
+.ms-updates header button[data-recheck],.ms-updates [role=status] button{color:#224bc6;padding-inline:4px;background:transparent}
+.ms-updates section{font:14px/1.6 "Microsoft YaHei",sans-serif;overflow-wrap:anywhere;text-align:left;min-height:0}
+.ms-updates [role=status]{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 8px;color:#52627d}
+.ms-updates [role=status] button{flex:none}
+.ms-updates article{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:5px;align-items:center;padding:14px 0;border-top:1px solid #e1e8f4}
+.ms-updates h3,.ms-updates p{margin:0;font:inherit;color:inherit}
+.ms-updates h3{font-size:16px;font-weight:700}
+.ms-updates .ms-release{font-size:13px;color:#254ec8}
+.ms-updates .ms-log,.ms-updates .ms-update-tip{grid-column:1/-1;white-space:pre-wrap;color:#344766}
+.ms-updates .ms-update-tip{color:#935115}
+.ms-updates details{font-size:13px;min-width:0;color:#52627d}
+.ms-updates summary{cursor:pointer;color:#284ba9;padding:7px 0}
+.ms-updates details p{padding:2px 0}
+.ms-updates .ms-update-now{align-self:start}
+.ms-updates button:disabled{opacity:.5;cursor:default}
+.ms-updates :focus-visible{outline:2px solid #2752d1;outline-offset:1px}
+@media(max-width:540px){
+ .ms-shell .ms-links{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .ms-links .pc-state{grid-column:1/-1}.ms-links .pc-state:empty{display:none}
+ .ms-shell .ms-links button,.ms-updates button{min-height:40px;padding:6px;font-size:13px}
+ .ms-updates header{padding:10px 14px;gap:8px}
+ .ms-updates header h2{font-size:17px}
+ .ms-updates h3,.ms-updates .ms-release{grid-column:1/-1}
+ .ms-updates article{row-gap:3px}
+ .ms-updates .ms-update-now{margin-top:2px;padding-inline:10px}
+}
+
+/* Mod management: one compact row per card, on-demand detail drawer. */
+.ms-shell .ms-version-line{display:flex;align-items:center;justify-content:space-between;margin-top:auto;gap:2px;padding:0 8px 4px}
+.ms-rows .ms-track .ms-version-line button.ms-power{padding:6px 3px;gap:6px;margin:0;min-height:38px}
+.ms-shell .ms-version-line button[data-do=versions]{color:#254cb9;background:#eef3ff;padding:6px 9px;font-size:12px;border:none}
+.ms-rows .ms-version-line+.ms-item-actions{margin-top:0}
+.ms-shell button[data-do=reset-group]{max-width:100%;display:block;text-overflow:ellipsis;overflow:hidden;margin:4px 0;color:#224bcb;background:#f0f4ff}
+.ms-dock button#ms-count{font-weight:700;background:#eef3ff;color:#244ed5;padding-inline:12px}
+.ms-dock button#ms-count:enabled:after{content:"批量 ▴"}
+.ms-dock button#ms-count:disabled{background:none}
+.ms-mail .ml-warning{padding:7px 10px;background:#fff3e4;color:#853b0a;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.ms-mail article.ml-blocked{opacity:.65;cursor:default}
+.ms-mail .ms-feedback{white-space:pre-line}
+.usb-dialog p{white-space:pre-line}
+dialog.ms-library{width:690px;max-height:min(86dvh,840px);line-height:1.55;text-align:left;font:14px/1.55 "Microsoft YaHei",system-ui,sans-serif}
+dialog.ms-library *{box-sizing:border-box}
+.ms-library>header{padding:14px 20px;border-bottom:none}
+.ms-library header button{padding:6px 12px}
+.ms-library>nav{display:flex;flex:none;gap:4px;overflow-x:auto;padding:0 16px;border-bottom:1px solid #dce5f4;background:white;scrollbar-width:thin}
+.ms-library>nav button,.ms-library>nav button[aria-pressed=true]{position:relative;padding:8px 9px 11px;white-space:nowrap;background:none;color:#52637f;border:0;border-radius:0;letter-spacing:0;font-size:14px}
+.ms-library>nav button[aria-pressed=true]{color:#234de1;font-weight:700}
+.ms-library>nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;left:8px;right:8px;height:3px;background:#2a55f1;border-radius:3px}
+.ms-library>section{padding:4px 20px 18px;min-height:116px;overflow:auto}
+.ms-library p,.ms-library small,.ms-library details{color:#566881;letter-spacing:0;line-height:1.6;font-size:13px}
+.ms-library p{margin:12px 0}
+.ms-library strong,.ms-library small,.ms-library details,.ml-status{display:block;overflow-wrap:anywhere}
+.ms-library strong{color:#182847;font-size:15px}
+.ms-library summary{cursor:pointer;color:#3157aa}
+.ms-library button{padding:8px 12px;white-space:nowrap;letter-spacing:0;min-height:34px}
+.ms-library button:disabled{opacity:.45;cursor:default}
+.ms-library button.ml-primary{background:#2654ee;color:#fff;font-weight:600}
+.ms-library button.ml-delete{background:transparent;color:#b5253d}
+.ms-library button:enabled:hover{background:#e2ebff;color:#1d48c8}
+.ms-library button.ml-primary:enabled:hover{background:#183eca;color:white}
+.ms-library button.ml-delete:enabled:hover{color:#b5253d;background:#fff1f3}
+.ms-library .ml-entry,.ms-library .ml-row,.ms-library .ml-actions{display:flex;align-items:center;gap:8px}
+.ms-library .ml-actions{flex-wrap:wrap;gap:4px}
+.ms-library .ml-entry{margin:12px 0 16px}
+.ms-library input,.ms-library select{background:#f7f9fe;color:#192a49;min-width:0;border:1px solid #cfdaf1;border-radius:9px;padding:9px 11px;font:14px/1.4 system-ui}
+.ms-library input{width:100%}
+.ms-library input[type=search]{margin:12px 0}
+.ms-library .ml-pages:not([hidden]){display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 0}
+.ms-library .ml-pages select{width:auto;padding:7px 8px}
+.ms-library .ml-row{justify-content:space-between;flex-wrap:wrap;padding:13px 0;border-bottom:1px solid #e5ebf5}
+.ms-library .ml-row>div:first-child{flex:1;min-width:min(150px,100%)}
+.ml-status:not(:empty){color:#2550cc;padding:10px 20px;background:#f2f6ff;flex:none;max-height:20vh;overflow:auto}
+.ml-status.is-error{background:#fff3ed;color:#a53824}
+.ms-library .ml-names{white-space:pre-line;overflow-wrap:anywhere}
+.ms-library .ml-card-index{display:flex;justify-content:space-between;align-items:center;text-align:left;white-space:normal;overflow-wrap:anywhere;gap:10px;border-radius:0;padding:11px 5px;border-bottom:1px solid #e3eaf6;width:100%;background:none}
+.ml-card-index span{white-space:nowrap;color:#4566b5;font-size:12px}
+.ml-versions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+.ml-versions article{display:flex;min-width:0;flex-direction:column;gap:3px;text-align:left}
+.ml-versions .ml-actions{margin-top:auto;padding-top:5px}
+.ml-preview{display:grid;place-items:center;width:100%;aspect-ratio:5/6;overflow:hidden;border-radius:10px;background:#edf2fb;color:#647694;margin-bottom:5px}
+.ml-preview img{width:100%;height:100%;min-height:0;object-fit:contain}
+.ml-totals{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px}
+.ml-totals>div{padding:10px 12px;border-radius:9px;background:#eff4ff;color:#445775;font-size:13px}
+.ml-totals strong{color:#2449c9;font-variant-numeric:tabular-nums}
+.ml-table{table-layout:fixed;border-collapse:collapse;width:100%;font-size:13px;margin-top:10px;color:#253454}
+.ml-table td,.ml-table th{padding:10px 4px;text-align:right;border-bottom:1px solid #e4ebf6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ml-table :is(td,th):first-child{text-align:left;width:33%}
+@media(max-width:560px){
+ dialog.ms-library{max-width:calc(100vw - 14px);max-height:91dvh}
+ .ms-library>header{padding:10px 12px}.ms-library>header h2{font-size:17px}
+ .ms-library>nav{padding:0 6px;gap:0}.ms-library>nav button,.ms-library>nav button[aria-pressed=true]{font-size:13px;padding-inline:7px}
+ .ms-library>section{padding:2px 12px 14px}
+ .ms-library button{font-size:13px;padding:8px}
+ .ms-library .ml-row{padding:10px 0}
+ .ml-versions,.ml-totals{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .ml-table{font-size:12px}.ml-table td,.ml-table th{padding:8px 2px}
+ .ms-dock button#ms-count{padding-inline:2px;font-size:12px;gap:3px}
+ .ms-dock button#ms-count:enabled:after{content:"批量"}
+ .ms-shell .ms-version-line{padding:0 4px 2px;flex-wrap:wrap}
+ .ms-shell .ms-version-line button[data-do=versions]{padding-inline:5px}
+ .ms-rows .ms-track .ms-version-line button.ms-power{font-size:11px;gap:3px}
+}

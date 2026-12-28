@@ -190,7 +190,8 @@ async function jumpToken(i){
  try{
   const prior={index:idx,y:scrollY};
   closeEffect();
-  if((Object.keys(changes).length||fieldEdit||Object.keys(variantFieldEdits).length||Object.keys(foilEdits).length)&&!await nativeConfirm('放弃待写入的更改并编辑「'+cards[i].name+'」？'))return;
+  if(cardDirty()&&!await nativeConfirm('放弃待写入的更改并编辑「'+cards[i].name+'」？'))return;
+  await cardJournal?.clear();
   if(await edit(i)){editTrail.push(prior);window.scrollTo(0,0)}
  }finally{jumping=false}
 }

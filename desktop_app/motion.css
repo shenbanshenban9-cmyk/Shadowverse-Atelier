@@ -1,0 +1,74 @@
+/* Route-specific entrances replace the catch-all section fade. */
+body main section,body main .ms-track article{animation:none}
+@keyframes atelier-open{
+  from{opacity:0;transform:translateY(12px) scale(.975)}
+  to{opacity:1;transform:none}
+}
+@keyframes atelier-dim{from{opacity:0}to{opacity:1}}
+@keyframes atelier-pop{
+  from{opacity:.15;transform:translateY(-5px) scale(.987)}
+  to{opacity:1;transform:none}
+}
+@keyframes atelier-panel{
+  from{opacity:.42;transform:translateY(6px)}
+  to{opacity:1;transform:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  :root{--atelier-ease:cubic-bezier(.2,.82,.24,1)}
+  body :is(button,select,summary):not(:disabled){
+    transition-property:background-color,border-color,color,box-shadow,scale,transform,filter;
+    transition-duration:.17s,.17s,.17s,.24s,.26s,.28s,.23s;
+    transition-timing-function:var(--atelier-ease);
+  }
+  body :is(button,summary):not(:disabled):active{scale:.972;transition-duration:75ms}
+  body :is(.tile,.card,.ld-card,.face-open,.ms-poster):not(:disabled):active{scale:.985}
+  body .atlas .tile{transition-duration:.18s,.2s,.18s,.34s,.29s,.35s,.25s}
+  .filter-sidebar label,.filter-sidebar label span,.ld-layout .ld-toolbar button{
+    transition:background-color .17s,color .17s,box-shadow .22s,border-color .17s,scale .2s var(--atelier-ease)
+  }
+  .ld-picker[open] .ld-pop{transform-origin:center top;animation:atelier-pop .25s var(--atelier-ease)}
+  .pref-body [role=tabpanel]:not([hidden]),.home-tools #homeChoices:not([hidden]){
+    animation:atelier-panel .23s var(--atelier-ease)
+  }
+  /* Put the selection behind the labels, so keyboard navigation and clicks share the same motion. */
+  @supports selector(:has(>button)){
+    .pref-tabs,.ld-layout .ld-toolbar:has(>button){
+      position:relative;isolation:isolate;--selected:0;--slot-gap:4px;--slots:3
+    }
+    .ld-layout .ld-toolbar:has(>button){--slots:5;--slot-gap:2px}
+    .pref-tabs::before,.ld-layout .ld-toolbar:has(>button)::before{
+      content:'';position:absolute;inset:4px auto 4px 4px;border-radius:9px;background:white;
+      width:calc((100% - 8px + var(--slot-gap))/var(--slots) - var(--slot-gap));
+      z-index:-1;pointer-events:none;box-shadow:0 2px 6px #203a6a18;
+      transform:translateX(calc((100% + var(--slot-gap))*var(--selected)));
+      transition:transform .32s var(--atelier-ease)
+    }
+    .pref-tabs:has(>button:nth-child(2)[aria-selected=true]),.ld-layout .ld-toolbar:has(>button:nth-child(2)[aria-pressed=true]){--selected:1}
+    .pref-tabs:has(>button:nth-child(3)[aria-selected=true]),.ld-layout .ld-toolbar:has(>button:nth-child(3)[aria-pressed=true]){--selected:2}
+    .ld-layout .ld-toolbar:has(>button:nth-child(4)[aria-pressed=true]){--selected:3}
+    .ld-layout .ld-toolbar:has(>button:nth-child(5)[aria-pressed=true]){--selected:4}
+    body .preferences .pref-tabs button[aria-selected=true],body .ld-layout .ld-toolbar button[aria-pressed=true]{
+      background:transparent;box-shadow:none
+    }
+  }
+  dialog[open]:not(#card-workshop){animation:atelier-open .29s var(--atelier-ease)}
+  dialog[open]::backdrop,dialog#card-workshop[open]{animation:atelier-dim .2s ease-out}
+  @supports (transition-behavior:allow-discrete){
+    /* Native close releases focus immediately. Only its last paint fades. */
+    dialog:not(#card-workshop){
+      transition:opacity .14s ease-out,translate .15s ease-out,display .15s allow-discrete,overlay .15s allow-discrete
+    }
+    dialog:not([open]):not(#card-workshop){opacity:0;translate:0 6px;pointer-events:none}
+    dialog[open]:not(#card-workshop){transition:none}
+  }
+  @media(hover:hover) and (pointer:fine){
+    body .home.atlas .tile:hover{transform:translateY(-4px);box-shadow:0 4px 0 #244aff,0 12px 25px #243e821e}
+    body .grid .card:hover,body .ld-grid .ld-card:hover{transform:translateY(-3px);box-shadow:0 9px 18px #243e8219}
+    body .grid .card:active,body .home.atlas .tile:active,body .ld-grid .ld-card:active{transform:translateY(-1px)}
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  body :is(button,summary,select,dialog),body .ms-shell *,body .atlas .tile,body .ld-pop,
+  body .filter-sidebar *,body dialog::backdrop{transition:none!important;animation:none!important}
+  body .home.atlas .tile:hover,body .grid .card:hover,body .ld-grid .ld-card:hover{transform:none}
+}

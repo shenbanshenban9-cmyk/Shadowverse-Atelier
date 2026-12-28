@@ -9,7 +9,7 @@ use crate::{
 };
 use anyhow::{ensure, Context};
 use atelier_master::catalog::load_catalog;
-pub(crate) use semantic::differences;
+pub(crate) use semantic::{differences, Differences};
 pub use semantic::{home_values, patch_home};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -222,34 +222,50 @@ pub fn stage_edits_with_sources(
         tx.put(master.to_owned(), current.clone())?;
     }
     let mut state = read_state(ctx)?;
-    for owner in owners {
-        if !owner.starts_with("主战者-")
-            && !owner.starts_with("主界面-")
-            && !ctx.cards.iter().any(|c| c.id.to_string() == *owner)
-        {
-            continue;
+    let selected: BTreeSet<&str> = owners
+        .iter()
+        .map(String::as_str)
+        .filter(|owner| {
+            owner.starts_with("主战者-")
+                || owner.starts_with("主界面-")
+                || owner.parse::<i64>().is_ok_and(|id| {
+                    id.to_string() == *owner && ctx.cards.iter().any(|c| c.id == id)
+                })
+        })
+        .collect();
+    let mut batch = (selected.len() > 1).then(|| Differences::new(&original, &current));
+    let mut previous = BTreeMap::<&str, Vec<&MasterEditEntry>>::new();
+    for old in state.entries.values() {
+        if selected.contains(old.owner.as_str()) {
+            previous.entry(&old.owner).or_default().push(old);
         }
-        let mut changes = semantic::differences(ctx, owner, &original, &current)?;
+    }
+    let mut replacements = BTreeMap::new();
+    for &owner in &selected {
+        let mut changes = match &mut batch {
+            Some(shared) => shared.for_owner(ctx, owner)?,
+            None => differences(ctx, owner, &original, &current)?,
+        };
         for entry in changes.iter_mut().filter(|e| e.kind == EditKind::Field) {
             entry.source_variant = sources.get(owner).copied().map(Value::from).or_else(|| {
-                state
-                    .entries
-                    .values()
-                    .find(|old| {
-                        old.owner == *owner && old.art == entry.art && old.after == entry.after
-                    })
+                previous
+                    .get(owner)?
+                    .iter()
+                    .find(|old| old.art == entry.art && old.after == entry.after)
                     .and_then(|old| old.source_variant.clone())
             });
         }
-        state.entries.retain(|_, e| e.owner != *owner);
         for entry in changes {
             let kind = serde_json::to_value(entry.kind)?;
             let group = entry.group.map(|g| g.to_string()).unwrap_or_default();
-            state
-                .entries
-                .insert(format!("{owner}|{}|{group}", kind.as_str().unwrap()), entry);
+            replacements.insert(format!("{owner}|{}|{group}", kind.as_str().unwrap()), entry);
         }
     }
+    drop(batch);
+    state
+        .entries
+        .retain(|_, e| !selected.contains(e.owner.as_str()));
+    state.entries.extend(replacements);
     state.pending.retain(|p| !owners.contains(&p.owner));
     save(ctx, tx, state, original, &current)
 }
@@ -266,6 +282,7 @@ fn legacy_available(ctx: &AtelierContext) -> bool {
             (s.starts_with("主界面-") || s.bytes().all(|b| b.is_ascii_digit())) && f.path().is_dir()
         })
 }
+
 /// Explicitly capture still-present legacy text and framing edits. An existing
 /// journal is authoritative. Never infer erased edits from a different master.
 pub fn migrate_legacy(ctx: &AtelierContext) -> Result<()> {
@@ -496,4 +513,103 @@ fn synchronize_inner(
         json!(report),
     );
     Ok(report)
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    use atelier_master::{
+        battle_field::{self, FieldEdit, Target},
+        index::Asset,
+        master_memory::MasterMemory,
+        rename,
+        schema::MasterTextLabel,
+    };
+
+    const SAMPLE: &[u8] = include_bytes!("../../../shared/fixtures/generated/master_memory.bytes");
+
+    #[test]
+    fn batch_matches_individual_edits_and_retains_other_owners() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut ctx = AtelierContext::open(tmp.path().join("data"), vec![])?;
+        ctx.settings.path = tmp.path().join("backup");
+        ctx.persistent = Some(tmp.path().join("game"));
+        fs::create_dir_all(tmp.path().join("game"))?;
+        let master = tmp.path().join("game/ABmaster");
+        let memory = MasterMemory::parse(SAMPLE)?;
+        let mut rows = MasterTextLabel::read(&memory)?;
+        for key in ["HomeIllustMessageText_dx_home_1_0", "ET_play_1004"] {
+            rows.push(MasterTextLabel {
+                key: key.into(),
+                text: "before".into(),
+            });
+        }
+        let original = rename::write_text_labels(&memory, rows)?;
+        fs::write(&master, &original)?;
+        ctx.assets.insert(
+            crate::context::MASTER.into(),
+            Asset {
+                path: master.clone(),
+                seed: 0,
+            },
+        );
+        ctx.cards = load_catalog(&original)?;
+        let target = Target::Card(10734120);
+        let field = FieldEdit::new(battle_field::fields(&original, target)?, [0.75; 12]);
+        let changed = battle_field::patch_fields(&original, target, &field)?;
+        let changed = rename::rename_card(&changed, 10734120, "new card", None)?;
+        let changed = rename::rename_summon(&changed, "new summon")?;
+        let changed = patch_home(
+            &changed,
+            1,
+            &BTreeMap::from([("0".into(), "new home".into())]),
+        )?;
+        let changed = crate::leaders::patch(
+            &changed,
+            1004,
+            &BTreeMap::from([("play".into(), "new line".into())]),
+        )?;
+        let all = BTreeSet::from([
+            "10734120".to_owned(),
+            "主界面-1".into(),
+            "主战者-1004".into(),
+        ]);
+        let mut batch = Differences::new(&original, &changed);
+        for owner in all.iter().chain(all.iter().rev()) {
+            let expected = differences(&ctx, owner, &original, &changed)?;
+            assert!(!expected.is_empty());
+            assert_eq!(
+                serde_json::to_value(batch.for_owner(&ctx, owner)?)?,
+                serde_json::to_value(expected)?,
+            );
+        }
+        let mut tx = Transaction::new(tmp.path());
+        tx.put(master.clone(), changed.clone())?;
+        stage_edits_with_sources(
+            &ctx,
+            &mut tx,
+            &all,
+            &BTreeMap::from([("10734120".into(), 7)]),
+        )?;
+        tx.commit(|_| {})?;
+        let first = read_state(&ctx)?;
+        assert_eq!(first.entries.len(), 5);
+        let mut tx = Transaction::new(tmp.path());
+        tx.put(master, changed)?;
+        let subset = BTreeSet::from(["10734120".to_owned(), "主界面-1".into()]);
+        stage_edits(&ctx, &mut tx, &subset)?;
+        tx.commit(|_| {})?;
+        let second = read_state(&ctx)?;
+        assert_eq!(
+            serde_json::to_value(first.entries)?,
+            serde_json::to_value(&second.entries)?
+        );
+        let field = second
+            .entries
+            .values()
+            .find(|e| e.kind == EditKind::Field)
+            .unwrap();
+        assert_eq!(field.source_variant, Some(json!(7)));
+        Ok(())
+    }
 }

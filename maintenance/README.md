@@ -1,8 +1,20 @@
 # 构建与校验
 
-## Windows 1.2
+## Windows 1.3.1
 
-从仓库根目录运行 `python maintenance/build-native-release.py`，再运行 `python maintenance/verify-native-release.py`。依赖、输出路径和检查命令见 [Windows 1.2 构建](../BUILD-1.2.md)。
+请先按 [Windows 1.3 构建与测试](../BUILD-1.3.md) 配好 Rust GNU 工具链、MinGW-w64、Zig 和 Python 3.11+。在仓库根目录用 PowerShell 执行以下命令，输出到独立目录。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-gnu'
+python -B -X utf8 maintenance/build-native-release.py --output .work/windows-1.3.1
+python -B -X utf8 maintenance/verify-native-release.py --channel release --root .work/windows-1.3.1
+```
+
+`test-native-release.py` 用模拟包检查分发渠道，`test-*.cjs` 和 `test-workshop-entry.py` 用于界面回归。工具依赖、安装器和完整命令见上方指南。
+
+## 旧版 1.2
+
+[Windows 1.2 构建](../BUILD-1.2.md) 保留供维护历史版本时查阅。
 
 ## 旧版 1.1.1
 

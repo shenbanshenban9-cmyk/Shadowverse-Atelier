@@ -47,13 +47,14 @@ pub struct FoilPreviewMaterial {
     pub layers: Vec<FoilLayer>,
     pub mask: Option<RgbaImage>,
     pub secondary: Option<RgbaImage>,
+    pub independent_masks: bool,
     pub distortion: [Option<Distortion>; 2],
 }
 
 struct Point {
     xy: Pair,
     polar: Pair,
-    mask: [f32; 3],
+    mask: [f32; 8],
 }
 struct Transform {
     scale: Pair,
@@ -148,6 +149,17 @@ impl FoilLayer {
             2
         }
     }
+    fn mask_channel(&self, independent: bool) -> usize {
+        if !independent {
+            return self.channel();
+        }
+        let offset = if self.kind.ends_with(['3', '4']) {
+            4
+        } else {
+            0
+        };
+        offset + [1, 3, 0][self.channel()]
+    }
     fn strength(&self, t: f32) -> f32 {
         if !self.flash {
             return self.alpha;
@@ -169,7 +181,20 @@ fn points(m: &FoilPreviewMaterial, w: u32, h: u32) -> Vec<Point> {
                 .as_ref()
                 .map_or([97. / 255.; 4], |img| sample(img, uv));
             let secondary = m.secondary.as_ref().map_or([0.; 4], |img| sample(img, uv));
-            let mask = std::array::from_fn(|i| primary[i].max(secondary[i] * 0.5));
+            let mask = if m.independent_masks {
+                [
+                    primary[0],
+                    primary[1],
+                    primary[2],
+                    primary[3],
+                    secondary[0],
+                    secondary[1],
+                    secondary[2],
+                    secondary[3],
+                ]
+            } else {
+                std::array::from_fn(|i| primary[i % 4].max(secondary[i % 4] * 0.5))
+            };
             let [x, y] = uv.map(|v| v - 0.5);
             let polar = [(y * 1.15).atan2(x) / TAU + 0.5, x.hypot(y * 1.15)];
             Point {
@@ -189,9 +214,16 @@ fn frame(m: &FoilPreviewMaterial, face: &RgbaImage, points: &[Point], t: f32) ->
     let mut layers: Vec<_> = m
         .layers
         .iter()
-        .map(|l| (l.channel(), l, l.motion.at(t), l.strength(t)))
+        .map(|l| {
+            (
+                l.mask_channel(m.independent_masks),
+                l,
+                l.motion.at(t),
+                l.strength(t),
+            )
+        })
         .collect();
-    layers.sort_by_key(|l| l.0);
+    layers.sort_by_key(|(_, l, _, _)| l.channel());
     let mut out = face.clone();
     for (dst, p) in out.pixels_mut().zip(points) {
         let [w1, w2] = distortion.each_ref().map(|d| {
@@ -203,11 +235,11 @@ fn frame(m: &FoilPreviewMaterial, face: &RgbaImage, points: &[Point], t: f32) ->
         });
         // A distortion-only material also moves the painting itself. Keep
         // wrapped sampling for repeating effects, but clamp at the art edges.
-        let mut rgb = if p.mask[2] > 0. && (w1 != [0.; 2] || w2 != [0.; 2]) {
+        let shift: Pair = std::array::from_fn(|i| w1[i] * p.mask[2] + w2[i] * p.mask[6]);
+        let mut rgb = if shift != [0.; 2] {
             let uv = std::array::from_fn(|i| {
                 let edge = 0.5 / [face.width(), face.height()][i] as f32;
-                let shift = (w1[i] + w2[i]) * p.mask[2] * [0.5, -0.5][i];
-                (p.xy[i] + 0.5 + shift).clamp(edge, 1. - edge)
+                (p.xy[i] + 0.5 + shift[i] * [0.5, -0.5][i]).clamp(edge, 1. - edge)
             });
             sample(face, uv)
         } else {
@@ -362,6 +394,39 @@ mod tests {
         assert_eq!(frame(&m, &face, &points, 0.5)[(0, 0)].0, [80, 0, 128, 255]);
     }
     #[test]
+    fn custom_masks_preserve_rgba_slots_and_independent_displacement() {
+        let mut m = FoilPreviewMaterial {
+            independent_masks: true,
+            mask: Some(solid([0, 255, 0, 0])),
+            secondary: Some(solid([255, 0, 255, 255])),
+            layers: vec![
+                layer("_Back1", 1, [48, 0, 0, 255]),
+                layer("_Back3", 1, [255, 0, 0, 255]),
+                layer("_Middle2", 1, [0, 255, 0, 255]),
+                layer("_Middle4", 1, [0, 49, 0, 255]),
+                layer("_Front1", 1, [0, 0, 255, 255]),
+                layer("_Front4", 1, [0, 0, 50, 255]),
+            ],
+            ..Default::default()
+        };
+        let output = frame(&m, &solid([0; 4]), &points(&m, 1, 1), 0.);
+        assert_eq!(output[(0, 0)].0, [48, 49, 50, 255]);
+        m.layers.clear();
+        m.distortion = [-0.5, 0.5].map(|amount| {
+            Some(Distortion {
+                image: solid([255; 4]),
+                intensity: [amount, 0.],
+                motion: motion(),
+            })
+        });
+        let face = RgbaImage::from_fn(4, 1, |x, _| Rgba([60 * x as u8, 0, 0, 255]));
+        let actual = frame(&m, &face, &points(&m, 4, 1), 0.);
+        assert_eq!(actual[(1, 0)][0], 120);
+        std::mem::swap(&mut m.mask, &mut m.secondary);
+        let actual = frame(&m, &face, &points(&m, 4, 1), 0.);
+        assert_eq!(actual[(1, 0)][0], 0);
+    }
+    #[test]
     fn repeat_filter_and_combined_warp() {
         let mut l = layer("_Back", 1, [0; 4]);
         l.image = RgbaImage::from_fn(2, 1, |x, _| Rgba([255 * x as u8, 0, 0, 255]));
@@ -412,7 +477,7 @@ mod tests {
         let p = Point {
             xy: [0.25, 0.],
             polar: [0.5, 0.25],
-            mask: [0.; 3],
+            mask: [0.; 8],
         };
         let mut m = Motion {
             u: 1.,

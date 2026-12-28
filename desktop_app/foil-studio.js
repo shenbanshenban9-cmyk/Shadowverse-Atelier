@@ -2,7 +2,7 @@
  * recipe independently and embed the selected local textures in the material. */
 (() => {
 'use strict';
-const PREFIX='custom:', LIMIT=12, TAU=2*Math.PI;
+const PREFIX='custom:', LIMIT=12, MASK_LIMIT=8, TAU=2*Math.PI;
 const names={
  aura:'光晕',bomb:'爆裂',bubble:'气泡',chain:'锁链',circle:'光圈',cloud:'云层',confetti:'彩纸',crystal:'晶体',distortion:'扰动',dot:'光点',dust:'微尘',feather:'羽毛',feather2:'飞羽',fire:'火焰',fireball:'火球',fireboll:'火球',flare:'耀斑',flower:'花朵',fog:'薄雾',fractal:'分形',glass:'玻璃',glitter:'闪光',heart:'爱心',ice:'冰晶',impact:'冲击',leaves:'落叶',light:'光束',line:'线条',luminescence:'荧光',magicball:'魔法球',particle:'粒子',petall:'花瓣',rainbow:'彩虹',rectangle:'方片',ring:'圆环',roar:'涟漪',rock:'岩石',sandstorm:'沙暴',shockwave:'冲击波',smoke:'烟雾',snow:'雪花',soul:'灵火',spark:'火星',spiral:'螺旋',star:'星辰',stream:'流光',sweat:'水滴',thunder:'闪电',toon:'漫画',unique:'专属',wave:'波纹',white:'纯白',wind:'风',windstorm:'风暴',wing:'羽翼',wood:'木纹',
  add:'增亮',brick:'砖纹',oblong:'长形',sub2:'副层',tint:'染色',transparent:'透明',transparent2:'透明 2',all:'全幅',alpha:'通道',alpha2:'通道 2',bamboo:'竹叶',beside:'侧边',big:'大',blur:'柔焦',bulge:'凸起',clearly:'清晰',colorful:'多彩',dark:'暗',deep:'深色',detailed:'细节',fairy:'精灵',few:'稀疏',few2:'稀疏 2',flat:'平面',focus:'聚焦',ginkgo:'银杏',glass1:'玻璃 1',glass2:'玻璃 2',glow:'辉光',grow:'扩散',harf:'半幅',inverse:'反转',large:'大',little:'细小',long:'长',maple:'枫叶',medium:'中',more:'密集',noise:'噪点',one:'单个',orange:'橙色',paper:'纸片',pattern:'纹理',polar:'极坐标',pop:'跳动',radiation:'放射',random:'随机',real:'写实',rotate:'旋转',scroll:'滚动',shift:'偏移',short:'短',simple:'简洁',small:'小',soap:'肥皂',soft:'柔和',steam:'水汽',strong:'强',swell:'起伏',thick:'粗',thin:'细',tile:'平铺',turbulence:'湍流',weak:'弱'
@@ -72,12 +72,37 @@ function coverage(m,width=MW,height=MH){
  if(m.invert)for(let i=0;i<data.length;i++)data[i]=255-data[i];
  return data;
 }
-function maskCache(material=false){
- let id='',pixels;
- return m=>{
-  const key=JSON.stringify(m);
-  if(id!==key){pixels=material&&m.kind!==4?coverage(m,128,128):coverage(m);id=key;}
-  return pixels;
+// A material samples one channel per effect. Merge selected areas before
+// sampling so overlapping strokes never double the strength of the effect.
+function maskCache(){
+ const cache=new WeakMap();
+ let merged=new Map();
+ return recipe=>{
+  const hand=recipe.masks.some(m=>m.kind===4),width=hand?MW:128,height=hand?MH:128;
+  const areas=recipe.masks.map(m=>{
+   const prior=cache.get(m);
+   if(prior?.width===width&&Object.keys(m).every(k=>prior.values[k]===m[k])&&
+      Object.keys(prior.values).length===Object.keys(m).length)return prior.pixels;
+   const pixels=coverage(m,width,height);
+   cache.set(m,{width,values:{...m},pixels});
+   return pixels;
+  });
+  const next=new Map();
+  const layers=recipe.layers.map(({maskSet:set})=>{
+   if(!set)return null;
+   if(next.has(set))return next.get(set).pixels;
+   const sources=areas.filter((_,i)=>set&(1<<i));
+   const old=merged.get(set);
+   if(old&&sources.every((p,i)=>old.sources[i]===p)){
+    next.set(set,old);return old.pixels;
+   }
+   const pixels=sources.length===1?sources[0]:new Uint8Array(width*height);
+   if(sources.length>1)for(const p of sources)for(let i=0;i<p.length;i++)if(p[i]>pixels[i])pixels[i]=p[i];
+   next.set(set,{sources,pixels});
+   return pixels;
+  });
+  merged=next;
+  return {width,height,layers};
  };
 }
 function picture(src){
@@ -123,7 +148,8 @@ function webgl(canvas,face){
  precision highp sampler2D;
  in vec2 uv;
  out vec4 frag;
- uniform sampler2D face,mask;
+ uniform sampler2D face;
+ uniform highp sampler2DArray mask;
  uniform sampler2D maps[12];
  uniform int count;
  uniform float t;
@@ -149,19 +175,21 @@ function webgl(canvas,face){
   float wave=.5+.5*sin(t*f.x);
   return clamp((1.-(1.-wave)/max(.0001,f.z))/max(.0001,1.-f.y),0.,1.);
  }
+ float area(int i){
+  return pulse[i].w>0.?texture(mask,vec3(flip(uv),pulse[i].w-1.)).r:1.;
+ }
  void main(){
-  float a=texture(mask,flip(uv)).r;
   vec2 delta=vec2(0.);
   for(int i=0;i<12;i++){
    if(i>=count)break;
-   if(mode[i].y==0.)delta+=(layer(i).rg-.5)*tint[i].xy*strength(i)*(pulse[i].w>0.?a:1.);
+   if(mode[i].y==0.)delta+=(layer(i).rg-.5)*tint[i].xy*strength(i)*area(i);
   }
   vec4 base=texture(face,flip(uv+delta));
   vec3 color=base.rgb;
   for(int i=0;i<12;i++){
    if(i>=count)break;
    if(mode[i].y==0.)continue;
-   vec4 c=layer(i);float weight=(pulse[i].w>0.?a:1.)*strength(i)*tint[i].a;
+   vec4 c=layer(i);float weight=area(i)*strength(i)*tint[i].a;
    vec3 ink=c.rgb*tint[i].rgb;
    if(mode[i].y==3.)color=mix(color,ink,weight*c.a);
    else color+=ink*weight*(mode[i].y==1.?1.:-1.);
@@ -183,7 +211,7 @@ function webgl(canvas,face){
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
  const art=bind(0,gl.TEXTURE_2D,'face');
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,face);
- const mask=bind(1,gl.TEXTURE_2D,'mask');
+ const mask=bind(1,gl.TEXTURE_2D_ARRAY,'mask');
  // Keep geometric masks at the game’s sampling resolution to match feathered edges.
  const uploaded=[];
  const maps=Array.from({length:LIMIT},(_,i)=>{
@@ -192,14 +220,19 @@ function webgl(canvas,face){
   return map;
  });
  const rows=['st','mode','velocity','tint','pulse'].map(name=>[uniform(name+'[0]'),new Float32Array(4*LIMIT)]);
- const getMask=maskCache(true);let last;
+ const getMask=maskCache();let last=[],maskWidth=0;
  function update(recipe,images,plain){
-  const pixels=getMask(recipe.mask);
-  if(pixels!==last){
-   gl.activeTexture(gl.TEXTURE1);
-   const hand=recipe.mask.kind===4;
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,hand?MW:128,hand?MH:128,0,gl.RED,gl.UNSIGNED_BYTE,pixels);last=pixels;
+  const {width,height,layers}=getMask(recipe);
+  const mapsForLayers=Array.from(new Set(layers.filter(Boolean)));
+  gl.activeTexture(gl.TEXTURE1);
+  if(width!==maskWidth||mapsForLayers.length!==last.length){
+   gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.R8,width,height,Math.max(1,mapsForLayers.length),0,gl.RED,gl.UNSIGNED_BYTE,null);
+   last=[];maskWidth=width;
   }
+  mapsForLayers.forEach((p,i)=>{
+   if(last[i]!==p)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,width,height,1,gl.RED,gl.UNSIGNED_BYTE,p);
+  });
+  last=mapsForLayers;
   gl.uniform1i(count,plain?0:recipe.layers.length);
   gl.activeTexture(gl.TEXTURE2);
   recipe.layers.forEach((l,i)=>{
@@ -212,7 +245,7 @@ function webgl(canvas,face){
    const d=warp(l.tex),a=l.axis||[1,1];
    const values=[[...l.scale,...l.offset],[l.motion,d?0:l.blend,l.spiral,l.fixed*Math.PI/180],
     [l.u,l.v,l.angle*Math.PI/180,l.rotation],d?[.08*l.alpha*a[0],.08*l.alpha*a[1],0,1]:[...rgb(l.tint),l.alpha],
-    [l.flash?l.speed:0,l.min,l.max,l.masked===false?0:1]];
+    [l.flash?l.speed:0,l.min,l.max,mapsForLayers.indexOf(layers[i])+1]];
    rows.forEach((row,k)=>row[1].set(values[k],4*i));
   });
   for(const [location,data] of rows)gl.uniform4fv(location,data);
@@ -234,11 +267,11 @@ function canvas2d(canvas,face){
  const src=read(face,w,h),getMask=maskCache();
  let mask,layers=[],last=-1;
  function update(recipe,images,plain){
-  mask=getMask(recipe.mask);
-  layers=plain?[]:recipe.layers.map(l=>{
+  mask=getMask(recipe);
+  layers=plain?[]:recipe.layers.map((l,i)=>{
    const img=images.get(l.tex);
    if(!maps.has(img))maps.set(img,read(img,256,256));
-   return {l,p:maps.get(img),color:rgb(l.tint),d:warp(l.tex),axis:l.axis||[1,1]};
+   return {l,area:mask.layers[i],p:maps.get(img),color:rgb(l.tint),d:warp(l.tex),axis:l.axis||[1,1]};
   }).sort((a,b)=>Number(b.d)-Number(a.d));
   last=-1;
  }
@@ -267,17 +300,17 @@ function canvas2d(canvas,face){
    k.amount=l.alpha*(l.flash&&l.speed?clamp((1-(.5-.5*Math.sin(t*l.speed))/Math.max(.0001,l.max))/Math.max(.0001,1-l.min),0,1):1);
   }
   for(let j=0,b=0;j<h;j++)for(let i=0;i<w;i++,b+=4){
-   const x=(i+.5)/w,y=1-(j+.5)/h,a=mask[Math.floor(x*MW)+Math.floor((1-y)*MH)*MW]/255;
+   const x=(i+.5)/w,y=1-(j+.5)/h,at=Math.floor(x*mask.width)+Math.floor((1-y)*mask.height)*mask.width;
    let u=i,v=j,f=0;
    while(f<layers.length&&layers[f].d){
-    const k=layers[f++],q=position(k,x,y,t),n=(k.l.masked===false?1:a)*.08*k.amount;
+    const k=layers[f++],q=position(k,x,y,t),n=(k.area?k.area[at]/255:1)*.08*k.amount;
     u+=(k.p[q]/255-.5)*n*k.axis[0]*w;v-=(k.p[q+1]/255-.5)*n*k.axis[1]*h;
    }
    const z=4*(clamp(Math.round(u),0,w-1)+w*clamp(Math.round(v),0,h-1));
    let r=src[z],g=src[z+1],blue=src[z+2];
    for(;f<layers.length;f++){
     const k=layers[f],q=position(k,x,y,t),blend=k.l.blend;
-    const weight=k.amount*(k.l.masked===false?1:a)*(blend===2?-1:blend===3?k.p[q+3]/255:1),old=blend===3?1-weight:1;
+    const weight=k.amount*(k.area?k.area[at]/255:1)*(blend===2?-1:blend===3?k.p[q+3]/255:1),old=blend===3?1-weight:1;
     r=r*old+k.color[0]*k.p[q]*weight;g=g*old+k.color[1]*k.p[q+1]*weight;blue=blue*old+k.color[2]*k.p[q+2]*weight;
    }
    buf[b]=r;buf[b+1]=g;buf[b+2]=blue;buf[b+3]=255;
@@ -301,28 +334,43 @@ function icon(name){return '<svg width="18" height="18" viewBox="0 0 24 24" stro
 function button(cmd,title,sym,text='',cls=''){
  return '<button type="button" class="'+cls+'" data-do="'+cmd+'" aria-label="'+title+'" title="'+title+'">'+(sym?icon(sym):'')+text+'</button>';
 }
+// Keep single-mask drafts readable by earlier versions of the app.
+function encode(recipe){
+ if(recipe.masks.length>1)return PREFIX+JSON.stringify(recipe);
+ const layers=recipe.layers.map(({maskSet,...layer})=>({...layer,masked:!recipe.masks.length||!!maskSet}));
+ return PREFIX+JSON.stringify({v:1,mask:recipe.masks[0]||defaultMask(),layers});
+}
 function sanitized(json,available){
  if(!json?.startsWith(PREFIX))return null;
+ if(json.length>327680+PREFIX.length)throw Error('闪卡配方过长');
  const recipe=JSON.parse(json.slice(PREFIX.length));
- if(!recipe||recipe.v!==1||!recipe.mask||!Array.isArray(recipe.layers)||!recipe.layers.length||recipe.layers.length>LIMIT)throw Error('配方版本或图层数量不支持');
+ if(!recipe||![1,2].includes(recipe.v)||!Array.isArray(recipe.layers)||!recipe.layers.length||recipe.layers.length>LIMIT)throw Error('配方版本或图层数量不支持');
+ const legacy=recipe.v===1,masks=legacy?[recipe.mask]:recipe.masks;
+ if(!Array.isArray(masks)||!masks.length||masks.length>MASK_LIMIT)throw Error('蒙版数量不正确');
  // Bound displayed values even when reopening a package made on another device.
  const num=v=>Number.isFinite(v)&&Math.abs(v)<=360;
+ for(const m of masks){
+  if(!m||!Number.isInteger(m.kind)||m.kind<0||m.kind>4||![m.x,m.y,m.w,m.h,m.feather].every(num)||
+     m.feather<0||m.feather>1||m.invert!==undefined&&typeof m.invert!=='boolean')throw Error('配方的范围参数损坏');
+  if(m.kind===4)unpack(m.bits);
+ }
+ if(legacy&&!masks[0].kind&&!masks[0].invert)masks.length=0;
  for(const l of recipe.layers){
-  if(l.masked!==undefined&&typeof l.masked!=='boolean')throw Error('蒙版的生效图层无效');
+  if(legacy){
+   if(l.masked!==undefined&&typeof l.masked!=='boolean')throw Error('蒙版的生效图层无效');
+   l.maskSet=masks.length&&l.masked!==false?1:0;
+   delete l.masked;
+  }else if(!Number.isInteger(l.maskSet)||l.maskSet<0||l.maskSet>=1<<masks.length||l.masked!==undefined)throw Error('蒙版的生效图层无效');
   if(!available.has(l.tex))throw Error('游戏资源不完整，找不到素材 '+String(l.tex).slice(0,96));
   if(!/^#[0-9a-f]{6}$/i.test(l.tint)||!Array.isArray(l.scale)||!Array.isArray(l.offset)||
    ![l.alpha,l.blend,l.motion,l.u,l.v,l.angle,l.fixed,l.rotation,l.spiral,l.speed,l.min,l.max,...l.scale,...l.offset].every(num))throw Error('配方的图层参数损坏');
  }
- const m=recipe.mask;
- if(!Number.isInteger(m.kind)||m.kind<0||m.kind>4||![m.x,m.y,m.w,m.h,m.feather].every(num)||
-    m.feather<0||m.feather>1||m.invert!==undefined&&typeof m.invert!=='boolean')throw Error('配方的范围参数损坏');
- if(m.kind===4)unpack(m.bits);
  if(recipe.layers.filter(l=>warp(l.tex)).length>2)throw Error('旧配方中有超过两层扰动，游戏只支持两层');
  for(const l of recipe.layers){
   if(warp(l.tex)&&!l.axis)l.axis=[1,1];
   if(l.axis&&(!Array.isArray(l.axis)||l.axis.length!==2||!l.axis.every(v=>num(v)&&Math.abs(v)<=1)))throw Error('配方的扰动方向损坏');
  }
- return recipe;
+ return {v:2,masks,layers:recipe.layers};
 }
 // Use the exact card face geometry, typography and fallback frame from the card editor.
 function mount(container,card,canvas){
@@ -337,6 +385,62 @@ function mount(container,card,canvas){
  };
  const watch=new ResizeObserver(fit);watch.observe(container);fit();
  return ()=>watch.disconnect();
+}
+// Coalesce sliders and brush strokes. Serialize writes so a slow autosave can't
+// recreate a recovery file after a successful apply or explicit discard.
+function recoveryJournal(send,current,saved,failed){
+ let timer=0,pending=null,dirty=false,stopped=false;
+ function write(mode){
+  async function run(){
+   if(mode===saved)return;
+   try{await send(mode?{op:'save',mode}:{op:'clear'});saved=mode;}
+   catch(e){failed(e);}
+  }
+  const job=pending?pending.then(run):run();
+  pending=job;
+  job.then(()=>{if(pending===job)pending=null;});
+  return job;
+ }
+ function flush(){
+  clearTimeout(timer);timer=0;
+  if(!dirty||stopped)return pending;
+  dirty=false;
+  return write(current());
+ }
+ function changed(){
+  if(stopped)return;
+  dirty=true;
+  if(!timer)timer=setTimeout(flush,650);
+ }
+ function hidden(){if(document.hidden)flush();}
+ function stop(){
+  stopped=true;clearTimeout(timer);
+  document.removeEventListener('visibilitychange',hidden);
+  window.removeEventListener('pagehide',flush);
+ }
+ document.addEventListener('visibilitychange',hidden);
+ window.addEventListener('pagehide',flush);
+ return {changed,flush,stop,clear(){stop();return write(null);}};
+}
+async function recoveryChoice(dialog,saved,keys){
+ let recipe,problem='';
+ try{
+  recipe=sanitized(saved,keys);
+  if(!recipe)throw Error('配方格式不支持');
+ }catch(e){problem=e.message;}
+ const ask=document.createElement('dialog');ask.className='fs-confirm';
+ ask.innerHTML='<form method="dialog"><h3>上次的闪卡调整尚未应用</h3><p></p><div>'+
+  '<button value="leave">丢弃副本</button><button value="later">稍后再说</button>'+
+  '<button class="fs-primary" value="restore" autofocus>恢复编辑</button></div></form>';
+ ask.querySelector('p').textContent=problem?'暂时无法恢复。'+problem:
+  '本机保存了这张卡的 '+recipe.layers.length+' 个图层和 '+recipe.masks.length+' 张蒙版。恢复后可以继续编辑，不会写入游戏。';
+ ask.querySelector('[value=restore]').hidden=!!problem;
+ ask.addEventListener('click',e=>e.stopPropagation());
+ dialog.append(ask);
+ return new Promise(resolve=>{
+  ask.onclose=()=>{ask.remove();resolve(ask.returnValue==='restore'?recipe:ask.returnValue==='leave'?null:undefined);};
+  ask.showModal();
+ });
 }
 async function open(options){
  const dialog=document.createElement('dialog');
@@ -361,11 +465,22 @@ async function open(options){
  </div></div>`;
  const $=s=>dialog.querySelector(s),btn=key=>$('[data-do="'+key+'"]');
  const panel=$('.fs-panel'),track=$('.fs-track'),error=$('.fs-message'),placeholder=$('.fs-scene p');
- let recipe={v:1,mask:defaultMask(),layers:[]},selected=0,pane='library',replace=false,group=0,query='',page=0;
+ let recipe={v:2,masks:[],layers:[]},selected=0,maskIndex=-1,pane='library',replace=false,group=0,query='',page=0;
  let unmount=()=>{},renderer=null,tick=0,time=0,last=-1,dirty=true,playing=true,plain=false,closed=false,ready=false,busy=false;
  let before='',history=[],future=[],initial='',catalog=[];
  const images=new Map(),pending=new Map();
- let sourceFace,liveCanvas,inspection=null;
+ let sourceFace,liveCanvas,inspection=null,journal=null;
+ async function recoveryRequest(params){
+  const request={action:'recovery',...options.recovery,...params};
+  if(options.presets){
+   const response=await options.presets(request);
+   if(response.error)throw Error(response.error);
+   return response;
+  }
+  const response=await fetch('foil-presets',{method:'POST',body:JSON.stringify(request)});
+  if(!response.ok)throw Error(await response.text());
+  return response.json();
+ }
  btn('native').hidden=!options.native;
  function endInspection(){
   if(!inspection)return;
@@ -383,7 +498,7 @@ async function open(options){
   try{
    await new Promise(resolve=>setTimeout(resolve,32));
    if(controller.signal.aborted)return;
-   const {node,dispose}=await options.native(PREFIX+snap(),sourceFace,controller.signal);
+   const {node,dispose}=await options.native(encode(recipe),sourceFace,controller.signal);
    if(controller.signal.aborted){dispose();return;}
    node.className=liveCanvas.className;node.classList.add('fs-native-view');
    liveCanvas.after(node);liveCanvas.style.visibility='hidden';
@@ -396,18 +511,23 @@ async function open(options){
   }
  }
  const layers=()=>recipe.layers,active=()=>layers()[selected],snap=()=>JSON.stringify(recipe);
+ const mask=()=>recipe.masks[maskIndex],assigned=l=>maskIndex>=0&&!!(l.maskSet&(1<<maskIndex));
+ const snapshot=()=>({json:snap(),selected,maskIndex});
+ function focusMask(){
+  maskIndex=31-Math.clz32(active()?.maskSet||0);
+ }
  $('.fs-sub').textContent=options.label||'';
  function report(message=''){
   error.textContent=message;error.hidden=!message;
  }
  function fitsMaterial(){
-  if(!recipe.mask.kind&&!recipe.mask.invert)return true;
+  if(!recipe.masks.length)return true;
   const colors=layers().filter(l=>!warp(l.tex));
   const cap=layers().length-colors.length===2?10:12;
   function fits(order){
    let n=0,prior;
    for(const l of order){
-    const enabled=l.masked!==false;
+    const enabled=l.maskSet;
     if(n%2&&enabled!==prior)n++;
     if(++n>cap)return false;
     prior=enabled;
@@ -416,7 +536,7 @@ async function open(options){
   }
   if(fits(colors))return true;
   const packed=[];let run=[];
-  function flush(){packed.push(...run.filter(l=>l.masked!==false),...run.filter(l=>l.masked===false));run=[];}
+  function flush(){packed.push(...run.sort((a,b)=>b.maskSet-a.maskSet));run=[];}
   for(const l of colors){if(l.blend===3){flush();packed.push(l);}else run.push(l);}
   flush();return fits(packed);
  }
@@ -455,14 +575,53 @@ async function open(options){
    b.setAttribute('aria-pressed',String(i===selected&&!replace&&pane!=='library'));
    const img=document.createElement('img');img.alt='';img.src=images.get(l.tex).src;
    const label=document.createElement('span');label.textContent=(i+1)+'  '+meta.name;
+   if(l.maskSet){
+    const marks=recipe.masks.flatMap((_,j)=>(l.maskSet&(1<<j))?[j+1]:[]).join('、');
+    b.title+=' · 蒙版 '+marks;
+    const badge=document.createElement('small');badge.textContent='蒙版 '+marks;label.append(badge);
+   }
    b.append(img,label);track.append(b);
   });
   const cur=track.children[selected];
   if(cur)track.scrollLeft=cur.offsetLeft-track.offsetLeft-(track.clientWidth-cur.offsetWidth)/2;
   controls();
  }
+ function assign(l,on){
+  if(maskIndex<0)return;
+  const bit=1<<maskIndex;
+  l.maskSet=on?l.maskSet|bit:l.maskSet&~bit;
+ }
  function onlyCurrent(){
-  layers().forEach((l,i)=>{l.masked=i===selected;});
+  layers().forEach((l,i)=>assign(l,i===selected));
+ }
+ function removeMask(index){
+  recipe.masks.splice(index,1);
+  const lower=(1<<index)-1;
+  for(const l of layers())l.maskSet=(l.maskSet&lower)|((l.maskSet>>1)&~lower);
+  focusMask();
+ }
+ function appendMask(m){
+  if(recipe.masks.length>=MASK_LIMIT){report('最多添加 8 张蒙版，请先删除一张再添加。');return false;}
+  maskIndex=recipe.masks.push(m)-1;
+  assign(active(),true);return true;
+ }
+ function maskPicker(){
+  const rail=recipe.masks.map((_,i)=>'<button type="button" data-mask-index="'+i+'" aria-label="蒙版 '+(i+1)+'" aria-pressed="'+(i===maskIndex)+'"><canvas width="53" height="64"></canvas><span>'+(i+1)+'</span></button>').join('');
+  return '<div class="fs-mask-bank"><div class="fs-bar"><strong>蒙版</strong><small>'+recipe.masks.length+' / '+MASK_LIMIT+'</small><i></i>'+
+   button('mask-new','新建蒙版','plus','新建蒙版','fs-add')+'</div>'+
+   (rail?'<div class="fs-masks" role="group" aria-label="切换蒙版">'+rail+'</div>':'')+'</div>';
+ }
+ function thumbnail(index,pixels){
+  const canvas=panel.querySelector('[data-mask-index="'+index+'"] canvas');
+  if(!canvas)return;
+  const ctx=canvas.getContext('2d'),img=ctx.createImageData(53,64),mask=recipe.masks[index];
+  const data=pixels||coverage(mask);
+  for(let i=0;i<data.length;i++){
+   const pos=4*(Math.floor(i%MW/8)+Math.floor(i/(MW*8))*53);
+   img.data[pos+3]=Math.max(img.data[pos+3],data[i]);
+  }
+  for(let i=0;i<img.data.length;i+=4)img.data[i]=img.data[i+1]=img.data[i+2]=255;
+  ctx.putImageData(img,0,0);
  }
  function maskScope(){
   return '<div class="fs-scope"><div class="fs-bar"><strong>生效图层</strong><i></i>'+
@@ -471,42 +630,49 @@ async function open(options){
    '<div class="fs-targets" role="group" aria-label="蒙版生效图层"></div></div>';
  }
  function fillScope(){
+  btn('mask-new').disabled=recipe.masks.length>=MASK_LIMIT;
+  recipe.masks.forEach((m,i)=>thumbnail(i));
+  const current=panel.querySelector('.fs-masks [aria-pressed=true]');
+  if(current)current.parentElement.scrollLeft=current.offsetLeft-(current.parentElement.clientWidth-current.offsetWidth)/2;
   const group=panel.querySelector('.fs-targets');
   if(!group)return;
   group.replaceChildren();
   layers().forEach((l,i)=>{
    const item=document.createElement('label'),check=document.createElement('input'),title=document.createElement('span');
-   check.type='checkbox';check.dataset.target=String(i);check.checked=l.masked!==false;
+   check.type='checkbox';check.dataset.target=String(i);check.checked=assigned(l);
    title.textContent=(i+1)+' · '+info(l.tex).name;item.title=title.textContent;
    item.append(check,title);group.append(item);
   });
   syncScope();
  }
  function syncScope(){
-  const count=layers().filter(l=>l.masked!==false).length;
+  const count=layers().filter(assigned).length;
   panel.querySelectorAll('[data-target]').forEach(input=>{
-   input.checked=layers()[Number(input.dataset.target)].masked!==false;
+   input.checked=assigned(layers()[Number(input.dataset.target)]);
    input.disabled=input.checked&&count===1;
   });
  }
  panel.addEventListener('change',e=>{
   const index=e.target.dataset.target;if(index===undefined||!layers()[index])return;
   if(busy||stroke){syncScope();return;}
-  const old=snap();layers()[Number(index)].masked=e.target.checked;
-  if(!layers().some(l=>l.masked!==false))layers()[Number(index)].masked=true;
-  mark(old);syncScope();
+  const old=snapshot();assign(layers()[Number(index)],e.target.checked);
+  if(!layers().some(assigned))assign(layers()[Number(index)],true);
+  mark(old);syncScope();stack();
  });
  function mark(old){
-  if(old&&old!==snap()){history.push(old);if(history.length>60)history.shift();future=[];}
+  if(old&&old.json!==snap()){journal?.changed();history.push(old);if(history.length>60)history.shift();future=[];}
   before='';refresh();
  }
  function mutate(fn){
-  const old=snap();fn();mark(old);show();
+  const old=snapshot();fn();mark(old);show();
  }
  function restore(stack,other){
-  if(!stack.length)return;other.push(snap());recipe=JSON.parse(stack.pop());
-  selected=clamp(selected,0,Math.max(0,layers().length-1));
-  if(pane!=='paint'||recipe.mask.kind!==4||!layers().length)pane=layers().length?'edit':'library';
+  if(!stack.length)return;
+  other.push(snapshot());
+  const prior=stack.pop();
+  recipe=JSON.parse(prior.json);selected=prior.selected;maskIndex=prior.maskIndex;
+  journal?.changed();
+  if(pane!=='paint'||mask()?.kind!==4||!layers().length)pane=layers().length?'edit':'library';
   replace=false;show();refresh();
  }
  function show(){
@@ -518,7 +684,7 @@ async function open(options){
  }
  let brush=42,erase=false,showArea=true,paintCleanup=()=>{},stroke=null;
  function painting(){
-  const m=recipe.mask,face=liveCanvas;
+  const m=mask(),face=liveCanvas;
   const data=unpack(m.bits),wrap=document.createElement('div');
   wrap.className='fs-paint';
   wrap.innerHTML='<canvas aria-label="在卡面上绘制蒙版" width="424" height="512"></canvas><span hidden></span>';
@@ -536,10 +702,10 @@ async function open(options){
   function slider(label,k,min,max,val,suffix){
    return '<label class="fs-range"><span>'+label+'</span><input aria-label="'+label+'" data-brush="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+val+'"><output>'+val+suffix+'</output></label>';
   }
-  panel.innerHTML='<div class="fs-bar"><strong>手绘蒙版</strong><i></i>'+button('paint-done','完成绘制',null,'完成','fs-primary')+'</div>'+
+  panel.innerHTML='<div class="fs-bar"><strong>手绘蒙版 '+(maskIndex+1)+'</strong><i></i>'+button('paint-done','完成绘制',null,'完成','fs-primary')+'</div>'+maskPicker()+
    '<div class="fs-mask-tools">'+button('brush','画笔','brush','画笔')+button('eraser','橡皮擦','eraser','橡皮擦')+button('overlay','显示选区',null,'显示选区')+'</div>'+
    slider('画笔大小','size',1,240,brush,' px')+slider('羽化','soft',0,100,Math.round(m.feather*100),'%')+
-   '<div class="fs-mask-tools fs-section">'+button('inverse','反转蒙版','swap','反转蒙版')+button('fill','全部涂满',null,'涂满')+button('empty','清空笔迹',null,'清空')+button('unmask','移除蒙版',null,'移除蒙版','fs-delete')+'</div>'+maskScope();
+   '<div class="fs-mask-tools fs-section">'+button('inverse','反转蒙版','swap','反转蒙版')+button('fill','全部涂满',null,'涂满')+button('empty','清空笔迹',null,'清空')+button('mask-remove','删除当前蒙版',null,'删除蒙版','fs-delete')+'</div>'+maskScope();
   fillScope();
   function tools(){
    for(const [k,on] of [['brush',!erase],['eraser',erase],['overlay',showArea],['inverse',!!m.invert]])btn(k).setAttribute('aria-pressed',String(on));
@@ -549,15 +715,16 @@ async function open(options){
   const img=ctx.createImageData(MW,MH);
   function preview(){
    surface.style.opacity=showArea&&!plain?'1':'0';
-   if(!showArea||plain)return;
    const area=coverage(m),out=img.data;
+   thumbnail(maskIndex,area);
+   if(!showArea||plain)return;
    for(let i=0,k=0;i<area.length;i++,k+=4){out[k]=28;out[k+1]=117;out[k+2]=255;out[k+3]=Math.round(area[i]*.34);}
    ctx.putImageData(img,0,0);
   }
   let raf=0;
   function flush(){
    if(raf)cancelAnimationFrame(raf);raf=0;
-   m.bits=pack(data);preview();refresh();
+   m.bits=pack(data);journal?.changed();preview();refresh();
   }
   function point(e){
    const rect=wrap.getBoundingClientRect();
@@ -585,7 +752,7 @@ async function open(options){
   wrap.onpointerdown=e=>{
    if(stroke||busy||e.button!==0||!e.isPrimary)return;
    e.preventDefault();wrap.setPointerCapture(e.pointerId);
-   const p=point(e);stroke={id:e.pointerId,p,old:snap()};segment(p,p);
+   const p=point(e);stroke={id:e.pointerId,p,old:snapshot()};segment(p,p);
   };
   wrap.onpointermove=e=>{
    if(!stroke){if(e.isPrimary)point(e);return;}
@@ -603,8 +770,8 @@ async function open(options){
    const v=Number(input.value);
    input.nextElementSibling.textContent=v+(k==='size'?' px':'%');
    if(k==='size'){brush=v;return;}
-   if(!before)before=snap();
-   m.feather=v/100;preview();refresh();
+   if(!before)before=snapshot();
+   m.feather=v/100;journal?.changed();preview();refresh();
   };
   panel.onchange=e=>{if(e.target.dataset.brush==='soft')mark(before);};
   panel.onclick=e=>{
@@ -612,12 +779,10 @@ async function open(options){
    if(!cmd||busy||stroke)return;
    if(cmd==='brush'||cmd==='eraser')erase=cmd==='eraser';
    else if(cmd==='overlay')showArea=!showArea;
-   else if(cmd==='paint-done'||cmd==='unmask'){
-    const old=snap();
-    if(cmd==='unmask')recipe.mask=defaultMask();
-    mark(old);pane=layers().length?'edit':'library';show();return;
+   else if(cmd==='paint-done'){
+    pane='edit';show();return;
    }else if(['inverse','fill','empty'].includes(cmd)){
-    const old=snap();
+    const old=snapshot();
     if(cmd==='inverse')m.invert=!m.invert;
     else data.fill(cmd==='fill'?255:0);
     flush();mark(old);
@@ -665,7 +830,7 @@ async function open(options){
   for(let i=0;i<3;i++)pump();
  }
  function inspector(){
-  const l=active(),m=recipe.mask;
+  const l=active(),m=mask()||defaultMask();
   if(!l)return;
   const isWarp=warp(l.tex),dims={};
   function sizes(){
@@ -709,7 +874,8 @@ async function open(options){
    ${l.motion===4?range('螺旋强度','spiral',-4,4):''}
    <label class="fs-check"><input type="checkbox" data-key="flash" ${l.flash?'checked':''}>叠加闪烁</label>
    ${l.flash?range('闪烁速度','speed',.01,8)+range('闪烁下限','min',0,1)+range('闪烁上限','max',0,1):''}</div>
-   <div class="fs-section"><div class="fs-bar"><strong>范围</strong><i></i>
+   <div class="fs-section fs-regions">${maskPicker()}<div class="fs-bar"><strong>${mask()?'蒙版 '+(maskIndex+1):'本层范围'}</strong><i></i>
+    ${mask()?button('mask-remove','删除当前蒙版','clear','','fs-delete'):''}
     ${choose('区域','mask.kind',['全卡','中心','边缘','横向光带','手绘蒙版'],0)}</div>
     ${m.kind?maskScope():''}
     ${m.kind===4?'<div class="fs-mask-tools">'+button('paint','继续绘制','brush','继续绘制')+button('flip','反转蒙版','swap',m.invert?'已反转':'反转蒙版')+'</div>'+range('羽化','mask.feather',0,1):
@@ -727,7 +893,7 @@ async function open(options){
    if(input.tagName==='SELECT'&&!final)return;
    if(key==='mask.kind'&&input.value==='4'){btn('paint').click();return;}
    const [obj,k]=field(key);
-   if(!before)before=snap();
+   if(!before)before=snapshot();
    let v;
    if(key==='tint')v=input.value;
    else if(key==='flash')v=input.checked;
@@ -741,7 +907,19 @@ async function open(options){
     if(final)input.value=v;
     link(key,v,input);
    }
-   if(key==='mask.kind'&&!m.kind&&v)onlyCurrent();
+   if(key==='mask.kind'){
+    if(!v){
+     // Reset this layer only. Other layers sharing its masks retain them.
+     const removed=l.maskSet;
+     l.maskSet=0;
+     for(let i=recipe.masks.length-1;i>=0;i--){
+      if((removed&(1<<i))&&!layers().some(other=>other.maskSet&(1<<i)))removeMask(i);
+     }
+     focusMask();mark(before);
+     const pos=panel.scrollTop;inspector();panel.scrollTop=pos;return;
+    }
+    if(!mask()&&!appendMask(m)){input.value='0';before='';return;}
+   }
    if(obj===dims){
     const factor=dims.size/v;
     l.scale.forEach((scale,i)=>{
@@ -754,6 +932,7 @@ async function open(options){
     for(const name in dims)link(name,dims[name],final?null:input);
    }else obj[k]=v;
    if(key==='mask.kind'){delete m.bits;delete m.invert;}
+   if(key.startsWith('mask.')&&mask())thumbnail(maskIndex);
    if(key==='min'&&l.min>l.max)link('max',l.max=l.min);
    if(key==='max'&&l.max<l.min)link('min',l.min=l.max);
    if(final){
@@ -772,16 +951,20 @@ async function open(options){
    }
    refresh();
   }
-  panel.oninput=e=>set(e.target,false);
+  panel.oninput=e=>{set(e.target,false);journal?.changed();};
   panel.onchange=e=>set(e.target,true);
+ }
+ async function discard(){
+  busy=true;controls();
+  await journal?.clear();dialog.close();
  }
  function cancel(){
   if(busy)return;
-  if(!initial||initial===snap()){dialog.close();return;}
+  if(!initial||initial===snap()){discard();return;}
   if($('.fs-confirm'))return;
   const ask=document.createElement('dialog');ask.className='fs-confirm';
   ask.innerHTML='<form method="dialog"><h3>放弃本次调整？</h3><p>尚未应用到草稿的改动将丢失。</p><div><button value="stay">继续编辑</button><button value="leave">放弃调整</button></div></form>';
-  dialog.append(ask);ask.onclose=()=>{ask.remove();if(ask.returnValue==='leave')dialog.close();};ask.showModal();
+  dialog.append(ask);ask.onclose=()=>{ask.remove();if(ask.returnValue==='leave')discard();};ask.showModal();
  }
  let presets=new Map(),presetName='',keys=new Set();
  async function presetRequest(req){
@@ -830,7 +1013,7 @@ async function open(options){
        msg('加载中…');
        await Promise.all(value.layers.map(l=>obtain(l.tex)));
        if(!box.open||closed)return;
-       mutate(()=>{recipe=value;selected=0;pane='edit';replace=false;presetName=name;});
+       mutate(()=>{recipe=value;selected=0;focusMask();pane='edit';replace=false;presetName=name;});
        box.close();report('已加载预设「'+name+'」');
       });break;
       case 'rename':
@@ -857,11 +1040,11 @@ async function open(options){
     if(!name&&!question)throw Error('请填写预设名称');
     if(editName&&presets.has(name))throw Error('同名预设已存在，请换个名称');
     if(!editName&&!question&&presets.has(name)){
-     question={action:'save',name,expected:presets.get(name),mode:PREFIX+snap()};
+     question={action:'save',name,expected:presets.get(name),mode:encode(recipe)};
      msg('同名预设已存在，确认覆盖「'+name+'」？');submit.textContent='确认覆盖';return;
     }
     const req=question||(editName?{action:'rename',name:editName,newName:name,expected:presets.get(editName)}:
-      {action:'save',name,mode:PREFIX+snap()});
+      {action:'save',name,mode:encode(recipe)});
     await presetRequest(req);
     if(req.action==='save')presetName=name;
     if(req.action==='rename'&&presetName===req.name)presetName=name;
@@ -885,7 +1068,15 @@ async function open(options){
   }
   if(cmd==='native'){await inspectNative();return;}
   if(!ready)return;
-  if(index!==undefined){selected=Number(index);pane='edit';replace=false;show();return;}
+  if(index!==undefined){selected=Number(index);focusMask();pane='edit';replace=false;show();return;}
+  if(b.dataset.maskIndex!==undefined){
+   maskIndex=Number(b.dataset.maskIndex);
+   const pos=panel.scrollTop;
+   if(pane==='paint'&&mask().kind!==4)pane='edit';
+   show();
+   if(pane==='edit')panel.scrollTop=pos||$('.fs-regions').offsetTop-panel.offsetTop;
+   return;
+  }
   if(g!==undefined){
    group=Number(g);page=0;
    for(const cat of panel.querySelectorAll('[data-group]'))cat.setAttribute('aria-pressed',String(cat===b));
@@ -901,10 +1092,10 @@ async function open(options){
     await obtain(tex);if(closed)return;
     mutate(()=>{
      if(replace){
-      if(warp(active().tex)!==warp(tex)||/_transparent/i.test(tex)!==/_transparent/i.test(active().tex))layers()[selected]={...fresh(tex),masked:active().masked};
+      if(warp(active().tex)!==warp(tex)||/_transparent/i.test(tex)!==/_transparent/i.test(active().tex))layers()[selected]={...fresh(tex),maskSet:active().maskSet};
       else active().tex=tex;
      }
-     else{selected=layers().length;layers().push({...fresh(tex),masked:!recipe.mask.kind});}
+     else{selected=layers().length;layers().push({...fresh(tex),maskSet:0});focusMask();}
      replace=false;pane='edit';
     });
    }finally{busy=false;controls();}
@@ -918,29 +1109,43 @@ async function open(options){
     return;
    case 'save':
     busy=true;controls();
-    try{await options.apply(PREFIX+snap());dialog.close('apply');}finally{busy=false;controls();}
+    try{
+     await journal?.flush();
+     await options.apply(encode(recipe));
+     // Android clears the file only when its background staging job succeeds.
+     if(options.nativeClearsRecovery)journal?.stop();else await journal?.clear();
+     dialog.close('apply');
+    }finally{busy=false;controls();}
     return;
    case 'pause':playing=!playing;last=-1;b.title=playing?'暂停':'播放';b.setAttribute('aria-label',b.title);b.innerHTML=icon(playing?'pause':'play')+b.title;refresh();return;
    case 'rewind':time=0;last=-1;refresh();return;
    case 'compare':plain=!plain;b.setAttribute('aria-pressed',String(plain));b.innerHTML=icon('compare')+(plain?'看特效':'看原图');last=-1;refresh();if(pane==='paint')show();return;
    case 'scope-current':case 'scope-all':{
-    const old=snap();
-    if(cmd==='scope-current')onlyCurrent();else layers().forEach(l=>{l.masked=true;});
-    mark(old);syncScope();return;
+    const old=snapshot();
+    if(cmd==='scope-current')onlyCurrent();else layers().forEach(l=>assign(l,true));
+    mark(old);syncScope();stack();return;
    }
-   case 'flip':mutate(()=>{recipe.mask.invert=!recipe.mask.invert;});return;
+   case 'flip':mutate(()=>{mask().invert=!mask().invert;});return;
+   case 'mask-remove':mutate(()=>{
+    removeMask(maskIndex);
+    if(mask()?.kind!==4)pane='edit';
+   });return;
+   case 'mask-new':
    case 'paint':
     if(inspection)refresh();
-    if(pane==='paint'){btn('paint-done').click();return;}
+    if(cmd==='paint'&&pane==='paint'){btn('paint-done').click();return;}
     if(plain)btn('compare').click();
-    if(recipe.mask.kind!==4){
-     const old=snap(),bits=new Uint8Array(BIT_COUNT);
-     if(recipe.mask.kind){
-      const p=coverage(recipe.mask);
+    if(cmd==='mask-new'||mask()?.kind!==4){
+     const old=snapshot(),bits=new Uint8Array(BIT_COUNT);
+     const convert=cmd==='paint'&&mask();
+     if(convert){
+      const p=coverage(mask());
       for(let i=0;i<p.length;i++)if(p[i]>=128)bits[i>>3]|=128>>(i&7);
      }
-     if(!recipe.mask.kind)onlyCurrent();
-     recipe.mask={...defaultMask(),kind:4,feather:0,bits:pack(bits),invert:false};mark(old);
+     const hand={...defaultMask(),kind:4,feather:0,bits:pack(bits),invert:false};
+     if(convert)recipe.masks[maskIndex]=hand;
+     else if(!appendMask(hand))return;
+     erase=false;showArea=true;mark(old);
     }
     pane='paint';replace=false;show();return;
    case 'undo':restore(history,future);return;
@@ -949,12 +1154,13 @@ async function open(options){
    case 'switch':case 'add':replace=cmd==='switch';pane='library';show();return;
    case 'edit':replace=false;pane='edit';show();return;
    case 'earlier':case 'later':mutate(()=>{const l=layers().splice(selected,1)[0];selected+=cmd==='earlier'?-1:1;layers().splice(selected,0,l);});return;
-   case 'default':mutate(()=>{layers()[selected]={...fresh(active().tex),masked:active().masked};});return;
+   case 'default':mutate(()=>{layers()[selected]={...fresh(active().tex),maskSet:active().maskSet};});return;
    case 'copy':mutate(()=>{const l=JSON.parse(JSON.stringify(active()));layers().splice(++selected,0,l);});return;
    case 'delete':mutate(()=>{
     layers().splice(selected,1);selected=Math.max(0,Math.min(selected,layers().length-1));
     if(!layers().length)pane='library';
-     if(!layers().some(l=>l.masked!==false))recipe.mask=defaultMask();
+    for(let i=recipe.masks.length-1;i>=0;i--)if(!layers().some(l=>l.maskSet&(1<<i)))removeMask(i);
+    focusMask();
    });return;
   }
  }
@@ -968,7 +1174,7 @@ async function open(options){
  dialog.addEventListener('cancel',e=>{if(e.target===dialog){e.preventDefault();cancel();}});
  const oldOverflow=document.documentElement.style.overflow;
  dialog.addEventListener('close',()=>{
-  closed=true;endInspection();paintCleanup();unmount();cancelAnimationFrame(tick);renderer?.dispose();for(const image of images.values())image.release?.();images.clear();
+  closed=true;journal?.stop();endInspection();paintCleanup();unmount();cancelAnimationFrame(tick);renderer?.dispose();for(const image of images.values())image.release?.();images.clear();
   dialog.remove();document.documentElement.style.overflow=oldOverflow;
   if(dialog.returnValue!=='apply')options.cancel?.();
  },{once:true});
@@ -990,12 +1196,31 @@ async function open(options){
   }
   sourceFace=face;liveCanvas=canvas;
   if(options.card)unmount=mount($('.fs-scene'),options.card(),canvas);
-  const existing=sanitized(options.mode||lib.mode,keys);
+  let existing=sanitized(options.mode||lib.mode,keys);
+  initial=JSON.stringify(existing||recipe);
+  let recoveryError='',saved=null;
+  if(options.recovery){
+   try{saved=(await recoveryRequest({op:'load'})).mode||null;}
+   catch(e){recoveryError='无法读取恢复副本，本次编辑不会自动保存。'+e.message;}
+   if(closed||!dialog.open)return;
+   if(saved){
+    const choice=await recoveryChoice(dialog,saved,keys);
+    if(closed||!dialog.open)return;
+    if(choice===undefined){dialog.close();return;}
+    if(choice)existing=choice;
+    else{await recoveryRequest({op:'clear'});saved=null;}
+   }
+  }
   if(existing){
    await Promise.all(existing.layers.map(l=>obtain(l.tex)));if(closed)return;
-   recipe=existing;pane='edit';
+   recipe=existing;focusMask();pane='edit';
   }
-  initial=snap();ready=true;placeholder.hidden=true;show();refresh();
+  if(options.recovery&&!recoveryError){
+   journal=recoveryJournal(recoveryRequest,()=>layers().length&&initial!==snap()?encode(recipe):null,
+    saved,e=>report('本机自动保存失败，请手动保存预设。'+e.message));
+  }
+  ready=true;placeholder.hidden=true;show();refresh();
+  if(recoveryError)report(recoveryError);
  }catch(e){if(!closed)placeholder.textContent=e.message;}
 }
 // Use the editor renderer for saved recipes if the native runtime isn't
@@ -1023,3 +1248,4 @@ async function play(canvas,face,mode,texture){
 }
 window.FoilStudio={open,mount,play};
 })();
+

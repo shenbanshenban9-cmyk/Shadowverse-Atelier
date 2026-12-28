@@ -186,7 +186,8 @@ pub fn apply_card_edits(
     let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
     let (mut tx, report, updated) =
         stage_card_edits(ctx, card_id, request, Transaction::new(scratch.path()))?;
-    tx.commit(|_| {})?;
+    crate::packs::library::capture_before(ctx, &mut tx, &card_id.to_string(), false)?;
+    tx.commit_game(ctx, |_| {})?;
     if let Some(cards) = updated {
         ctx.cards = cards;
     }
@@ -235,6 +236,11 @@ pub(crate) fn stage_card_edits(
         batch.stage(&name, |_| {
             crate::foil::build_foil_replacement(ctx, art, action)
         })?;
+    }
+    if !batch.staged.is_empty() {
+        batch
+            .staged
+            .extend(crate::foil::sync_card_faces(ctx, &mut batch.tx, card)?);
     }
     if !request.voices.is_empty() {
         let name = voice::pack(&voice::name(card));

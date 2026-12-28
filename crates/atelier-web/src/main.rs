@@ -149,6 +149,9 @@ pub(crate) fn request(ctx: &AtelierContext, tools: &ExternalTools, req: &Value) 
         }
         "catalog" => catalog::catalog(ctx),
         "mod-disabled" => atelier_core::packs::suspended::preview(ctx, text("key")?),
+        "mod-version-cover" => {
+            atelier_core::packs::library::preview(ctx, text("key")?, text("version")?)
+        }
         "mod-list" => catalog::shelf(ctx, req["key"].as_str()),
         "stages" => Ok(to_vec(&stages::discover_stage_ids(&ctx.assets))?),
         "stage-cover" => stages::stage_cover_png(ctx, number("stage")?),
@@ -230,6 +233,9 @@ pub(crate) fn request(ctx: &AtelierContext, tools: &ExternalTools, req: &Value) 
             req["original"] == true,
         ),
         "home-preview" | "home-file" => home_preview::get(ctx, req),
+        "home-cover" if req["original"] == true => {
+            home::original_home_cover_png(ctx, number("id")?)
+        }
         "home-cover" => home::home_cover_png(ctx, number("id")?),
         "home-still" => home::home_preview_png(ctx, number("id")?, req["original"] == true),
         "modified-cards" => {

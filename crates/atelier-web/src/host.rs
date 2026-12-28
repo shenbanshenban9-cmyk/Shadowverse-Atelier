@@ -5,6 +5,7 @@ mod backend;
 mod host_instance;
 mod host_link;
 mod host_server;
+mod workshop;
 
 use anyhow::{Context, Result};
 use std::{path::PathBuf, sync::Arc};
@@ -71,7 +72,13 @@ fn run() -> Result<()> {
             .with_taskbar_icon(Some(big))
     };
     let window = builder
-        .with_title(concat!("影之工坊 v", env!("CARGO_PKG_VERSION")))
+        .with_title(if cfg!(workshop_cloud_test) {
+            concat!("影之工坊 v", env!("CARGO_PKG_VERSION"), " 云端测试版")
+        } else if option_env!("ATELIER_WORKSHOP_URL").is_none() {
+            concat!("影之工坊 v", env!("CARGO_PKG_VERSION"), " 测试版")
+        } else {
+            concat!("影之工坊 v", env!("CARGO_PKG_VERSION"))
+        })
         .with_inner_size(LogicalSize::new(1440.0, 960.0))
         .with_min_inner_size(LogicalSize::new(960.0, 640.0))
         .build(&event_loop)?;
@@ -85,6 +92,7 @@ fn run() -> Result<()> {
                         title:document.title,
                         heading:document.querySelector('h1').innerText,
                         cards:cards.length,
+                        heroMode:window.heroMode,
                         heroReady:window.heroReady===true
                     }));
                 }

@@ -16,3 +16,16 @@
 *.cjs text eol=lf
 *.toml text eol=lf
 *.png binary
+
+# The native package verifier compares these assets byte-for-byte.
+desktop_app/background.js -text
+desktop_app/card_hover.js -text
+desktop_app/field.js -text
+desktop_app/foil-studio.css -text
+desktop_app/foil-studio.js -text
+desktop_app/foil.js -text
+desktop_app/home_background.js -text
+desktop_app/leaders.js -text
+desktop_app/server_profiles.js -text
+desktop_app/wallpaper.css -text
+desktop_app/wallpaper.js -text

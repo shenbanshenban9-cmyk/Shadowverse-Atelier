@@ -193,3 +193,19 @@ dialog.fs-studio {
 .fs-studio .fs-targets span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fs-studio .fs-targets input[type=checkbox] {appearance:auto;flex:none;width:16px;height:16px;margin:0;accent-color:var(--blue)}
 .fs-studio .fs-targets input:disabled {opacity:.8}
+.fs-studio .fs-track span small{display:block;font-size:11px;line-height:1.25;color:var(--muted);text-overflow:ellipsis;overflow:hidden}
+.fs-studio .fs-mask-bank{margin:10px 0 14px}
+.fs-studio .fs-mask-bank .fs-bar{gap:8px;flex-wrap:wrap}
+.fs-studio .fs-mask-bank .fs-add{background:#f1f5ff;border-color:#cfdbff}
+.fs-studio .fs-masks{position:relative;display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;margin-top:8px;padding:3px}
+.fs-studio .fs-masks button{padding:3px;border-radius:8px;position:relative}
+.fs-studio .fs-masks button[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.fs-studio .fs-masks canvas{width:42px;height:51px;display:block;border-radius:5px;background:#243048}
+.fs-studio .fs-masks span{position:absolute;left:5px;bottom:5px;min-width:16px;text-align:center;border-radius:4px;background:#111c34cc;color:white;font-size:11px;font-variant-numeric:tabular-nums}
+.fs-studio .fs-masks [aria-pressed=true] span{background:var(--blue)}
+.fs-studio .fs-regions>.fs-bar{flex-wrap:wrap}
+@media(max-width:600px),(max-height:550px){
+ .fs-studio .fs-masks canvas{width:34px;height:41px}
+ .fs-studio .fs-masks{gap:5px}
+ .fs-studio .fs-mask-bank{margin:6px 0}
+}

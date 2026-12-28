@@ -168,7 +168,13 @@ pub fn voice(ctx: &AtelierContext, id: u32, original: bool) -> Result<Vec<u8>> {
     }
     anyhow::bail!("本机没有此主战者的语音包")
 }
-pub fn events(data: &[u8], id: u32) -> Result<BTreeMap<u32, (pck::MediaKey, Vec<u8>)>> {
+type VoiceEvents = BTreeMap<u32, (pck::MediaKey, Vec<u8>)>;
+
+pub fn events(data: &[u8], id: u32) -> Result<VoiceEvents> {
+    Ok(scan_events(data, id)?.0)
+}
+
+fn scan_events(data: &[u8], id: u32) -> Result<(VoiceEvents, usize)> {
     let slots = pck::ordered_media(data)?;
     let names: Vec<_> = (1..=24)
         .flat_map(|i| (1..=12).map(move |j| (100 * i + j, format!("Play_dx_btl_{id}_{i:02}_{j}"))))
@@ -184,8 +190,69 @@ pub fn events(data: &[u8], id: u32) -> Result<BTreeMap<u32, (pck::MediaKey, Vec<
             result.insert(index, slots.get(pos).context("语音索引越界")?.clone());
         }
     }
-    Ok(result)
+    Ok((result, slots.len()))
 }
+
+struct BattlePack {
+    id: u32,
+    backup: bool,
+    data: Vec<u8>,
+}
+
+impl BattlePack {
+    fn read(ctx: &AtelierContext, name: &str, id: u32, path: &std::path::Path) -> Result<Self> {
+        let backup = path != asset(ctx, name)?.path;
+        let data = fs::read(path).with_context(|| format!("无法读取对战语音 {name}"))?;
+        Ok(Self { id, backup, data })
+    }
+
+    fn origin(&self) -> &'static str {
+        if self.backup {
+            "备份"
+        } else {
+            "游戏目录"
+        }
+    }
+}
+
+fn replace_battle_voice(
+    lang: &str,
+    target: &BattlePack,
+    donor: &BattlePack,
+) -> Result<(Vec<u8>, usize)> {
+    let (clips, source_media) = scan_events(&donor.data, donor.id).with_context(|| {
+        format!(
+            "无法解析来源对战语音 {lang} · {}（{}）",
+            donor.id,
+            donor.origin()
+        )
+    })?;
+    let (slots, target_media) = scan_events(&target.data, target.id).with_context(|| {
+        format!(
+            "无法解析目标对战语音 {lang} · {}（{}）",
+            target.id,
+            target.origin()
+        )
+    })?;
+    let mut changes = BTreeMap::new();
+    let target_events = slots.len();
+    for (event, (key, _)) in slots {
+        // File order does not identify an action. Only fall back within the same action.
+        if let Some((_, clip)) = clips
+            .get(&event)
+            .or_else(|| clips.get(&(event / 100 * 100 + 1)))
+        {
+            changes.insert(key, clip.clone());
+        }
+    }
+    ensure!(
+        !changes.is_empty(),
+        "无法匹配对战语音（{lang}）\n目标 {}（{}）识别到 {} 个事件，{target_media} 段音频\n来源 {}（{}）识别到 {} 个事件，{source_media} 段音频\n本次未写入游戏。",
+        target.id, target.origin(), target_events, donor.id, donor.origin(), clips.len()
+    );
+    Ok((pck::replace_media(&target.data, &changes)?, changes.len()))
+}
+
 fn assets(ctx: &AtelierContext, id: u32) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for n in ctx.assets.keys() {
@@ -526,20 +593,12 @@ fn prepare(
             }
         } else if let Some((src, d)) = sources.get(slot).zip(donor).filter(|_| !incompatible) {
             if n.ends_with(".pck") {
-                let base = fs::read(&original)?;
-                let clips = events(&fs::read(original_path(ctx, src)?)?, d)?;
-                let mut changes = BTreeMap::new();
-                for (event, (key, _)) in events(&base, id)? {
-                    if let Some((_, clip)) = clips
-                        .get(&event)
-                        .or_else(|| clips.get(&(event / 100 * 100 + 1)))
-                    {
-                        changes.insert(key, clip.clone());
-                    }
-                }
-                ensure!(!changes.is_empty(), "无法匹配对战语音");
-                voices += changes.len();
-                pck::replace_media(&base, &changes)?
+                let lang = n.rsplit('/').nth(1).unwrap_or("未知语种");
+                let target = BattlePack::read(ctx, n, id, &original)?;
+                let donor = BattlePack::read(ctx, src, d, &original_path(ctx, src)?)?;
+                let (out, count) = replace_battle_voice(lang, &target, &donor)?;
+                voices += count;
+                out
             } else {
                 bundle(
                     ctx,
@@ -618,7 +677,7 @@ pub fn installed(ctx: &AtelierContext, id: u32) -> Result<Option<(u32, bool)>> {
     let name = format!("Prefabs/LeaderSkin/class_{id}");
     let path = &asset(ctx, &name)?.path;
     let original = original_path(ctx, &name)?;
-    if original == *path || fs::read(path)? == fs::read(original)? {
+    if original == *path || crate::transaction::files_equal(path, &original)? {
         return Ok(None);
     }
     let b = load_bundle(ctx, &name)?;
@@ -770,4 +829,50 @@ pub fn replay_record(
         return references::set_style(data, id, kind);
     }
     Ok(data)
+}
+
+#[cfg(test)]
+mod battle_voice_tests {
+    use super::*;
+
+    fn pack(id: u32, event: &str) -> BattlePack {
+        let mut data =
+            include_bytes!("../../../shared/fixtures/generated/voice_sample.pck").to_vec();
+        let old = pck::fnv1_hash("Play_dx_fixture_1").to_le_bytes();
+        let pos = data.windows(4).position(|w| w == old).unwrap();
+        data[pos..pos + 4].copy_from_slice(&pck::fnv1_hash(event).to_le_bytes());
+        BattlePack {
+            id,
+            backup: false,
+            data,
+        }
+    }
+
+    #[test]
+    fn same_action_matches_even_if_only_the_first_variant_exists() {
+        let donor = pack(1234, "Play_dx_btl_1234_01_1");
+        for name in ["Play_dx_btl_1004_01_1", "Play_dx_btl_1004_01_2"] {
+            let target = pack(1004, name);
+            let (output, count) = replace_battle_voice("Japanese(JP)", &target, &donor).unwrap();
+            assert_eq!(count, 1);
+            assert_eq!(events(&output, 1004).unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn mismatch_reports_language_and_both_origins_without_guessing_by_position() {
+        let target = pack(1004, "Play_dx_btl_1004_01_1");
+        for (name, recognized) in [("Play_dx_btl_1001_01_1", 0), ("Play_dx_btl_1234_02_1", 1)] {
+            let mut donor = pack(1234, name);
+            donor.backup = true;
+            let err = replace_battle_voice("English(US)", &target, &donor)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("无法匹配对战语音（English(US)）"));
+            assert!(err.contains("目标 1004（游戏目录）识别到 1 个事件，2 段音频"));
+            assert!(err.contains(&format!(
+                "来源 1234（备份）识别到 {recognized} 个事件，2 段音频"
+            )));
+        }
+    }
 }

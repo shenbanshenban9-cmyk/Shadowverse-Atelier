@@ -6,7 +6,7 @@ use serde_json::json;
 use std::io::Read;
 use zip::ZipArchive;
 
-fn location(ctx: &AtelierContext, key: &str) -> Result<PathBuf> {
+pub(super) fn location(ctx: &AtelierContext, key: &str) -> Result<PathBuf> {
     ensure!(
         ["", "战场-", "主界面-", "主战者-"]
             .iter()
@@ -53,7 +53,7 @@ fn read_row(ctx: &AtelierContext, key: &str) -> Result<Value> {
     };
     Ok(row)
 }
-fn cover(ctx: &AtelierContext, row: &Value) -> Result<Vec<u8>> {
+pub(super) fn cover(ctx: &AtelierContext, row: &Value) -> Result<Vec<u8>> {
     let id = u32::try_from(row["id"].as_u64().context("缺少编号")?)?;
     let image = match row["group"].as_str() {
         Some("cards") => cards::card_comparison_png(
@@ -80,7 +80,10 @@ fn cover(ctx: &AtelierContext, row: &Value) -> Result<Vec<u8>> {
     Ok(atelier_tex::write_png(&thumb)?)
 }
 pub fn preview(ctx: &AtelierContext, key: &str) -> Result<Vec<u8>> {
-    let mut zip = ZipArchive::new(fs::File::open(location(ctx, key)?)?)?;
+    preview_file(&location(ctx, key)?)
+}
+pub(super) fn preview_file(path: &Path) -> Result<Vec<u8>> {
+    let mut zip = ZipArchive::new(fs::File::open(path)?)?;
     let mut buf = Vec::new();
     zip.by_name("cover.png")?
         .take(2 << 20)
@@ -151,7 +154,7 @@ fn append_one(ctx: &AtelierContext, items: &mut Vec<Value>, key: &str) -> Result
     Ok(())
 }
 
-fn verify(path: &Path) -> Result<()> {
+pub(super) fn verify(path: &Path) -> Result<()> {
     let mut zip = ZipArchive::new(fs::File::open(path)?)?;
     for i in 0..zip.len() {
         let mut file = zip.by_index(i)?;
@@ -197,6 +200,9 @@ pub fn change(
                     .collect()
             };
             row["server"] = json!(ctx.server);
+            if row["group"] == "cards" {
+                row["installed"] = workshop_install::snapshot(ctx, key)?;
+            }
             let thumbnail = cover(ctx, &row).unwrap_or_default();
             fs::create_dir_all(path.parent().unwrap())?;
             export::write_paused(ctx, rows.clone(), &path, &row, &thumbnail)?;
@@ -206,7 +212,7 @@ pub fn change(
                 if let Some(n) = leader {
                     leaders::apply_locked(ctx, &[(n, None, None)])?;
                 } else {
-                    restore(ctx, rows, BTreeSet::new(), &mut |_, _| {})?;
+                    restore(ctx, rows, BTreeSet::new(), false, &mut |_, _| {})?;
                 }
                 Ok(())
             })();
@@ -233,6 +239,12 @@ pub fn change(
         }
         "forget" => {
             ensure!(path.is_file(), "未找到停用模组");
+            if key.parse::<u32>().is_ok() && active.is_none() {
+                let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
+                let mut tx = Transaction::new(scratch.path());
+                workshop_install::forget(ctx, &mut tx, &BTreeSet::from([key.to_owned()]))?;
+                tx.commit(|_| {})?;
+            }
             fs::remove_file(path)?;
             Ok(())
         }

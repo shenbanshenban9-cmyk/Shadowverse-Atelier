@@ -71,84 +71,140 @@ pub fn rename_card(
     title: &str,
     original_title: Option<&str>,
 ) -> Result<Vec<u8>> {
-    let title = validate(title)?;
+    rename_in_order(data, [(cid, title, original_title)])
+}
+
+/// Apply the same scoped replacements as successive rename_card(..., None)
+/// calls. The caller's order matters for shared labels, aliases and conflicts.
+pub fn rename_cards(data: &[u8], changes: &[(i64, String)]) -> Result<Vec<u8>> {
+    rename_in_order(
+        data,
+        changes
+            .iter()
+            .map(|(id, title)| (*id, title.as_str(), None)),
+    )
+}
+
+fn rename_in_order<'a>(
+    data: &[u8],
+    changes: impl IntoIterator<Item = (i64, &'a str, Option<&'a str>)>,
+) -> Result<Vec<u8>> {
+    let mut changes = changes.into_iter().peekable();
+    let Some((_, first, _)) = changes.peek() else {
+        return Ok(data.to_vec());
+    };
+    validate(first)?;
     let master = MasterMemory::parse(data)?;
     let mut rows = MasterTextLabel::read(&master)?;
-    let texts = CardText::read(&master)?;
+    let texts: HashMap<_, _> = CardText::read(&master)?
+        .into_iter()
+        .map(|t| (t.id, t))
+        .collect();
     let cards: HashMap<_, _> = CardMaster::read(&master)?
         .into_iter()
         .map(|c| (c.id, c.text))
         .collect();
-    let key = name_key(&texts, &rows, cid, cards.get(&cid).copied().unwrap_or(cid));
-    let index = rows
-        .iter()
-        .position(|r| r.key == key)
-        .ok_or(Error::Rename("找不到游戏中的卡名记录"))?;
-    let old = rows[index].text.clone();
-    let aliases: BTreeSet<_> = [Some(old.as_str()), original_title]
-        .into_iter()
-        .flatten()
-        .filter(|&n| !n.is_empty() && n != title)
-        .collect();
-    if aliases.is_empty() {
-        return Ok(data.to_vec());
+    // Label keys never change. The first occurrence is renamed, the last one
+    // supplies a linked card's name, and all matching descriptions are edited.
+    let mut positions = HashMap::<String, Vec<usize>>::new();
+    for (index, label) in rows.iter().enumerate() {
+        positions.entry(label.key.clone()).or_default().push(index);
     }
-    let labels: HashMap<_, _> = rows.iter().map(|r| (&r.key, r.text.as_str())).collect();
-    let texts: HashMap<_, _> = texts.into_iter().map(|t| (t.id, t)).collect();
     let text_for = |id: &i64| cards.get(id).and_then(|key| texts.get(key));
-    let mut owners = BTreeMap::new();
-    let mut references = HashMap::new();
-    for base in BaseCardMaster::read(&master)? {
-        let linked: BTreeSet<_> = base
-            .catalog_links()
-            .chain(base.references.iter().copied())
+    let mut bases: Option<Vec<(i64, BTreeSet<i64>)>> = None;
+    let mut skills = None;
+    let mut changed = false;
+    for (cid, title, original_title) in changes {
+        let title = validate(title)?;
+        let text_id = cards.get(&cid).unwrap_or(&cid);
+        let index = texts
+            .get(text_id)
+            .and_then(|t| positions.get(&t.name))
+            .or_else(|| positions.get(&format!("CN_{cid}")))
+            .ok_or(Error::Rename("找不到游戏中的卡名记录"))?[0];
+        let old = rows[index].text.clone();
+        let aliases: BTreeSet<_> = [Some(old.as_str()), original_title]
+            .into_iter()
+            .flatten()
+            .filter(|&n| !n.is_empty() && n != title)
             .collect();
-        if !linked.contains(&cid) {
+        if aliases.is_empty() {
             continue;
         }
-        let other: BTreeSet<_> = linked
-            .iter()
-            .filter(|&&id| id != cid)
-            .filter_map(text_for)
-            .filter_map(|t| labels.get(&t.name).copied())
-            .collect();
-        let unique: Vec<_> = aliases
-            .difference(&other)
-            .map(|name| regex::escape(name))
-            .collect();
-        if unique.is_empty() {
-            continue;
+        // Delay these reads for no-op edits, just like the single-card path.
+        if bases.is_none() {
+            bases = Some(
+                BaseCardMaster::read(&master)?
+                    .into_iter()
+                    .map(|base| {
+                        let links = base
+                            .catalog_links()
+                            .chain(base.references.iter().copied())
+                            .collect();
+                        (base.id, links)
+                    })
+                    .collect(),
+            );
         }
-        if other.contains(title) {
-            return Err(Error::Rename(
-                "部分效果说明同时引用了这个名字，请使用不同的名称",
-            ));
+        let mut owners = BTreeMap::new();
+        let mut references = HashMap::new();
+        for (base, linked) in bases.iter().flatten() {
+            if !linked.contains(&cid) {
+                continue;
+            }
+            let other: BTreeSet<_> = linked
+                .iter()
+                .filter(|&&id| id != cid)
+                .filter_map(text_for)
+                .filter_map(|t| positions.get(&t.name)?.last())
+                .map(|&i| rows[i].text.as_str())
+                .collect();
+            let unique: Vec<_> = aliases
+                .difference(&other)
+                .map(|name| regex::escape(name))
+                .collect();
+            if unique.is_empty() {
+                continue;
+            }
+            if other.contains(title) {
+                return Err(Error::Rename(
+                    "部分效果说明同时引用了这个名字，请使用不同的名称",
+                ));
+            }
+            let pattern = Regex::new(&format!(
+                r"(『(?:<color=[^>]+>)?)(?:{})((?:</color>)?』)",
+                unique.join("|")
+            ))?;
+            owners.insert(*base, pattern);
+            if let Some(text) = text_for(base) {
+                references.insert(text.description.clone(), *base);
+            }
         }
-        let pattern = Regex::new(&format!(
-            r"(『(?:<color=[^>]+>)?)(?:{})((?:</color>)?』)",
-            unique.join("|")
-        ))?;
-        owners.insert(base.id, pattern);
-        if let Some(text) = text_for(&base.id) {
-            references.insert(text.description.clone(), base.id);
+        if skills.is_none() {
+            skills = Some(SkillMaster::read(&master)?);
         }
+        for skill in skills.iter().flatten() {
+            if owners.contains_key(&skill.owner) {
+                references.insert(format!("SSL_{}", skill.id), skill.owner);
+            }
+        }
+        for (key, owner) in references {
+            for &i in positions.get(&key).into_iter().flatten() {
+                rows[i].text = owners[&owner]
+                    .replace_all(&rows[i].text, |m: &Captures<'_>| {
+                        format!("{}{}{}", &m[1], title, &m[2])
+                    })
+                    .into_owned();
+            }
+        }
+        rows[index].text = title.to_owned();
+        changed = true;
     }
-    for skill in SkillMaster::read(&master)? {
-        if owners.contains_key(&skill.owner) {
-            references.insert(format!("SSL_{}", skill.id), skill.owner);
-        }
+    if changed {
+        write_text_labels(&master, rows)
+    } else {
+        Ok(data.to_vec())
     }
-    for row in &mut rows {
-        if let Some(owner) = references.get(&row.key) {
-            row.text = owners[owner]
-                .replace_all(&row.text, |m: &Captures<'_>| {
-                    format!("{}{}{}", &m[1], title, &m[2])
-                })
-                .into_owned();
-        }
-    }
-    rows[index].text = title.to_owned();
-    write_text_labels(&master, rows)
 }
 
 pub fn summon_name(data: &[u8]) -> Result<String> {
@@ -195,6 +251,50 @@ mod tests {
     use super::*;
     use crate::MASTER;
     const CARD: i64 = 10734120;
+
+    fn sequential(data: &[u8], changes: &[(i64, String)]) -> Result<Vec<u8>> {
+        changes
+            .iter()
+            .try_fold(data.to_vec(), |bytes, (cid, title)| {
+                rename_card(&bytes, *cid, title, None)
+            })
+    }
+
+    #[test]
+    fn batch_matches_sequential_references_and_repeated_names() {
+        let edits = [
+            (CARD, " 第一张 ".to_owned()),
+            (99000001, "第二张".to_owned()),
+            (CARD, "新$1(名)".to_owned()),
+            (CARD, "新$1(名)".to_owned()),
+            (CARD, "最后的名称".to_owned()),
+        ];
+        let result = rename_cards(MASTER, &edits).unwrap();
+        assert_eq!(result, sequential(MASTER, &edits).unwrap());
+        assert_eq!(card_name(&result, CARD).unwrap(), "最后的名称");
+        assert_eq!(rename_cards(MASTER, &[]).unwrap(), MASTER);
+        assert_eq!(
+            rename_cards(MASTER, &[(CARD, "测试随从".into())]).unwrap(),
+            MASTER
+        );
+    }
+
+    #[test]
+    fn batch_stops_at_the_first_invalid_edit() {
+        for bad in [(CARD, "<bad>"), (777, "缺失")] {
+            let edits = [
+                (CARD, "第一项".to_owned()),
+                (bad.0, bad.1.to_owned()),
+                (CARD, "".to_owned()),
+            ];
+            let expected = sequential(MASTER, &edits).unwrap_err().to_string();
+            assert_eq!(
+                rename_cards(MASTER, &edits).unwrap_err().to_string(),
+                expected
+            );
+        }
+        assert!(rename_cards(b"bad table", &[(CARD, "正常名字".into())]).is_err());
+    }
     #[test]
     fn linked_descriptions_color_and_summon() {
         let renamed = rename_card(MASTER, CARD, " 新$1(名) ", None).unwrap();
@@ -227,6 +327,11 @@ mod tests {
             .replace_table_block(BaseCardMaster::TABLE, &raw)
             .unwrap();
         assert!(rename_card(&data, CARD, "测试纹章", None).is_err());
+        let conflict = [(99000001, "新纹章".into()), (CARD, "新纹章".into())];
+        assert_eq!(
+            rename_cards(&data, &conflict).unwrap_err().to_string(),
+            sequential(&data, &conflict).unwrap_err().to_string()
+        );
         let edited = MasterMemory::parse(&data).unwrap();
         let mut labels = MasterTextLabel::read(&edited).unwrap();
         labels
@@ -236,6 +341,11 @@ mod tests {
             .text = "测试随从".into();
         let ambiguous = write_text_labels(&edited, labels).unwrap();
         let changed = rename_card(&ambiguous, CARD, "新卡", None).unwrap();
+        let edits = [(CARD, "新卡".into()), (99000001, "另一个名字".into())];
+        assert_eq!(
+            rename_cards(&ambiguous, &edits).unwrap(),
+            sequential(&ambiguous, &edits).unwrap()
+        );
         let rows = MasterTextLabel::read(&MasterMemory::parse(&changed).unwrap()).unwrap();
         assert!(rows
             .iter()

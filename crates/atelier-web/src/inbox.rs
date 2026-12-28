@@ -16,6 +16,10 @@ fn open(ctx: &AtelierContext, id: &str) -> Result<(ZipArchive<File>, Value, u64,
         .as_secs() as u128
         * 1000;
     let mut zip = ZipArchive::new(file)?;
+    if zip.index_for_name("atelier-pc.json").is_none() {
+        let view = atelier_core::packs::workshop_inbox_view(ctx, &mut zip)?;
+        return Ok((zip, view, stat.len(), stamp));
+    }
     let manifest = {
         let raw = zip.by_name("atelier-pc.json")?;
         ensure!(raw.size() <= 4 * 1024 * 1024, "清单过大");
@@ -88,8 +92,11 @@ pub fn request(ctx: &AtelierContext, req: &Value) -> Result<Vec<u8>> {
         let name = resource["name"].as_str().unwrap_or("");
         let tag = match kind {
             "image" if name.contains("Header/") => "横幅",
+            "image" if name.contains("IconCrest/") => "纹章",
+            "image" if name.contains("UI/Emblem/") => "信仰",
             "image" => "卡图",
             "name" => "卡名",
+            "summon-name" => "召唤物",
             "voice" => "语音",
             "foil" => "闪卡",
             "field" => "战场取景",
@@ -120,7 +127,7 @@ pub fn request(ctx: &AtelierContext, req: &Value) -> Result<Vec<u8>> {
         }
         if kind == "home" {
             item["cover"] = json!(format!(
-                "home-cover?id={}",
+                "home-cover?id={}&original=1",
                 positive_id(&resource["donor"])?
             ));
         }
@@ -145,6 +152,7 @@ pub fn request(ctx: &AtelierContext, req: &Value) -> Result<Vec<u8>> {
 
 fn summary(id: &str, manifest: &Value, size: u64) -> Value {
     json!({"id":id,"count":manifest["count"],"size":size,
+        "workshop":manifest["workshop"]==true,
         "labels":manifest["labels"].as_array().into_iter().flatten().take(50).collect::<Vec<_>>(),
         "warnings":manifest["warnings"].as_array().into_iter().flatten().take(50).collect::<Vec<_>>()})
 }

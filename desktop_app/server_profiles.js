@@ -35,19 +35,35 @@ async function masterRecoveryNotice(){
   const result=await (await fetch('app-status')).json(),state=result.masterRecovery;
   if(view!=='home'||!state||recoveringMaster)return;
   const pending=state.pending||[],homes=state.homeIds||[],key=[serverMode,state.tracked,pending.length,!!state.updateDetected,homes.join(',')].join('/');
-  if(state.updateDetected||homes.length||pending.length){
+  const affected=result.changedMods||[],repair=state.updateDetected||homes.length||pending.length;
+  if(repair||affected.length){
    const label=serverMode==='cn'?'国服':'国际服';
-   if(recoveryShown.has(key)||document.querySelector('#recoveryDialog'))return;
-   recoveryShown.add(key);
+   const noticeKey=key+'|'+affected.join(',');
+   if(recoveryShown.has(noticeKey)||document.querySelector('#recoveryDialog'))return;
+   recoveryShown.add(noticeKey);
    const popup=document.createElement('dialog');popup.id='recoveryDialog';
    popup.innerHTML='<h2></h2><p></p><p>请先关闭游戏。工坊将保留新版数据，只恢复本地修改。遇到冲突会另行确认。</p><p>稍后可从「设置 → 更改管理」再次恢复。</p><div class="bar"><button value="later">稍后</button><button value="restore" class="apply">一键恢复</button></div>';
-   popup.querySelector('h2').textContent=label+(state.updateDetected||homes.length?'游戏资源已更新':'有未恢复的修改');
+   popup.querySelector('h2').textContent=label+(state.updateDetected?'游戏资源已更新':homes.length&&!pending.length?'主界面与预览待同步':'有未恢复的修改');
    const changes=[];
    if(state.textCount)changes.push(state.textCount+' 项文本');
    if(state.fieldCount)changes.push(state.fieldCount+' 项战场取景');
-   if(homes.length)changes.push(homes.length+' 个主界面（画面、语音和台词）');
+   if(homes.length)changes.push(homes.length+' 个主界面（含预览图、语音和台词）');
    popup.querySelector('p').textContent=changes.length?'检测到'+changes.join('、')+'需要检查。':'还有 '+pending.length+' 项修改需要处理。';
    if(homes.length)popup.querySelectorAll('p')[1].textContent='请先关闭游戏。一键恢复会重新应用模组。想保留官方画面并清除旧语音和台词，请选“稍后”，再到主界面编辑页恢复原主界面。';
+   if(affected.length){
+    const note=document.createElement('p');
+    note.textContent=affected.length+' 个模组的游戏资源索引有变动，可能需要重新导入。请核对 '+affected.slice(0,4).join('、')+(affected.length>4?' 等':'')+'。';
+    if(repair){
+     note.append(' 一键恢复不包含这些卡面或场地资源。');
+     popup.querySelector('p').after(note);
+    }else{
+     popup.querySelector('h2').textContent=label+'模组需要核对';
+     popup.querySelectorAll('p').forEach(p=>p.remove());
+     popup.querySelector('h2').after(note);
+     popup.querySelector('[value=restore]').remove();
+     popup.querySelector('[value=later]').textContent='知道了';
+    }
+   }
    for(const b of popup.querySelectorAll('button'))b.onclick=()=>popup.close(b.value);
    popup.onclose=()=>{popup.remove();if(popup.returnValue==='restore')retryMasterRecovery()};
    document.body.append(popup);popup.showModal();

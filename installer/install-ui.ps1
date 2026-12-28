@@ -15,7 +15,7 @@ if ($env:ATELIER_INSTALLER_SELF) {
 }
 $script:Busy=$false;$script:Worker=$null;$script:Async=$null;$script:Shared=$null;$script:LastDirectory=$null
 $script:LogFile=Join-Path $script:StateRoot ('安装日志-'+[DateTime]::Now.ToString('yyyyMMdd-HHmmss')+'.txt')
-$form=[Windows.Forms.Form]::new();$form.Text='影之工坊安装器';$form.ClientSize=[Drawing.Size]::new(700,650)
+$form=[Windows.Forms.Form]::new();$form.Text='影之工坊安装器 v'+$script:AtelierInstallerVersion;$form.ClientSize=[Drawing.Size]::new(700,650)
 $form.StartPosition='CenterScreen';$form.FormBorderStyle='FixedSingle';$form.MaximizeBox=$false
 $form.AutoScaleMode='Dpi';$form.Font=[Drawing.Font]::new('Microsoft YaHei UI',10);$form.BackColor=[Drawing.Color]::White
 function Add-SetupLabel([string]$Text,[int]$X,[int]$Y,[int]$W,[int]$H) {

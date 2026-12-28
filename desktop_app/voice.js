@@ -60,6 +60,10 @@ async function initVoices(){
     if(previous)URL.revokeObjectURL(previous);
     document.querySelector('.apply').disabled=false;
    };
+   slider.onchange=()=>cardJournal?.save();
+   if(Object.hasOwn(restoredGains,j)){
+    slider.value=String(Math.round(restoredGains[j]*100));slider.oninput();delete restoredGains[j];
+   }
   }catch(e){if(element.isConnected)element.querySelector('.voice-status').textContent=e.message}
  }
 }
@@ -74,6 +78,7 @@ async function restoreVoice(j,button){
  }catch(e){alert(e.message);button.disabled=false}
 }
 async function prepareVoiceChanges(){
+ if(Object.keys(restoredGains).length)throw Error('恢复的音量调整尚未加载，请检查声音资源或稍后重试。');
  for(const key of Object.keys(voiceStates)){
   const state=voiceStates[key];if(!state.dirty)continue;
   const file=new File([voiceWav(state.buffer,state.gain)],'volume.wav',{type:'audio/wav'});

@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "project": "Shadowverse-Atelier",
-  "version": "v1.2.1",
-  "scope": "Windows 1.2 source + legacy installer",
+  "version": "v1.3.1",
+  "scope": "Windows 1.3.1 client source, installer, tests and documentation",
   "files": [
     {
       "path": ".editorconfig",
@@ -11,8 +11,8 @@
     },
     {
       "path": ".gitattributes",
-      "size": 286,
-      "sha256": "8eee9bf0372ef1af74f68b31d0af2a1e645e39338c7c0d1e437f939bfee5e3cb"
+      "size": 704,
+      "sha256": "552ebae5a7ec170dd7097656ee5c9dcc87bc208769cb5846049f8756af1d72bd"
     },
     {
       "path": ".github/workflows/rust-ci.yml",
@@ -21,8 +21,8 @@
     },
     {
       "path": ".gitignore",
-      "size": 584,
-      "sha256": "80a47a3c07a2c8e6e0a43f2ee7133e2c4fbb6573beb745026ebeda0cd1c9f1f1"
+      "size": 718,
+      "sha256": "221982bbd9c43c783baa9a401635fa42637059394c3de0ed655bffe5054d86f2"
     },
     {
       "path": "BUILD-1.2.md",
@@ -30,19 +30,24 @@
       "sha256": "9f2317c53f4fceeeaa7c3c6f73daa8f117f48bda78a11a4690b1b4865afb951c"
     },
     {
+      "path": "BUILD-1.3.md",
+      "size": 4288,
+      "sha256": "de37854eda62196a1838491dba8597805a2f025964c94c67b71f9a264821770b"
+    },
+    {
       "path": "Cargo.lock",
       "size": 162665,
-      "sha256": "e7bafc70e3ed04b3eb9a74336cb087c99d69a32c3a517d857aaccd135a3dfdae"
+      "sha256": "f903b1fefa423b727cf1dc6b3b9b4dd6a2381faa80d03c5ba69a4f0da610cfa5"
     },
     {
       "path": "Cargo.toml",
       "size": 386,
-      "sha256": "e06be44d36027e73f55e684252b01b6072d54ae1a0656de488b197b65b8b17f1"
+      "sha256": "27a9d21883e65f96dee930e0c772e7319c08b713943016f9aaac773a7f797bdc"
     },
     {
       "path": "README.md",
-      "size": 1430,
-      "sha256": "21d101cddaab9de621cba5c13bf83142e2faef54095f73452d1ec80cc2120b76"
+      "size": 3661,
+      "sha256": "d6c21c3f436596f3234f1c3aa114a81c98697014ce87451aaa52faa152e4f4f4"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -151,13 +156,13 @@
     },
     {
       "path": "crates/atelier-core/src/cards.rs",
-      "size": 16491,
-      "sha256": "8f3888b3666b8580f2e376d380a78a77c26e6a73ee38e633e4065030a152468d"
+      "size": 16781,
+      "sha256": "5ebf56a90b4c17e223f8b3aeee55dc0f681a5306408d95cdca3ba8bf1f57e7e8"
     },
     {
       "path": "crates/atelier-core/src/cards/apply.rs",
-      "size": 9578,
-      "sha256": "e598a2e3c14113e7ed215c222bc0b9609b31316e8a801a3acdb3e048b3796861"
+      "size": 9827,
+      "sha256": "8c989f7779be63924fab995729b1739bde2e3437274febb572fb615c2ba2ec90"
     },
     {
       "path": "crates/atelier-core/src/cards/modified.rs",
@@ -181,8 +186,8 @@
     },
     {
       "path": "crates/atelier-core/src/cross_server.rs",
-      "size": 13043,
-      "sha256": "b6d587b299f7c49f212c4bb76ebfd20214a2ccd0cc583502b5d2138637073acf"
+      "size": 13054,
+      "sha256": "eeb5991b1534a42788c4d0a068a65537c449bc1cfd0b04d593d22406e34a835f"
     },
     {
       "path": "crates/atelier-core/src/diagnostics.rs",
@@ -191,13 +196,18 @@
     },
     {
       "path": "crates/atelier-core/src/foil.rs",
-      "size": 20544,
-      "sha256": "10c22c38994296fbb86dd6896fb2674148563e8820e80be16f05db2202df1fd3"
+      "size": 21636,
+      "sha256": "607e2ffc81e3e297360c55bff7ac85143171a858f1b6abc91cfb062cf1262c18"
     },
     {
       "path": "crates/atelier-core/src/foil/custom.rs",
-      "size": 27217,
-      "sha256": "f8f464896d0f9c97ada152f2248e47aea0c49d4637af10aadd67096d4951f136"
+      "size": 49871,
+      "sha256": "f329a2c00906fbed1c6cda52361ba3fa56ca6283d7ce8a86793cd5d5365925e8"
+    },
+    {
+      "path": "crates/atelier-core/src/foil/face.rs",
+      "size": 4670,
+      "sha256": "ef3424f8aacbfd6111869de2f6de03d832a8ad612d5aee09c481ab039f669cef"
     },
     {
       "path": "crates/atelier-core/src/foil/native.rs",
@@ -221,33 +231,38 @@
     },
     {
       "path": "crates/atelier-core/src/foil/preview.rs",
-      "size": 10265,
-      "sha256": "35be2bcd691db2044282f649dd543d08413089ceabb8599a00fcaaf43607361e"
+      "size": 11484,
+      "sha256": "8344272f720bdd22e505078fde9fb0eae7ec217d5efc61306d8105f54c0016c8"
     },
     {
       "path": "crates/atelier-core/src/foil/software.rs",
-      "size": 13612,
-      "sha256": "8884d4a4a82ff23eab9b49fae0d921e61f38aa28f54cd9ac6cecc12c035594ec"
+      "size": 15879,
+      "sha256": "74950811039916b9c2cec604a8dd0b7402d005b43d5622106e0dd383dbd9217e"
     },
     {
       "path": "crates/atelier-core/src/home.rs",
-      "size": 10967,
-      "sha256": "70203b55e71a83a117419487c8ce4d5b07f0b40faa28daef5ccc268faec9f3b1"
+      "size": 11063,
+      "sha256": "c3613341058c170d7a4b46fec90470fe2ebf719714f81c6dd049fc731022e419"
     },
     {
       "path": "crates/atelier-core/src/home/bundle.rs",
-      "size": 13910,
-      "sha256": "a4c57c65e8759fbb87c31fc17baa6403e2ce9059a64501b3f42bb18ed3c87224"
+      "size": 14484,
+      "sha256": "b1d68a5ed6e7e983c4335d2607932ae4575972922863e00a9c6b117338c2bc06"
+    },
+    {
+      "path": "crates/atelier-core/src/home/previews.rs",
+      "size": 6704,
+      "sha256": "995eef61cc2d9b0bbf2637df7ca6e2f3387bd2144d2594b58a0d995cbb9c08ef"
     },
     {
       "path": "crates/atelier-core/src/home/recovery.rs",
-      "size": 21420,
-      "sha256": "39e1aad0b1f0c933db0f88455f72c66ef70a94ad8e7de72585c30fd3daa94608"
+      "size": 22361,
+      "sha256": "0d675a486a099a0daee36ac877deee9e6cb3999994297cd24686c5f7e5929028"
     },
     {
       "path": "crates/atelier-core/src/leaders.rs",
-      "size": 30441,
-      "sha256": "48fdc92e7c060b5d09215400664ebd8d109249fb2754f4e763476c4dcd227fc3"
+      "size": 34057,
+      "sha256": "e80e5f3dbf2b2d6192bc01e6400033f323574e82dbed392265d73c805a4c2127"
     },
     {
       "path": "crates/atelier-core/src/leaders/classic.rs",
@@ -276,13 +291,13 @@
     },
     {
       "path": "crates/atelier-core/src/lib.rs",
-      "size": 694,
-      "sha256": "c09cac16683d2c37df319d60b51c427025f3d1d67c710906005da7725d46bb9f"
+      "size": 718,
+      "sha256": "49a383c13fdc1b7dc08fc9d8fa565f4b257d19e3d008f454dd804c4a2a856eac"
     },
     {
       "path": "crates/atelier-core/src/master_edits.rs",
-      "size": 17412,
-      "sha256": "f362ea1adcf31e070b0641d5d68a2b319bb0c711762726dd71d97d4fc2033d62"
+      "size": 21759,
+      "sha256": "cee73b193558cfe03579df3ec3b973b9ac523ff058febb0d52aed6509ca5c19e"
     },
     {
       "path": "crates/atelier-core/src/master_edits/legacy.rs",
@@ -291,8 +306,8 @@
     },
     {
       "path": "crates/atelier-core/src/master_edits/semantic.rs",
-      "size": 10192,
-      "sha256": "937978ddd23afd6265d30405c28c21a20e951ea9c9280b67e3d22191a954cb67"
+      "size": 15323,
+      "sha256": "6089948178de81a2680bc7f582a59ed7cfde2029ad2953289e3c0e4170787ff6"
     },
     {
       "path": "crates/atelier-core/src/pack_crypto.rs",
@@ -301,33 +316,63 @@
     },
     {
       "path": "crates/atelier-core/src/packs.rs",
-      "size": 18919,
-      "sha256": "9afaae114e9c8e0eff0ae8d3f560293dee3b647ec70cc25135fae1d64cabee3a"
+      "size": 21605,
+      "sha256": "a6150fd1a4fc55cd8d659e64effbe6d2cbf72b2a727b4ec3dc93bb4ed5e2b86f"
     },
     {
       "path": "crates/atelier-core/src/packs/android.rs",
-      "size": 11808,
-      "sha256": "6c4f1042b5ee1d8b8c32fbbdd3362ec253d16dea54f2b925cf59ed67dedf8418"
+      "size": 12052,
+      "sha256": "eff633ae307e8793099ee8a491b40b3411811ae83d85a02b957ffeb1bf312ce7"
     },
     {
       "path": "crates/atelier-core/src/packs/export.rs",
-      "size": 9016,
-      "sha256": "d9632dd0fb4164150186d5e8bc9a0219c81607fcf33d8cc38bb18ebf7a29751e"
+      "size": 11340,
+      "sha256": "37e0f1708c8fb9f38623d755187f1f3c30051fdf12c5f2412f748a2786f61108"
     },
     {
       "path": "crates/atelier-core/src/packs/import.rs",
-      "size": 15016,
-      "sha256": "3e8129bce657eee90d1c476f2e109fa7d56024681da427ac0d3968a141587404"
+      "size": 24833,
+      "sha256": "5e4b543382b160f4d0a7de02c17040816fd7ee2887dccb1cebcb72621c546841"
     },
     {
       "path": "crates/atelier-core/src/packs/incoming.rs",
-      "size": 12234,
-      "sha256": "72e3dab11ba8bda9b6e7b0f658ee3bf6e02a80886cbdf071a13b5b679eaccf98"
+      "size": 13799,
+      "sha256": "6a3bd55b514ad68f7f5cbd4b1930b6d523bd77ff0efda499bdf681b7c3961668"
+    },
+    {
+      "path": "crates/atelier-core/src/packs/library.rs",
+      "size": 22246,
+      "sha256": "daa9917843d2fd397f6003c25c39fe20860810fb1ba7f400f2a6392a136d206f"
+    },
+    {
+      "path": "crates/atelier-core/src/packs/stress.rs",
+      "size": 10557,
+      "sha256": "2cbeb20d8ae45c00601a860e132947684ec96f0070d4c1d252f1ccd448c2b588"
     },
     {
       "path": "crates/atelier-core/src/packs/suspended.rs",
-      "size": 8387,
-      "sha256": "2bbd512e187684add1dbbec1c455e080e7e33aa2dc26544d2bf444b3bef908cd"
+      "size": 8980,
+      "sha256": "d398f43fb681d59d9c80973c68ffcfb8fef9a3cfce560c32d69847bc922aa114"
+    },
+    {
+      "path": "crates/atelier-core/src/packs/workshop_download.rs",
+      "size": 41933,
+      "sha256": "762abc7ffa3835aa67c3ba775b680ea14d92a6a87c279d56194ac902e9172398"
+    },
+    {
+      "path": "crates/atelier-core/src/packs/workshop_export.rs",
+      "size": 4944,
+      "sha256": "31fd0426d53c6d7f255a00ec829f08bca25a9f3479b5fd45e74f53ea7396dabb"
+    },
+    {
+      "path": "crates/atelier-core/src/packs/workshop_inbox.rs",
+      "size": 7703,
+      "sha256": "c0ced1a0f22c410a4a6c878ff2e73e9ac3d846028de32e9af6bb01ff0e66680f"
+    },
+    {
+      "path": "crates/atelier-core/src/packs/workshop_install.rs",
+      "size": 7853,
+      "sha256": "b227711cba76fc8a140e5871ea253c61cd1109e65cffcc7df5d87d071f3cf7c4"
     },
     {
       "path": "crates/atelier-core/src/profiles.rs",
@@ -335,9 +380,19 @@
       "sha256": "2a1c83ce86eba9c3feefb413ccb7e0a9179645cdda8e409348ac97b1c85b85d1"
     },
     {
+      "path": "crates/atelier-core/src/resource_watch.rs",
+      "size": 4659,
+      "sha256": "5794b6beef16c2aa7925bbe467155964e8867244d8a946ace33da86f76310a7c"
+    },
+    {
       "path": "crates/atelier-core/src/stages.rs",
-      "size": 15337,
-      "sha256": "fbc52f2ce21cc9d0acbc467039f8e8da6102ea50945c8f8b7bb78127ca547636"
+      "size": 16180,
+      "sha256": "89389ea822d74c1b36dff4dcb5e4a613ba24c0ee50f69a0feb4643d150817ef1"
+    },
+    {
+      "path": "crates/atelier-core/src/stages/preview.rs",
+      "size": 5876,
+      "sha256": "08fb27c4ab1977e984d9767cff202d6206cad1b1841746d1ecfe4411c9d016c7"
     },
     {
       "path": "crates/atelier-core/src/stages/scene.rs",
@@ -346,13 +401,13 @@
     },
     {
       "path": "crates/atelier-core/src/texture_io.rs",
-      "size": 20739,
-      "sha256": "b268ff7f23cede71c118f5f0e19cd40d28dc38dde18f10eb2af63b28e15e0965"
+      "size": 22508,
+      "sha256": "a62c1234b54bb37c04b46c41d5a71c68faafe89845907f15626889e855828012"
     },
     {
       "path": "crates/atelier-core/src/transaction.rs",
-      "size": 5410,
-      "sha256": "060f5f7e2979369211cc7922dcbb9c9c2e8dce1239692a2185bd7848e710fd25"
+      "size": 15176,
+      "sha256": "4f38a4c5b6295e6b73cd973197c56eb8debba33f6b66f818171dc4a92fa48c12"
     },
     {
       "path": "crates/atelier-core/tests/diagnostics.rs",
@@ -360,9 +415,14 @@
       "sha256": "8b3e55ae3daf0ee629bc9e92e072ade8250af9928f0214627a28e7f7e2e5a71a"
     },
     {
+      "path": "crates/atelier-core/tests/home_previews.rs",
+      "size": 6458,
+      "sha256": "7c9bd3d1627e13fce14dcdb91166d977700f6fb63ceaffe6a3b5c2426502da56"
+    },
+    {
       "path": "crates/atelier-core/tests/recovery.rs",
-      "size": 21238,
-      "sha256": "aeecd129aa0878cb1d4b1089cb88094e7f54a30d72666fd17983b25aeee8e5a5"
+      "size": 21156,
+      "sha256": "a8dd64384145e5b8759656e6f2c44ddcfc39da1a058e5b7125fd4f7943866a79"
     },
     {
       "path": "crates/atelier-core/tests/stages.rs",
@@ -561,8 +621,8 @@
     },
     {
       "path": "crates/atelier-master/src/battle_field.rs",
-      "size": 9869,
-      "sha256": "731c7044237682c4f470eeabade7ad06fbdf97341b86c8f09cecfbd188901397"
+      "size": 11434,
+      "sha256": "988243201d12f4ee5a4966e73e6ed8eb99d7e3257a6d9a3bc6de5ee67a224bde"
     },
     {
       "path": "crates/atelier-master/src/catalog.rs",
@@ -601,8 +661,8 @@
     },
     {
       "path": "crates/atelier-master/src/rename.rs",
-      "size": 9216,
-      "sha256": "fca2d7ef156dd59a534a441ef349143b2e1cd6ae2075492d84a6dee151036947"
+      "size": 13424,
+      "sha256": "55e36aa48558fd59cfff9ebe4a95500da2175bbcfe1d5db844ae4136447e2fa2"
     },
     {
       "path": "crates/atelier-master/src/rijndael256.rs",
@@ -616,8 +676,8 @@
     },
     {
       "path": "crates/atelier-preview/Cargo.toml",
-      "size": 185,
-      "sha256": "85e63d24b7a2e52f443bc7f613ff021993478f40d331086ea753c563803154fe"
+      "size": 192,
+      "sha256": "caef516058b803bcb8afe1e29127813651ed9c07d2727e77a9b79409cc336948"
     },
     {
       "path": "crates/atelier-preview/src/lib.rs",
@@ -711,13 +771,13 @@
     },
     {
       "path": "crates/atelier-web/Cargo.toml",
-      "size": 1341,
-      "sha256": "097039ef43f22e7d9815bc5bf6fec66fb300bb59347d0478589e85188ece9b9f"
+      "size": 1355,
+      "sha256": "1d8aae41841b657017e5910290ffc884c3c70a278638d69402527cc1460d51d5"
     },
     {
       "path": "crates/atelier-web/build.rs",
-      "size": 1860,
-      "sha256": "3ea88feae9626247d1b65a97e57aa3a5ace54dac412a1fe50ebce26558e75c37"
+      "size": 3884,
+      "sha256": "cbe7ba1a8b99773640569730c3221bee6c1cd7252144b3020a1ea24fd88d17d3"
     },
     {
       "path": "crates/atelier-web/src/catalog.rs",
@@ -726,8 +786,8 @@
     },
     {
       "path": "crates/atelier-web/src/commit.rs",
-      "size": 16122,
-      "sha256": "d623eb62c1b547163a103982fb29abe4bcef208bd9eb326fb5d8821f69f31f51"
+      "size": 19591,
+      "sha256": "3cd77997d4000155ea8aea613edf4d73f9482079f0baa3afc67e4354626368e8"
     },
     {
       "path": "crates/atelier-web/src/foil_preview.rs",
@@ -741,8 +801,8 @@
     },
     {
       "path": "crates/atelier-web/src/host.rs",
-      "size": 4907,
-      "sha256": "5169c4fa1a67871ac9e4d1efd8f509a2a8d8d8cb03f346ab3928571bfc7aec8d"
+      "size": 5271,
+      "sha256": "4f9c99f56e285290a0afcb0a18673e7acef6cb8a9465291cee1d51c8e14794d0"
     },
     {
       "path": "crates/atelier-web/src/host_instance.rs",
@@ -756,13 +816,13 @@
     },
     {
       "path": "crates/atelier-web/src/host_server.rs",
-      "size": 34382,
-      "sha256": "0da6987bb1a77dc7bfbd5bdc88509ad807e4142d6ecf5618f65c61338d4fcfb0"
+      "size": 39930,
+      "sha256": "91c3a9f6f3b32192baaf35c857c3c82f976e18433f736eb9232eb9c94d8bd2e0"
     },
     {
       "path": "crates/atelier-web/src/inbox.rs",
-      "size": 6219,
-      "sha256": "eb6ad3f4bfda60b1c19c2458d97da36c26c0415ad259a53bf2810033f2bfa9f2"
+      "size": 6638,
+      "sha256": "8739c8ff3816f07a8500844f1ec6d5ae5ff437a085c46ceaa2371eedb874aba3"
     },
     {
       "path": "crates/atelier-web/src/leader_view.rs",
@@ -781,8 +841,8 @@
     },
     {
       "path": "crates/atelier-web/src/main.rs",
-      "size": 17131,
-      "sha256": "a8a68b26cdce970b4c5bd1380876e792fac6ac83b99295e45c98965b7d5fde91"
+      "size": 17386,
+      "sha256": "07d86c0946b535d67b6ae6a04459177a8145ea5bbc1e742ea55e930df3a09f2c"
     },
     {
       "path": "crates/atelier-web/src/mobile.rs",
@@ -803,6 +863,46 @@
       "path": "crates/atelier-web/src/usb.rs",
       "size": 4679,
       "sha256": "464722f67fd6035ff622adf7e3cbeb05e24020c165f68805bff5597c1e2fb7c2"
+    },
+    {
+      "path": "crates/atelier-web/src/workshop.rs",
+      "size": 79798,
+      "sha256": "a4265786c4d59d597015ce0e9e19ce3c4db2add762ebb3c0da2211d15440bc4e"
+    },
+    {
+      "path": "crates/atelier-web/src/workshop_account.rs",
+      "size": 40344,
+      "sha256": "f4e883d7f0b92abf1a5740a76c9559a4f640adb0f4bfe81c65cf891cecb76e4a"
+    },
+    {
+      "path": "crates/atelier-web/src/workshop_cache.rs",
+      "size": 8320,
+      "sha256": "924f3460141199d2a0e83dd42b2ed28a2364b393f80b1e0f47ae98d33495ced2"
+    },
+    {
+      "path": "crates/atelier-web/src/workshop_display.rs",
+      "size": 18379,
+      "sha256": "8c8f6201e907db9ff1a6da1481038f9505eb0f955cf7e06f9a04f7d108163cbb"
+    },
+    {
+      "path": "crates/atelier-web/src/workshop_local.rs",
+      "size": 7877,
+      "sha256": "b9aabae8274666c5cc746ec305058c46f0e6e209361b90532636f78ff38a6629"
+    },
+    {
+      "path": "crates/atelier-web/src/workshop_progress.rs",
+      "size": 15069,
+      "sha256": "633b245754e2aab8a9d55a86c59fd5abd9181ca224b445b4e60dfedcb3d97b1e"
+    },
+    {
+      "path": "crates/atelier-web/src/workshop_upload.rs",
+      "size": 12918,
+      "sha256": "a1f542c4c38714342ddf40142f01a8bbd197b1ff832724a5ecf5568529626c5c"
+    },
+    {
+      "path": "crates/atelier-web/src/workshop_webp.rs",
+      "size": 21647,
+      "sha256": "dc9e083132b0490d4e95332911c5edc98b4aad3395b23696cd4054f5d5ad9ff9"
     },
     {
       "path": "desktop_app/Craft.spec",
@@ -886,8 +986,8 @@
     },
     {
       "path": "desktop_app/background.js",
-      "size": 7756,
-      "sha256": "da943b910474eb8345592fc5b0d1a16fc92a8482bf998b5959a449540252e84b"
+      "size": 8997,
+      "sha256": "ad0c2431582d2d2a200e5ce149bc1addf919fd9e91197a8ef9d3c9b5166e51ec"
     },
     {
       "path": "desktop_app/backup_migration.py",
@@ -916,8 +1016,8 @@
     },
     {
       "path": "desktop_app/card_hover.js",
-      "size": 13804,
-      "sha256": "bcb4cea546c242c3466cae74b9f811602d1a927d1c2dc5002900094e8b1eddf6"
+      "size": 14012,
+      "sha256": "44056c49a0529968e6cf671e8cffefa4fdbb9bce3b249a96075fe8619fdf92fb"
     },
     {
       "path": "desktop_app/card_layers.py",
@@ -956,23 +1056,23 @@
     },
     {
       "path": "desktop_app/field.js",
-      "size": 4628,
-      "sha256": "78428dde57654686ff1b7634317f8abcc083caa5638403e09a6f638636bdc91f"
+      "size": 4715,
+      "sha256": "dfe9316b8c33ef32dcb91b864a1c5c7e7b9bf49e593389a1678754f7fa0f4c5a"
     },
     {
       "path": "desktop_app/foil-studio.css",
-      "size": 14552,
-      "sha256": "ef5c9bd87728c0c33d053f4731b622b1780218ecf9475bb9816136a799ef94bc"
+      "size": 16002,
+      "sha256": "72a923771f501110a605a501ca3ac513898d803f54b4b6bd4965240ddffa2dc4"
     },
     {
       "path": "desktop_app/foil-studio.js",
-      "size": 53059,
-      "sha256": "fdcae15c196979ca3d22a97f3115f9348c7a4ae7335fa3b88eecca9753f29163"
+      "size": 64290,
+      "sha256": "0fea6b4f29ab12c194c5d501dad5052c6a897d1798a73a27161eb82ade380b51"
     },
     {
       "path": "desktop_app/foil.js",
-      "size": 15785,
-      "sha256": "5bde920c13cabcb88e3967c9a8f62c4262f25d0c1072e31a66fca5d346ade97c"
+      "size": 16160,
+      "sha256": "6000a031afb4c6a67d4cd893dc10636e1fbb927b37eac39974039728765d8e72"
     },
     {
       "path": "desktop_app/foil.py",
@@ -1041,8 +1141,8 @@
     },
     {
       "path": "desktop_app/home_background.js",
-      "size": 9450,
-      "sha256": "9e2a77b0ad058ddfe609fd64b6f4b9703e91134e4d838c1dcc8438082396251d"
+      "size": 9647,
+      "sha256": "470d3f67d318e6130add28915cb434a26be855b51e4315a3da2206a461fbe3d7"
     },
     {
       "path": "desktop_app/home_background.py",
@@ -1071,8 +1171,8 @@
     },
     {
       "path": "desktop_app/index.html",
-      "size": 101967,
-      "sha256": "3e3b06ed00b6079ae97a0b1df1e41553124007601417d8de0a63643fae5595b8"
+      "size": 111393,
+      "sha256": "ed4b4def4054cf606dbe6a6fa11f6b27a8ee51ee2f318067e7e73a389dab3b7a"
     },
     {
       "path": "desktop_app/leader_entry.png",
@@ -1081,8 +1181,8 @@
     },
     {
       "path": "desktop_app/leaders.js",
-      "size": 33053,
-      "sha256": "21db0e632991a6576506d35b32564afd4dc1c62fa3f9a4d9034651e649baeba8"
+      "size": 33542,
+      "sha256": "310c3d4c8647057f70b039f466975ad8276e8eee086b042f655115857420d5d0"
     },
     {
       "path": "desktop_app/legacy_recovery.py",
@@ -1116,13 +1216,23 @@
     },
     {
       "path": "desktop_app/mods.css",
-      "size": 19523,
-      "sha256": "51a2ecec8bc9fa3d36d96c62b7c64c1a5ddc8460979e94dcfd5c46aa15999284"
+      "size": 28280,
+      "sha256": "a575b42d473358b4c965d266e71d0d75aaf986628e7ef5253a3c445e2ff281c5"
     },
     {
       "path": "desktop_app/mods.js",
-      "size": 45028,
-      "sha256": "f3ecd2e8399f2c2174a218143f4843b63189baed4eb8299023fcd3f7851f47d3"
+      "size": 87145,
+      "sha256": "4af488e923fa43e093ebc886a1a61ff077d5aac6724cc3bf91e91cbe0492c536"
+    },
+    {
+      "path": "desktop_app/motion.css",
+      "size": 4308,
+      "sha256": "ebe4761054276cdc07566a7177bb69157699f0a92cedce33c7c57549f11ee91c"
+    },
+    {
+      "path": "desktop_app/motion.js",
+      "size": 5343,
+      "sha256": "c4aafc9a6ef061384190a9585b90ac7ab432a00a4fbd0e502b55157a0b1d87ae"
     },
     {
       "path": "desktop_app/native_preview.py",
@@ -1151,8 +1261,8 @@
     },
     {
       "path": "desktop_app/server_profiles.js",
-      "size": 7180,
-      "sha256": "ea6aa9f13db483ff634227b4648a87a17c9fef0b7251786fdf0a446a8a7891d0"
+      "size": 8182,
+      "sha256": "22e26111f5edd3cae867881724998927c454d153a083272b0ba4b75529c72621"
     },
     {
       "path": "desktop_app/server_profiles.py",
@@ -1160,24 +1270,44 @@
       "sha256": "45e5bfa47c96259b8955d2e8bb49e8714af7a384be20d0908cd09a14ee360a23"
     },
     {
+      "path": "desktop_app/stage-preview.css",
+      "size": 4672,
+      "sha256": "b6b99abc44ffba5f27fac419a1b46a7d61cf8e827659fd8bbb5a27aa18e04ff5"
+    },
+    {
+      "path": "desktop_app/stage-preview.js",
+      "size": 5571,
+      "sha256": "5d4cd50644df5394a3c1464829445ef1c81d966cb2f017cc2d610fa0a6df2691"
+    },
+    {
       "path": "desktop_app/voice.js",
-      "size": 4873,
-      "sha256": "b74dd1156bfe2e3ce45f566977e5989acd45f68a81c5d3284c28fb8a98c70a42"
+      "size": 5191,
+      "sha256": "9fb172d1b9be02843bfc93024d3df2668101ffdf456b62c5c56b1663f8b1c03d"
     },
     {
       "path": "desktop_app/wallpaper.css",
-      "size": 10701,
-      "sha256": "82e5cc9a0df02fcc76c91a91c198bef72425a1c3b1ce560fec8474311de73bfc"
+      "size": 10808,
+      "sha256": "f74bd71c0c0a1d9de6caeb4617c3c3c11b5d4c167d136481918c685a83c9e61c"
     },
     {
       "path": "desktop_app/wallpaper.js",
-      "size": 10696,
-      "sha256": "b69cf341a2b9f0e80292cd0dc69bd71a243ae9fdbe2a85b12c332e245eb10cb4"
+      "size": 10906,
+      "sha256": "2bd920f529b172a901ad62ac57c1423a16bdbc688fd0fa796bd08ede9bdbcf8d"
     },
     {
       "path": "desktop_app/wbtool.py",
       "size": 28009,
       "sha256": "aff81d0c7d12cab4f6326ce2df37a6bf227d2e6f6c28a6685769131b61e990fa"
+    },
+    {
+      "path": "desktop_app/workshop.css",
+      "size": 89440,
+      "sha256": "60efedef35462509568cecc9778bff47c51a6005a77df8d0e01a585d0f1fe1be"
+    },
+    {
+      "path": "desktop_app/workshop.js",
+      "size": 202199,
+      "sha256": "2eeefda556009f4296c87a03effb68ea4fa563d321b8122cfc1006a932f42776"
     },
     {
       "path": "desktop_app/workshop.py",
@@ -1220,9 +1350,14 @@
       "sha256": "94b354a0368865e3bc0472ad8ed318d19a03b93647e900dfc5bce3e53b112329"
     },
     {
+      "path": "docs/release/v1.3.1.md",
+      "size": 3272,
+      "sha256": "037198e05024a8f5fb96d9956f7c7aac6bcf5ee085e3b6e504185c4a599cfc19"
+    },
+    {
       "path": "docs/release/使用说明.md",
-      "size": 18192,
-      "sha256": "f2151560eb76f93944dc31d07ed9e6fcc866e11865481dceb1458d2d6af48167"
+      "size": 18304,
+      "sha256": "33deaa5f4f581f15fd62456de646d61aef35d0da95ff584368d5b2e9ed8336b5"
     },
     {
       "path": "docs/release/安装器使用与发布说明.md",
@@ -1231,23 +1366,28 @@
     },
     {
       "path": "installer/README.md",
-      "size": 5173,
-      "sha256": "ea6ea48b4a71d703a32aedd991db61004573194212da3ad51d4a9134e92b207d"
+      "size": 5725,
+      "sha256": "1c05e714acac09ddb358397b6b7f0c36cb412afef11b916e87549a57ba1f545c"
     },
     {
       "path": "installer/build_installer.py",
-      "size": 2149,
-      "sha256": "4734c26a3d4af3e34b5d4fccfdc99d5705cce2494d02627947030c40411aeacd"
+      "size": 4159,
+      "sha256": "59baed2c9cf83d573bc64131300a9930a3f8e44c1f5d893f5c21a0aab66fffec"
     },
     {
       "path": "installer/install-core.ps1",
-      "size": 25540,
-      "sha256": "45bb4579c3253cfbec2f094eca74c9d8909f810eb94aec689b064317e93f23be"
+      "size": 29590,
+      "sha256": "751d40c2c0a5b46d54f4c9565c9218d0a4a99dd81308016860252754780c1f67"
     },
     {
       "path": "installer/install-ui.ps1",
-      "size": 9781,
-      "sha256": "3bacfea57321c8c6a366f29e03ee6681c17678a823d98ee5ec5033a83eb9f0f3"
+      "size": 9815,
+      "sha256": "7b3680a07dcaff0b2de403060b247e8543fe3a18293bacf5de1854a8e4c49ed3"
+    },
+    {
+      "path": "installer/test_installer.py",
+      "size": 9601,
+      "sha256": "b7db5c3bccf49f7f815e9c24b50fb1f6cf289a2ea0b53c6c0094eb3c9628e6ad"
     },
     {
       "path": "licenses/python-packages.json",
@@ -1431,18 +1571,18 @@
     },
     {
       "path": "maintenance/README.md",
-      "size": 1084,
-      "sha256": "489569f2eb3c29f2bb546bca779265ccc566e31246879591c0a4d489f49a7483"
+      "size": 1605,
+      "sha256": "47247c22bce8d9eead317fd9048f8df402efae69a56284a290750d25e9c6544c"
     },
     {
       "path": "maintenance/build-legacy-encoder.ps1",
-      "size": 821,
-      "sha256": "6bb8ab703dd65676d247dc6b637fbba4e47877231f8a1ac05760b84421c30238"
+      "size": 1014,
+      "sha256": "0411698972f7b25656458a94558a7df169e7069bc829cd261337f7810a299ad2"
     },
     {
       "path": "maintenance/build-native-release.py",
-      "size": 6875,
-      "sha256": "99ca600e213f6644696c7a5bc0784c5ff8460dda7c0a96b0a75da49680d5e9c0"
+      "size": 10442,
+      "sha256": "5fcc4a769fe4ed8aa48b3333c4b01868a0f069f3534e74e97d570ca900531d74"
     },
     {
       "path": "maintenance/build-preview.py",
@@ -1515,9 +1655,34 @@
       "sha256": "b08d16066a01c8c3706a1eed68f494e2aaa1ac89c986c1e9056f7124d24ef13d"
     },
     {
+      "path": "maintenance/test-card-recovery.cjs",
+      "size": 2849,
+      "sha256": "69502c3eca77b1dbb45f73d570af162aef66d43eb1dfbfefc14551fb4b390a2a"
+    },
+    {
+      "path": "maintenance/test-foil-recovery.cjs",
+      "size": 3004,
+      "sha256": "a67e420293ba85be9cfb170e2dd9b8dcbc2f39d2b2fd151525d9e517d5c7e4c0"
+    },
+    {
       "path": "maintenance/test-foil-studio.cjs",
       "size": 4368,
       "sha256": "606788bfb3c259a2f2563cf5e17e4973b7e99d6cc51c7d7d46c1795373ad240e"
+    },
+    {
+      "path": "maintenance/test-large-lists.cjs",
+      "size": 6992,
+      "sha256": "5ffaadb8e66212c027f4df8a4cb9ed0cacbd1ffc197c5874e7c3e7316c31b982"
+    },
+    {
+      "path": "maintenance/test-manager-updates.cjs",
+      "size": 8467,
+      "sha256": "207625992b6efee4fd650046d24120ffa550a5841cb7f5fd9fac01c0dab7154b"
+    },
+    {
+      "path": "maintenance/test-mod-library.cjs",
+      "size": 17529,
+      "sha256": "b0ac3fe81bfe5b90f23a7352b9dc526b51ef10fe5d141dad0f1db7193986d3a0"
     },
     {
       "path": "maintenance/test-native-bridge.cjs",
@@ -1525,9 +1690,34 @@
       "sha256": "ceaf820f8da37087aaec4f41063acfb0aaaa9a15c0a9043793bf92998b513915"
     },
     {
+      "path": "maintenance/test-native-release.py",
+      "size": 8222,
+      "sha256": "333405c2070765d080d9046bdd55f8dcbc4e1df1953e877410aa87cf5b7fa4c3"
+    },
+    {
       "path": "maintenance/test-preview.py",
       "size": 1953,
       "sha256": "0118675a08881fb05e257523bacddb343db0394a0e028950c455c8f53a4ebf2e"
+    },
+    {
+      "path": "maintenance/test-workshop-account.cjs",
+      "size": 10109,
+      "sha256": "561e4925383f3a5d812f3da1d88850e5235ae93c749b9ddfe2ceb31bad916b12"
+    },
+    {
+      "path": "maintenance/test-workshop-entry.py",
+      "size": 13374,
+      "sha256": "40c4df2c86ad49ec01c3e9ce27c5a343d83b7bd9bcc820c9dd5e601b14c78b00"
+    },
+    {
+      "path": "maintenance/test-workshop-operations.cjs",
+      "size": 8383,
+      "sha256": "f63169f358c17aef1967d0dc1d5c6344fed2b8928d302fa74eb30dc7d41cfbff"
+    },
+    {
+      "path": "maintenance/test-workshop-updates.cjs",
+      "size": 18179,
+      "sha256": "4422e47cdcfad81b542882ef1f0307406334a03808752e1108b8f82370712552"
     },
     {
       "path": "maintenance/test_shared_fields.py",
@@ -1536,8 +1726,8 @@
     },
     {
       "path": "maintenance/verify-native-release.py",
-      "size": 3850,
-      "sha256": "36556c09f69a766fc06b4ff0f59facc6650d55e0d12645dce416cf83cf68f709"
+      "size": 9286,
+      "sha256": "4ba37e7cb70e0bc72b03bf5b74c855c4f6cc317a87ef188937c84efe0b33b965"
     },
     {
       "path": "maintenance/verify-release.py",
@@ -1731,8 +1921,8 @@
     },
     {
       "path": "初次使用指南.md",
-      "size": 6663,
-      "sha256": "a23efc85c9b27773ae2eec32c4989b549f997e48b74aaa6bbdf11f994983a659"
+      "size": 12042,
+      "sha256": "b2c7b642020ae825f036956e679ec6dcd032547a2837cc29d12bde8fda6a6884"
     },
     {
       "path": "影之工坊v1.1更新日志.md",

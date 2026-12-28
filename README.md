@@ -1,19 +1,37 @@
-# 影之工坊 · Shadowverse Atelier
+# 影之工坊 · Windows
 
-《影之诗：超凡世界》本地资源编辑工具，支持国服和国际服。两服的路径、模组和备份分别保存。
+《影之诗：超凡世界》的非官方本地资源编辑工具。可在国服和国际服更换卡面、搭配语音和闪卡特效，也可以从卡牌创意工坊挑选其他玩家的作品。两个区服的路径、模组和备份分别管理。
 
-**[下载 Windows 版](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/releases/latest) · [下载 Android 版](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier-Android/releases/latest) · [使用指南](初次使用指南.md) · [反馈问题](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/issues)**
+**[下载 Windows 版](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/releases/latest) · [使用指南](初次使用指南.md) · [1.3.1 更新说明](docs/release/v1.3.1.md) · [Android 版](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier-Android)**
 
-## 开始使用
+> 本页介绍 main 分支的 1.3.1 源码。安装时请核对下载页的版本号。GitHub 的 Source code 压缩包供开发者使用。
 
-下载 Windows ZIP，完整解压后运行 `影之工坊.exe`，需要 WebView2。升级前关闭游戏和工坊，保留「影之工坊数据」和备份，再覆盖全部程序文件。
+## 第一次使用
 
-## 功能
+1. 在下载页选择安装器，或完整解压 Windows ZIP，运行 `影之工坊.exe`。主窗口需要 WebView2 运行时。
+2. 打开游戏完成资源下载，退出游戏。进入工坊的 **设置 → 游戏设置**，选择区服、游戏目录和备份路径，点 **保存 → 读取游戏**。
+3. 试着给一张卡换图。在 **卡牌** 里搜卡名，打开进化前卡面，点 **新卡图** 下的 **＋**，调整裁切后点 **备份并替换**。重启游戏查看效果。
 
-- 编辑卡面、异画、战场取景、横幅、纹章、语音和卡名，自定义闪卡特效与手绘蒙版。
-- 替换场地背景、主界面和主战者，预览动作和语音。一代主战者资源库需单独导入。
-- 在模组管理器里对照原图和改图，启用、禁用或批量导出模组，也可以和安卓设备互传。
+**从旧版升级**　先保存编辑并退出游戏和工坊。保留 `影之工坊数据` 和自选备份目录，在原目录使用安装器更新，或完整解压新版 ZIP 并覆盖同名程序文件。
 
-[安卓仓库](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier-Android) · [构建说明](BUILD-1.2.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
+## 1.3.1 可以做什么
+
+| 想做的事 | 从这里开始 |
+| --- | --- |
+| 只换整合包里一张卡的插画，保留语音和卡名 | 打开 **卡牌创意工坊 → 选择卡牌与内容**，只勾选该卡的卡面。下载后在 **模组管理器 → 待导入** 确认写入。[选装示例](初次使用指南.md#只装一张卡的卡面) |
+| 更新作者修改过的部分 | 在 **模组管理器 → 检查更新** 查看改动。安装记录和增量清单齐全时，按上次选择下载变化的部分。[增量更新](初次使用指南.md#更新已装模组) |
+| 为一张卡保留不同风格 | 在 **版本** 中命名、预览和切换。用 **搭配方案** 保存当前启用的模组和卡牌版本。切换方案前先检查有哪些模组会被停用。 |
+| 制作自己的模组 | 编辑取景、横幅、纹章、卡名、语音和闪卡图层，替换场地、主界面或主战者。一代主战者资源库需单独导入。[制作步骤](初次使用指南.md#自己制作模组) |
+| 分享或交流 | 从工坊发布单卡或整合包，通过审核后公开。支持收藏、评论、回复、举报，也可[离线导出和连接安卓](初次使用指南.md#离线分享与跨服导入)。 |
+
+## 账号和数据
+
+本机编辑无需注册。**云测账号、作品和收藏未迁入正式服**。注册前请阅读《用户协议》《用户隐私政策》和《境外处理告知》，也可在个人主页的 **账号设置** 重读。账号与在线内容在日本横滨处理。
+
+原始备份用于还原游戏，导出的模组包用于分享改动。游戏更新后遇到文件缺失、取景失效等情况，请先看[恢复与故障处理](初次使用指南.md#恢复与故障处理)。[反馈问题](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/issues)时请附版本、区服、复现步骤和错误编号，遮去日志中的个人信息。
+
+## 开发与致谢
+
+[Windows 构建与测试](BUILD-1.3.md) · [安装器](installer/README.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
 感谢 [@YoisakiKnd](https://github.com/YoisakiKnd) 在 [PR #4](https://github.com/shenbanshenban9-cmyk/Shadowverse-Atelier/pull/4) 中贡献 Rust 核心、原生参考界面和测试。

@@ -14,6 +14,7 @@ pub mod leaders;
 pub mod master_edits;
 pub mod packs;
 pub mod profiles;
+pub mod resource_watch;
 pub mod stages;
 pub mod texture_io;
 pub use context::AtelierContext;

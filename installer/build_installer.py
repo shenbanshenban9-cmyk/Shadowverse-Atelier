@@ -1,11 +1,14 @@
 """Build a standalone UTF-8 BAT with an embedded Windows PowerShell GUI."""
-from pathlib import Path
-import hashlib
 import argparse
+import hashlib
+from pathlib import Path
+import runpy
+import zipfile
 
-root=Path(__file__).resolve().parent
-core=(root/'install-core.ps1').read_text('utf8')
-ui=(root/'install-ui.ps1').read_text('utf8')
+ROOT = Path(__file__).resolve().parent
+VERIFIER = ROOT.parent / 'maintenance' / 'verify-native-release.py'
+VERSION_TOKEN = '__ATELIER_INSTALLER_VERSION__'
+NAMES = ('Shadowverse-Atelier-Installer.bat', '影之工坊安装器.bat')
 header=r'''@echo off
 setlocal DisableDelayedExpansion
 set "ATELIER_INSTALLER_SELF=%~f0"
@@ -14,26 +17,62 @@ if errorlevel 1 echo Installer could not start. Windows PowerShell 5.1 is requir
 exit /b
 :__ATELIER_POWERSHELL__
 '''
-parser = argparse.ArgumentParser()
-parser.add_argument('--standalone', type=Path, help='Only build the installer in this output directory')
-standalone = parser.parse_args().standalone
-folder = standalone or root.parent / 'release-v1.1-fix'
-folder.mkdir(parents=True, exist_ok=True)
-target = folder / '影之工坊安装器.bat'
 
-target.write_bytes((header+core+'\n#==ATELIER_UI==\n'+ui).replace('\r\n','\n').replace('\n','\r\n').encode('utf8'))
-(target.parent/'Shadowverse-Atelier-Installer.bat').write_bytes(target.read_bytes())
-if standalone:
-    print(target)
-    raise SystemExit(0)
-packages=list(target.parent.glob('Shadowverse-Atelier*Windows*.zip'))
-canonical=target.parent/'Shadowverse-Atelier-v1.1.1-Windows.zip'
-if canonical.is_file():
-    package=canonical
-elif len(packages)==1:
-    package=packages[0]
-else:
-    raise RuntimeError('Expected one Windows release ZIP')
-names=['影之工坊.exe',package.name,target.name,'Shadowverse-Atelier-Installer.bat']
-(target.parent/'SHA256.txt').write_text('\n'.join(hashlib.sha256((target.parent/n).read_bytes()).hexdigest()+'  '+n for n in names)+'\n','utf8')
-print(target)
+
+def render(version):
+    core = (ROOT / 'install-core.ps1').read_text('utf8')
+    ui = (ROOT / 'install-ui.ps1').read_text('utf8')
+    if core.count(VERSION_TOKEN) != 1:
+        raise ValueError('Expected exactly one installer version placeholder')
+    text = header + core.replace(VERSION_TOKEN, version) + '\n#==ATELIER_UI==\n' + ui
+    return text.replace('\n', '\r\n').encode('utf8')
+
+
+def build(standalone=None, *, check=False):
+    # Use exactly the Cargo version, release layout and checks used by the native builder.
+    checks = runpy.run_path(str(VERIFIER))
+    version, release, package = checks['package_spec']('release')
+    folder = (standalone or release).resolve()
+    protected = {'cloud-test', 'test', '影之工坊数据', '用户数据', '创意工坊测试数据', '备份', 'backup', 'backups'}
+    if protected.intersection(part.casefold() for part in folder.parts):
+        raise ValueError(f'不能输出到测试或用户数据目录 {folder}')
+    if standalone is not None and any(part.casefold().startswith('release-v') for part in folder.parts):
+        raise ValueError('--standalone 请指定分发目录以外的独立文件夹')
+    if standalone is None:
+        if not (release / package).is_file():
+            raise FileNotFoundError(f'缺少 Windows 正式包 {release / package}')
+        checks['verify'](channel='release')
+    payload = render(version)
+    digest = hashlib.sha256(payload).hexdigest()
+    outputs = {name: payload for name in NAMES}
+    outputs['SHA256-Installer.txt'] = ''.join(f'{digest}  {name}\n' for name in NAMES).encode('utf8')
+    if check:
+        built = any((folder / name).exists() for name in outputs)
+        if built:
+            for name, expected in outputs.items():
+                path = folder / name
+                if path.resolve() != path or path.read_bytes() != expected:
+                    raise ValueError(f'安装器文件与当前模板或版本不一致 {path}')
+        print(f'PASS installer v{version} / {package} / {"built" if built else "template only"}')
+        return
+    for name in outputs:
+        if (folder / name).exists():
+            raise FileExistsError(f'已存在，未覆盖 {folder / name}')
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, content in outputs.items():
+        with (folder / name).open('xb') as f:
+            f.write(content)
+    print(folder / NAMES[0])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--standalone', type=Path, metavar='DIR',
+                      help='Build just the downloader in a separate directory without a local ZIP')
+    mode.add_argument('--check', action='store_true', help='Check release, template and any built BATs without writing')
+    args = parser.parse_args()
+    try:
+        build(args.standalone, check=args.check)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        parser.error(str(exc))

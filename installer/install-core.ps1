@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $script:AtelierRepo = 'shenbanshenban9-cmyk/Shadowverse-Atelier'
+$script:AtelierInstallerVersion = '__ATELIER_INSTALLER_VERSION__'
 $script:AtelierExe = '影之工坊.exe'
 Add-Type -AssemblyName System.Net.Http
 Add-Type -AssemblyName System.IO.Compression
@@ -30,7 +31,7 @@ function New-InstallClient {
     $handler.AutomaticDecompression=[Net.DecompressionMethods]::GZip -bor [Net.DecompressionMethods]::Deflate
     $client=[Net.Http.HttpClient]::new($handler)
     $client.Timeout=[TimeSpan]::FromSeconds(25)
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd('Shadowverse-Atelier-Installer/1.2')
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('Shadowverse-Atelier-Installer/'+$script:AtelierInstallerVersion)
     return $client
 }
 function Get-InstallText([string]$Url, $State,[int]$Seconds=20) {
@@ -57,12 +58,24 @@ function Get-InstallUrl([string]$Url, $Options) {
     return $Url
 }
 function Select-InstallAssets($Release) {
+    if ($Release.draft -or $Release.prerelease -or $Release.tag_name -notmatch '^v?\d+\.\d+(\.\d+)?$') { throw '未找到正式版本号。' }
+    $version=Convert-InstallVersion $Release.tag_name
+    $minimum=Convert-InstallVersion $script:AtelierInstallerVersion
+    if ($minimum -and $version -lt $minimum) { throw ('最新正式版 '+$Release.tag_name+' 低于安装器版本，请检查发布状态或切换线路。') }
     $all=@($Release.assets | Where-Object { $_.name -and $_.browser_download_url })
-    $zips=@($all | Where-Object { $_.name -match '(?i)\.zip$' -and $_.name -match '(?i)(Shadowverse[-_ ]?Atelier|影之工坊)' -and $_.name -notmatch '(?i)(android|source|源码|arm64|linux|macos|symbols|debug)' })
-    $windows=@($zips | Where-Object { $_.name -match '(?i)(Windows|Win64|x64|PC)' })
-    if ($windows.Count) { $zips=$windows }
+    if ($version -ge [version]'1.3.0') {
+        $expected='Shadowverse-Atelier-v'+$version.ToString(3)+'-Windows.zip'
+        $zips=@($all | Where-Object { $_.name -ceq $expected })
+    } else {
+        # Earlier tags used several spellings of the Windows archive name.
+        $zips=@($all | Where-Object { $_.name -match '\.zip$' -and $_.name -match '(Shadowverse[-_ ]?Atelier|影之工坊)' -and $_.name -notmatch '(android|source|源码|arm64|linux|macos|symbols|debug|cloud|test|delta|server|测试)' })
+        $windows=@($zips | Where-Object { $_.name -match '(Windows|Win64|x64|PC)' })
+        if ($windows.Count) { $zips=$windows }
+    }
     if ($zips.Count -ne 1) { throw ('无法唯一确定 Windows 安装包。请在 Release 中保留一个 Windows 分发 ZIP；当前候选数：'+$zips.Count) }
     $asset=$zips[0]
+    $downloadPath='/'+$script:AtelierRepo+'/releases/download/'+$Release.tag_name+'/'+$asset.name
+    if ($version -ge [version]'1.3.0' -and ([uri]$asset.browser_download_url).AbsolutePath -cne $downloadPath) { throw '下载路径与正式版附件不一致。' }
     foreach ($entry in $all) {
         $uri=[Uri]$entry.browser_download_url
         $repoPrefix='/'+$script:AtelierRepo+'/releases/'
@@ -215,6 +228,7 @@ function Get-InstallDirectory([string]$Value) {
     $path=[IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($Value.Trim().Trim('"'))).TrimEnd('\')
     $root=[IO.Path]::GetPathRoot($path).TrimEnd('\')
     if ($path -eq $root -or $path -eq '') { throw '请选择独立文件夹，不能直接安装到磁盘根目录。' }
+    if ($path -match '(^|[\\/])(影之工坊数据|用户数据|创意工坊测试数据|备份|backups?|cloud-test)([\\/]|$)') { throw '请勿选择用户数据、备份或云端测试目录。' }
     if ($env:windir -and ($path -eq $env:windir -or $path.StartsWith($env:windir+'\',[StringComparison]::OrdinalIgnoreCase))) { throw '不能安装到 Windows 系统目录。' }
     if ([IO.File]::Exists($path)) { throw '安装目录不能是一个文件。' }
     return $path
@@ -229,7 +243,27 @@ function Assert-InstallPlainPath([string]$Path) {
         if ($parent -eq $current) { break };$current=$parent
     }
 }
-function Expand-InstallArchive([string]$Archive,[string]$Folder,$State) {
+function Assert-InstallManifest([string]$Folder,[version]$Version,$Files,$State) {
+    $manifest='SOURCE-MANIFEST.json'
+    foreach ($name in @($manifest,$script:AtelierExe,'atelier-web.exe','WebView2Loader.dll','legacy-bcn.dll','assets/index.html')) {
+        if (-not $Files.ContainsKey($name)) { throw ('正式包缺少文件：'+$name) }
+    }
+    $info=Get-Content -LiteralPath (Join-Path $Folder $manifest) -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($info.version -cne $Version.ToString(3) -or $info.channel -cne 'release' -or $info.runtime -cne 'Rust + WebView2') { throw '程序清单与 Windows 正式版不匹配。' }
+    $remaining=$Files.Clone()
+    $remaining.Remove($manifest)
+    foreach ($row in $info.files.PSObject.Properties) {
+        Test-InstallCancel $State
+        $name=$row.Name.Replace('\','/')
+        if (-not $remaining.ContainsKey($name)) { throw ('清单文件缺失或重复：'+$name) }
+        if ($row.Value -notmatch '^[0-9a-f]{64}$' -or (Get-InstallFileHash (Join-Path $Folder $name)) -ne $row.Value) { throw ('程序文件校验失败：'+$name) }
+        $remaining.Remove($name)
+    }
+    if ($remaining.Count) { throw '安装包包含清单以外的文件。' }
+}
+function Expand-InstallArchive([string]$Archive,[string]$Folder,$State,[string]$Tag) {
+    $version=Convert-InstallVersion $Tag
+    $modern=$version -ge [version]'1.3.0'
     $zip=[IO.Compression.ZipFile]::OpenRead($Archive)
     try {
         $entries=@($zip.Entries)
@@ -238,16 +272,21 @@ function Expand-InstallArchive([string]$Archive,[string]$Folder,$State) {
         if ($executables.Count -ne 1) { throw '安装包必须包含唯一的影之工坊.exe。请确认下载的是 Windows 分发包。' }
         $entryPath=$executables[0].FullName.Replace('\','/')
         $prefix=$entryPath.Substring(0,$entryPath.Length-$script:AtelierExe.Length)
+        if ($modern -and $prefix) { throw '正式版主程序应位于压缩包根目录。' }
         $seen=@{};[long]$total=0;$count=0
         foreach ($entry in $entries) {
             Test-InstallCancel $State
             $name=$entry.FullName.Replace('\','/')
-            if ($name -match '(^/|:|(^|/)\.\.(/|$))' -or (([long]$entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) { throw ('ZIP 包含不安全的路径：'+$name) }
+            if ($name -match '(^/|:|//|[. ](/|$))' -or (([long]$entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) { throw ('ZIP 包含不安全的路径：'+$name) }
             if (-not $name.StartsWith($prefix,[StringComparison]::Ordinal)) { continue }
             $relative=$name.Substring($prefix.Length)
             if (-not $entry.Name -or -not $relative) { continue }
             $parts=$relative.Split('/')
-            if ($parts[0] -in @('影之工坊数据','用户数据','备份','logs','cache') -or $entry.Name -in @('settings.json','server-mode.json','.atelier-install.json')) { continue }
+            if ($relative -match '(^|/)(影之工坊数据|用户数据|创意工坊测试数据|备份|backups?|logs|cache|workshop_local|cloud-test)(/|$)' -or $entry.Name -in @('settings.json','server-mode.json','.atelier-install.json')) {
+                if ($modern) { throw ('正式包包含数据或测试文件：'+$relative) }
+                continue
+            }
+            if ($modern -and $relative -notin @($script:AtelierExe,'atelier-web.exe','legacy-bcn.dll','WebView2Loader.dll','SOURCE-MANIFEST.json') -and $relative -notmatch '^(assets|编码器许可证)/') { throw ('正式包包含未知文件：'+$relative) }
             if ($seen.ContainsKey($relative)) { throw ('ZIP 包含重复文件：'+$relative) };$seen[$relative]=$true
             $total+=$entry.Length
             if ($entry.Length -gt 1GB -or $total -gt 3GB) { throw '安装包解压大小异常。' }
@@ -259,6 +298,7 @@ function Expand-InstallArchive([string]$Archive,[string]$Folder,$State) {
         $exe=Join-Path $Folder $script:AtelierExe
         $stream=[IO.File]::OpenRead($exe)
         try { if ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { throw '安装包中的 EXE 格式无效。' } } finally { $stream.Dispose() }
+        if ($modern) { Assert-InstallManifest $Folder $version $seen $State }
         return $count
     } finally { $zip.Dispose() }
 }
@@ -312,6 +352,24 @@ function Convert-InstallVersion([string]$Text) {
     $version=[version]$match.Value
     return [version]::new($version.Major,$version.Minor,[Math]::Max(0,$version.Build),[Math]::Max(0,$version.Revision))
 }
+function Get-InstalledVersion([string]$Directory) {
+    $exe=Join-Path $Directory $script:AtelierExe
+    if (-not [IO.File]::Exists($exe)) { return $null }
+    Assert-InstallPlainPath $exe
+    $version=Convert-InstallVersion ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion)
+    # The native launcher may not carry a Windows ProductVersion resource.
+    foreach ($name in @('SOURCE-MANIFEST.json','.atelier-install.json')) {
+        $path=Join-Path $Directory $name
+        if (-not [IO.File]::Exists($path)) { continue }
+        Assert-InstallPlainPath $path
+        try { $info=Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json }
+        catch { throw ('无法读取安装版本信息，请检查 '+$path) }
+        if ($info.channel -and $info.channel -ne 'release') { throw '所选目录为测试版本，请将正式版安装到其他目录。' }
+        $recorded=Convert-InstallVersion $info.version
+        if ($recorded -and (-not $version -or $recorded -gt $version)) { $version=$recorded }
+    }
+    return $version
+}
 function Invoke-AtelierInstall($Options,$State) {
     $scratch=$null;$mutex=$null;$ownsMutex=$false
     try {
@@ -328,13 +386,9 @@ function Invoke-AtelierInstall($Options,$State) {
             $State.Result=@{Success=$true;Checked=$true;Tag=$release.Tag;Asset=$release.Asset.name};return
         }
         Write-InstallStatus $State 5 ('最新正式版：'+$release.Tag+' · '+$release.Asset.name)
-        $localVersion=$null
-        $current=Join-Path $destination $script:AtelierExe
-        if ([IO.File]::Exists($current)) {
-            $installed=[Diagnostics.FileVersionInfo]::GetVersionInfo($current).ProductVersion
-            $remoteVersion=Convert-InstallVersion $release.Tag;$localVersion=Convert-InstallVersion ([string]$installed)
-            if ($remoteVersion -and $localVersion -and $remoteVersion -lt $localVersion) { throw ('GitHub 最新正式版 '+$release.Tag+' 旧于已安装的 '+$installed+'，已阻止降级。请等待作者发布新版或选择新的安装目录。') }
-        }
+        $localVersion=Get-InstalledVersion $destination
+        $remoteVersion=Convert-InstallVersion $release.Tag
+        if ($remoteVersion -and $localVersion -and $remoteVersion -lt $localVersion) { throw ('GitHub 最新正式版 '+$release.Tag+' 旧于已安装的 '+$localVersion+'，已阻止降级。请等待作者发布新版或选择新的安装目录。') }
         Test-InstallCancel $State
         $scratch=Join-Path ([IO.Path]::GetTempPath()) ('AtelierSetup-'+[Guid]::NewGuid().ToString('N'));$null=[IO.Directory]::CreateDirectory($scratch)
         $archive=Join-Path $scratch 'package.zip';$payload=Join-Path $scratch 'payload';$rollback=Join-Path $scratch 'rollback'
@@ -351,7 +405,7 @@ function Invoke-AtelierInstall($Options,$State) {
             $hash=Save-VerifiedInstallPackage $release $Options $archive $State $expected
         }
         Write-InstallStatus $State 66 '下载完成，正在校验与解压…'
-        $null=[IO.Directory]::CreateDirectory($payload);$count=Expand-InstallArchive $archive $payload $State
+        $null=[IO.Directory]::CreateDirectory($payload);$count=Expand-InstallArchive $archive $payload $State $release.Tag
         $record=@{repository=$script:AtelierRepo;version=$release.Tag;asset=$release.Asset.name;sha256=$hash;installedAt=[DateTimeOffset]::Now.ToString('o')}
         [IO.File]::WriteAllText((Join-Path $payload '.atelier-install.json'),($record|ConvertTo-Json),[Text.Encoding]::UTF8)
         Write-InstallStatus $State 80 ('正在安装到 '+$destination+'，保留用户数据与备份…')

@@ -54,10 +54,24 @@ struct Import<'a> {
     cross: bool,
 }
 impl Import<'_> {
+    fn sync_foils(&mut self) -> Result<()> {
+        let cards: BTreeSet<i64> = self
+            .written
+            .iter()
+            .filter(|(name, _)| name.starts_with(TEXTURES) || name.starts_with(MATERIALS))
+            .filter_map(|(_, owner)| owner.parse().ok())
+            .collect();
+        for card in self.ctx.cards.iter().filter(|c| cards.contains(&c.id)) {
+            crate::foil::sync_card_faces(self.ctx, &mut self.tx, card)?;
+        }
+        Ok(())
+    }
     fn record_homes(&mut self) -> Result<()> {
         for (name, owner) in &self.written {
             if let Some(n) = id(owner, "主界面-").filter(|&n| *name == home::resource(n)) {
-                home::recovery::stage(self.ctx, &mut self.tx, n, None)?;
+                home::recovery::stage_with_previews(self.ctx, &mut self.tx, n, None, |key| {
+                    self.written.contains_key(key)
+                })?;
             }
         }
         Ok(())
@@ -68,6 +82,38 @@ impl Import<'_> {
         }
         self.written.insert(name.to_owned(), owner.to_owned());
         put_asset(self.ctx, &mut self.tx, owner, name, bytes)
+    }
+    // One master snapshot per batch. Retain each card's own backup and journal
+    // entry even when several of them share a label. Apply in manifest order.
+    fn flush_titles(&mut self, titles: &mut Vec<(i64, String)>) -> Result<()> {
+        let Some((last, _)) = titles.last() else {
+            return Ok(());
+        };
+        let path = self.ctx.master_path()?;
+        let current = self.tx.current(path)?;
+        let changed = rename::rename_cards(&current, titles)?;
+        let first_write = !self.tx.contains(path);
+        let source = original_path(self.ctx, MASTER)?;
+        let file = path.file_name().context("无效主表路径")?;
+        for (id, _) in titles.iter() {
+            let owner = id.to_string();
+            if self.owners.insert(owner.clone()) {
+                self.tx.add_backup(
+                    self.ctx.settings.path.join(owner).join(file),
+                    source.clone(),
+                );
+            }
+        }
+        self.written.insert(MASTER.to_owned(), last.to_string());
+        self.tx.put(path.to_owned(), changed)?;
+        if first_write {
+            ensure!(
+                self.tx.original(path)? == current,
+                "游戏主数据已变化，请重新读取目录"
+            );
+        }
+        titles.clear();
+        Ok(())
     }
     fn plain_zip(&mut self, zip: &mut Archive, selected: &BTreeSet<String>) -> Result<()> {
         let mut entries = BTreeMap::new();
@@ -179,6 +225,16 @@ impl Import<'_> {
         );
         let old = fs::read(original_path(ctx, name)?)?;
         let changed = item.base.as_deref() != Some(digest(&old).as_str());
+        if id(&item.owner, "主界面-").is_some_and(|n| home::previews::names(n).contains(name)) {
+            ensure!(item.kind == "resource", "主界面预览图格式无效");
+            if changed || self.cross {
+                let image = item.image.as_deref().context("主界面预览图版本不符")?;
+                let rgba = atelier_tex::read_png(&entry(zip, image)?)?;
+                return crate::texture_io::encode_home_preview(ctx, name, &old, &rgba, None);
+            }
+            texture(ctx, name, &unpack(ctx, name, &raw)?, false)?.rgba()?;
+            return Ok(raw);
+        }
         if (changed || self.cross) && name.starts_with("Scenes/BGb") {
             if let Some(r) = recipe {
                 let stage = id(&item.owner, "战场-").context("场地编号无效")?;
@@ -258,6 +314,7 @@ impl Import<'_> {
                 ensure!(recipes.insert(owner.clone(), r).is_none(), "重复的场地配置");
             }
         }
+        let mut titles = Vec::new();
         for (i, item) in items.iter().enumerate() {
             let owner = &item.owner;
             let name = &item.name;
@@ -268,6 +325,15 @@ impl Import<'_> {
             let raw = entry(zip, &i.to_string())?;
             let path = &asset(ctx, name)?.path;
             let data = if name == MASTER {
+                if item.kind == "card-name" {
+                    // allowed() above checks the canonical card id and ownership.
+                    let id = owner.parse::<i64>().context("无效卡牌编号")?;
+                    let title: String = serde_json::from_slice(&raw).context("卡名无效")?;
+                    ensure!(title.chars().count() <= 60, "卡名过长");
+                    titles.push((id, title));
+                    continue;
+                }
+                self.flush_titles(&mut titles)?;
                 patch(
                     ctx,
                     &self.tx.current(path)?,
@@ -287,6 +353,7 @@ impl Import<'_> {
                 pck::replace_media(&self.tx.current(path)?, &BTreeMap::from([(key, raw)]))?
             } else if item.kind == "home-bundle" {
                 let n = id(owner, "主界面-").context("无效主界面配置")?;
+                ensure!(*name == home::resource(n), "主界面画面与编号不符");
                 home::validate_home_bundle(ctx, n, &raw)?;
                 crypt(ctx, name, &raw)?
             } else {
@@ -294,12 +361,20 @@ impl Import<'_> {
             };
             self.put(owner, name, data)?;
         }
+        self.flush_titles(&mut titles)?;
         for (owner, r) in recipes {
             let stage = id(&owner, "战场-").context("无效场地")?;
             ensure!(
                 self.written.contains_key(&stages::scenes(stage)[0]),
                 "背景配置缺少对应场景"
             );
+            // Older archives contain only a skybox and its crop recipe.
+            if !self
+                .written
+                .contains_key(&format!("{}{stage}", stages::COVER))
+            {
+                stages::preview::prepare(ctx, &mut self.tx, stage, &r)?;
+            }
             stages::stage_recipe(ctx, &mut self.tx, stage, r)?;
         }
         Ok(())
@@ -308,6 +383,16 @@ impl Import<'_> {
 /// Import exactly one locally paused owner. The game may have updated or the
 /// same resource may now belong to another active mod. Do not overwrite it.
 pub(super) fn resume(ctx: &mut AtelierContext, path: &Path, owner: &str) -> Result<usize> {
+    resume_inner(ctx, path, owner, None)
+}
+// A switch stages the old card's removal and the chosen version together.
+// Nothing is written to the game until every incoming item passes validation.
+pub(super) fn resume_inner(
+    ctx: &mut AtelierContext,
+    path: &Path,
+    owner: &str,
+    version: Option<&Value>,
+) -> Result<usize> {
     let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
     let mut zip = ZipArchive::new(fs::File::open(path)?)?;
     let items: Vec<Item> = serde_json::from_slice(&entry(&mut zip, "manifest")?)?;
@@ -316,12 +401,44 @@ pub(super) fn resume(ctx: &mut AtelierContext, path: &Path, owner: &str) -> Resu
         "停用记录与模组不符"
     );
     let names = allowed(ctx, owner)?;
+    let mut tx = Transaction::new(scratch.path());
+    let mut edited = BTreeSet::new();
+    if version.is_some() {
+        for row in owner_records(ctx, [owner.to_owned()], None, false)? {
+            let target = &asset(ctx, &row.name)?.path;
+            let original = fs::read(&row.backup)?;
+            let current = tx.current(target)?;
+            if original == current {
+                continue;
+            }
+            if row.name == MASTER {
+                let mut data = current.clone();
+                for entry in master_edits::differences(ctx, owner, &original, &current)? {
+                    let kind = serde_json::to_value(entry.kind)?;
+                    data = patch(
+                        ctx,
+                        &data,
+                        owner,
+                        kind.as_str().context("主表项目无效")?,
+                        entry.group,
+                        &entry.before,
+                    )?;
+                }
+                if data != current {
+                    edited.insert(owner.to_owned());
+                    tx.put(target.clone(), data)?;
+                }
+            } else {
+                tx.put(target.clone(), original)?;
+            }
+        }
+    }
     for item in &items {
         ensure!(names.contains(&item.name), "无效的停用资源");
         if item.kind == "recipe" || item.name == MASTER {
             continue;
         }
-        let bytes = fs::read(&asset(ctx, &item.name)?.path)?;
+        let bytes = tx.current(&asset(ctx, &item.name)?.path)?;
         let base = if item.kind == "voice" {
             let (bank, media) = item.media.context("语音槽位无效")?;
             digest(
@@ -348,8 +465,8 @@ pub(super) fn resume(ctx: &mut AtelierContext, path: &Path, owner: &str) -> Resu
     }
     let mut batch = Import {
         ctx,
-        tx: Transaction::new(scratch.path()),
-        owners: BTreeSet::new(),
+        tx,
+        owners: edited,
         written: BTreeMap::new(),
         cross: false,
     };
@@ -358,28 +475,28 @@ pub(super) fn resume(ctx: &mut AtelierContext, path: &Path, owner: &str) -> Resu
         &BTreeSet::from([owner.to_owned()]),
         &mut |_, _| {},
     )?;
+    batch.sync_foils()?;
     batch.record_homes()?;
     let Import { mut tx, owners, .. } = batch;
+    if let Some(snapshot) = version {
+        workshop_install::restore_snapshot(ctx, &mut tx, owner, &snapshot["installed"])?;
+        library::capture_before(ctx, &mut tx, owner, true)?;
+    }
     commit(ctx, &mut tx, owners, &mut |_, _| {})
 }
-pub(super) fn read(
-    ctx: &mut AtelierContext,
-    mut scope: PackScope,
-    single: Option<i64>,
-    path: &Path,
-    cross: bool,
-    progress: &mut Progress<'_>,
-) -> Result<usize> {
-    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
+fn open_archive(path: &Path, scratch: &Path) -> Result<Archive> {
     let mut file = fs::File::open(path)?;
     let mut magic = [0u8; 2];
     file.read_exact(&mut magic)?;
     if &magic != b"PK" {
-        let archive = scratch.path().join("payload");
+        let archive = scratch.join("payload");
         pack_crypto::decrypt_pack_file(path, &archive)?;
         file = fs::File::open(archive)?;
     }
-    let mut zip = ZipArchive::new(file)?;
+    Ok(ZipArchive::new(file)?)
+}
+
+fn import_scope(mut scope: PackScope) -> PackScope {
     if !scope.homes && !scope.cards && !scope.stages {
         scope = PackScope {
             cards: true,
@@ -387,21 +504,164 @@ pub(super) fn read(
             stages: true,
         };
     }
-    let selected = selected(ctx, scope, single)?;
+    scope
+}
+
+/// Local file import bypasses the web selector. Inspect exactly the selected
+/// owners before showing the native confirmation, including old dat ZIPs.
+pub fn conflicts(
+    ctx: &AtelierContext,
+    path: &Path,
+    scope: PackScope,
+    single: Option<i64>,
+) -> Result<Vec<String>> {
+    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
+    let mut zip = open_archive(path, scratch.path())?;
+    let mut conflicts = Vec::new();
+    let leaders = "atelier-leaders-v1.json";
+    if zip.len() == 1 && zip.index_for_name(leaders).is_some() {
+        let rows: BTreeMap<u32, Value> = serde_json::from_slice(&entry(&mut zip, leaders)?)?;
+        for id in rows.keys() {
+            if crate::leaders::installed(ctx, *id)?.is_some() {
+                conflicts.push(format!("主战者 {id} · 立绘、表情与语音"));
+            }
+        }
+        return Ok(conflicts);
+    }
+    let chosen = selected(ctx, import_scope(scope), single)?;
+    let mut incoming = BTreeMap::<String, BTreeSet<&str>>::new();
+    if zip.index_for_name("manifest").is_some() {
+        let rows: Vec<Item> = serde_json::from_slice(&entry(&mut zip, "manifest")?)?;
+        for row in rows {
+            if !chosen.contains(&row.owner) {
+                continue;
+            }
+            let tag = match row.kind.as_str() {
+                "card-name" => "卡名",
+                "summon-name" => "召唤物",
+                "field" => "战场取景",
+                "home-text" => "台词",
+                _ => resource_tag(ctx, &row.owner, &row.name),
+            };
+            incoming.entry(row.owner).or_default().insert(tag);
+        }
+    } else {
+        let files: BTreeSet<_> = zip
+            .file_names()
+            .filter_map(|n| n.rsplit(['/', '\\']).next())
+            .collect();
+        for owner in &chosen {
+            if !ctx
+                .backup_roots()
+                .iter()
+                .any(|root| root.join(owner).is_dir())
+            {
+                continue;
+            }
+            for name in allowed(ctx, owner)? {
+                if ctx
+                    .assets
+                    .get(&name)
+                    .and_then(|a| a.path.file_name()?.to_str())
+                    .is_some_and(|n| files.contains(n))
+                {
+                    incoming
+                        .entry(owner.clone())
+                        .or_default()
+                        .insert(resource_tag(ctx, owner, &name));
+                }
+            }
+        }
+    }
+    // Only owners in the selected payload can collide. An unrelated broken
+    // voice pack must not stop a card-only import during conflict detection.
+    let local = installed_records(
+        ctx,
+        owner_records(ctx, incoming.keys().cloned(), None, false)?,
+    )?;
+    for (owner, tags) in incoming {
+        let Some((_, current)) = local.get(&owner) else {
+            continue;
+        };
+        let overlap = tags.intersection(current).copied().collect::<Vec<_>>();
+        if overlap.is_empty() {
+            continue;
+        }
+        let title = owner
+            .parse::<i64>()
+            .ok()
+            .and_then(|id| ctx.cards.iter().find(|c| c.id == id))
+            .map(|c| format!("{} ({owner})", c.name))
+            .unwrap_or(owner);
+        conflicts.push(format!("{title} · {}", overlap.join("、")));
+    }
+    Ok(conflicts)
+}
+
+pub(super) fn read(
+    ctx: &mut AtelierContext,
+    scope: PackScope,
+    single: Option<i64>,
+    path: &Path,
+    cross: bool,
+    progress: &mut Progress<'_>,
+) -> Result<usize> {
+    let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
+    let mut zip = open_archive(path, scratch.path())?;
+    let selected = selected(ctx, import_scope(scope), single)?;
+    read_selected(
+        ctx,
+        &mut zip,
+        scratch.path(),
+        &selected,
+        cross,
+        None,
+        progress,
+    )
+}
+
+// The workshop already selected exact backup owners. Do not expand a selection
+// through the catalogue (two cards can share the same display name).
+pub(super) fn read_selected(
+    ctx: &mut AtelierContext,
+    zip: &mut Archive,
+    scratch: &Path,
+    selected: &BTreeSet<String>,
+    cross: bool,
+    workshop: Option<&[Value]>,
+    progress: &mut Progress<'_>,
+) -> Result<usize> {
     let mut batch = Import {
         ctx,
-        tx: Transaction::new(scratch.path()),
+        tx: Transaction::new(scratch),
         owners: BTreeSet::new(),
         written: BTreeMap::new(),
         cross,
     };
     if zip.index_for_name("manifest").is_some() {
-        batch.manifest(&mut zip, &selected, progress)?;
+        batch.manifest(zip, selected, progress)?;
     } else {
-        batch.plain_zip(&mut zip, &selected)?;
+        batch.plain_zip(zip, selected)?;
     }
     batch.sync_layers()?;
+    batch.sync_foils()?;
     batch.record_homes()?;
-    let Import { mut tx, owners, .. } = batch;
-    commit(ctx, &mut tx, owners, progress)
+    let Import {
+        mut tx,
+        owners,
+        written,
+        ..
+    } = batch;
+    if let Some(rows) = workshop {
+        workshop_install::stage(ctx, &mut tx, rows, selected)?;
+    }
+    let touched: BTreeSet<_> = written.values().chain(owners.iter()).collect();
+    let mut history = 0;
+    for owner in touched {
+        if library::capture_before(ctx, &mut tx, owner, false)? {
+            history += 1;
+        }
+    }
+    let tracked = tx.contains(&workshop_install::path(ctx));
+    Ok(commit(ctx, &mut tx, owners, progress)?.saturating_sub(usize::from(tracked) + history))
 }

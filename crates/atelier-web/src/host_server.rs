@@ -10,7 +10,7 @@ use tiny_http::{Header, Method, Response, StatusCode};
 pub const BRIDGE: &str = r#"
 (() => {
   const api = new Proxy({}, {get: (_, method) => (...args) =>
-    fetch(new URL('bridge', location.href), {
+    fetch(new URL(method === 'workshop' ? 'workshop' : 'bridge', location.href), {
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({method,args})
@@ -32,6 +32,7 @@ pub struct Server {
     token: String,
     startup_error: Option<String>,
     tools: ExternalTools,
+    downloads: crate::workshop::Downloads,
     updates: Mutex<backend::updates::Updates>,
     link: Mutex<Option<crate::host_link::Session>>,
 }
@@ -61,6 +62,38 @@ fn unescape(input: &str) -> Result<String> {
     Ok(String::from_utf8(out)?)
 }
 
+// A customized Windows ephemeral port range can include ports that WebView2
+// refuses to navigate to, even for loopback origins.
+fn ui_port_allowed(port: u16) -> bool {
+    !matches!(
+        port,
+        0..=1023 | 2049 | 3659 | 4045 | 5060 | 5061 | 6000 | 6566 | 6665..=6669 | 6697 | 10080
+    )
+}
+
+fn bind_ui() -> Result<tiny_http::Server> {
+    let mut skipped = Vec::new();
+    for _ in 0..16 {
+        let socket = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+        if ui_port_allowed(socket.local_addr()?.port()) {
+            return tiny_http::Server::from_listener(socket, None).map_err(|e| anyhow!("{e}"));
+        }
+        // Keep skipped ports occupied until the next allocation has succeeded.
+        skipped.push(socket);
+    }
+    bail!("无法为工坊窗口分配可用的本地端口，请重试")
+}
+
+#[test]
+fn ui_avoids_blocked_ephemeral_ports() {
+    for port in [2049, 6000, 6665, 6669, 6697, 10080] {
+        assert!(!ui_port_allowed(port));
+    }
+    for port in [6664, 6670, 8122, 14353, 49152, 65535] {
+        assert!(ui_port_allowed(port));
+    }
+}
+
 impl Server {
     pub fn open(assets: PathBuf, data: PathBuf) -> Result<Self> {
         fs::create_dir_all(&data)?;
@@ -75,7 +108,7 @@ impl Server {
         if context.persistent.is_some() {
             backend::catalog::order_links(&mut context)?;
         }
-        let http = tiny_http::Server::http(("127.0.0.1", 0)).map_err(|e| anyhow!("{e}"))?;
+        let http = bind_ui()?;
         let mut token = [0; 24];
         getrandom::fill(&mut token).map_err(|e| anyhow!("{e}"))?;
         let tools = ExternalTools {
@@ -89,6 +122,7 @@ impl Server {
             token: hex::encode(token),
             startup_error,
             tools,
+            downloads: Default::default(),
             updates,
             link: Mutex::new(None),
         })
@@ -108,8 +142,11 @@ impl Server {
     }
     pub fn serve(self: &std::sync::Arc<Self>) {
         let update_path = format!("/{}/pc-update", self.token);
+        let workshop_path = format!("/{}/workshop", self.token);
         for incoming in self.http.incoming_requests() {
-            if incoming.url() == update_path && incoming.method() == &Method::Post {
+            if (incoming.url() == update_path || incoming.url() == workshop_path)
+                && incoming.method() == &Method::Post
+            {
                 let server = self.clone();
                 std::thread::spawn(move || server.reply(incoming));
             } else {
@@ -168,14 +205,31 @@ impl Server {
                     .any(|h| h.field.equiv("Origin") && h.value.as_str() == self.origin()),
                 "请求来源错误"
             );
+            let limit = if endpoint == "workshop" {
+                2 << 20
+            } else {
+                100_000_000
+            };
             ensure!(
-                http.body_length().is_none_or(|size| size <= 100_000_000),
+                http.body_length().is_none_or(|size| size <= limit),
                 "单批文件过大"
             );
             let mut bytes = vec![];
-            http.as_reader().take(100_000_001).read_to_end(&mut bytes)?;
-            ensure!(bytes.len() <= 100_000_000, "单批文件过大");
+            http.as_reader()
+                .take((limit + 1) as u64)
+                .read_to_end(&mut bytes)?;
+            ensure!(bytes.len() <= limit, "单批文件过大");
             let body: Value = serde_json::from_slice(&bytes)?;
+            if endpoint == "workshop" {
+                ensure!(body["method"] == "workshop", "无效卡牌创意工坊请求");
+                let reply = crate::workshop::request(
+                    &self.context,
+                    &self.tools,
+                    &self.downloads,
+                    &body["args"],
+                )?;
+                return Ok(("application/json", serde_json::to_vec(&reply)?));
+            }
             if endpoint == "workshop-appearance" {
                 ensure!(bytes.len() <= 12 * 1024 * 1024, "壁纸过大");
                 let motion_only = body.as_object().is_some_and(|obj| obj.len() == 1)
@@ -316,7 +370,10 @@ impl Server {
                 .and_then(|i| ctx.cards.get(i as usize))
                 .map(|c| c.id);
             let call = json!({"op":endpoint,"params":body,"server":ctx.server,"backup":ctx.settings.path,"id":i});
-            let mime = if endpoint == "card-rename" || endpoint == "master-replay" {
+            let mime = if matches!(
+                endpoint.as_str(),
+                "card-rename" | "master-replay" | "mod-library"
+            ) {
                 "application/json"
             } else {
                 "text/plain;charset=utf-8"
@@ -371,10 +428,20 @@ impl Server {
             }
         }
         if endpoint.is_empty() {
+            // A partial game download may contain the catalog but no home animation.
+            // Check the same path (including backups) as hero-asset before starting Spine.
+            let hero_available = {
+                let ctx = self.context.lock().unwrap_or_else(|e| e.into_inner());
+                atelier_core::texture_io::original_path(&ctx, "Prefabs/LeaderSkin/class_1223")
+                    .is_ok_and(|path| path.is_file())
+            };
             let updates = self.updates.lock().unwrap_or_else(|e| e.into_inner());
             let tint = updates.active["tint"].as_str().unwrap_or("#e8edf6");
-            let page = fs::read_to_string(self.assets.join("index.html"))?
+            let mut page = fs::read_to_string(self.assets.join("index.html"))?
                 .replace("--editor-tint:#e8edf6", &format!("--editor-tint:{tint}"));
+            if !hero_available {
+                page = page.replacen("<html ", "<html data-hero-missing ", 1);
+            }
             return Ok(("text/html;charset=utf-8", page.into_bytes()));
         }
         {
@@ -387,7 +454,13 @@ impl Server {
             "leaders.js",
             "mods.js",
             "mods.css",
+            "workshop.js",
+            "workshop.css",
+            "motion.js",
+            "motion.css",
             "background.js",
+            "stage-preview.js",
+            "stage-preview.css",
             "home_background.js",
             "foil.js",
             "foil-studio.js",
@@ -485,7 +558,8 @@ impl Server {
                     "application/json",
                     serde_json::to_vec(&json!({
                         "connected":ctx.persistent.is_some(),"error":self.startup_error,
-                        "masterRecovery":ctx.master_recovery
+                        "masterRecovery":ctx.master_recovery,
+                        "changedMods":atelier_core::resource_watch::changed(&ctx)
                     }))?,
                 ))
             }
@@ -540,10 +614,22 @@ impl Server {
                     backend::catalog::catalog_with_labels(&ctx, &labels)?,
                 ));
             }
+            "workshop-faith" => {
+                let i = request["i"].as_u64().context("卡牌编号无效")? as usize;
+                let art = request["art"].as_str().context("信仰图标编号无效")?;
+                let asset =
+                    crate::workshop::faith_asset(&ctx, i, art).context("缺少关联信仰图标")?;
+                let pic = if request["original"] == true {
+                    atelier_core::texture_io::original_rgba(&ctx, &asset)?
+                } else {
+                    atelier_core::texture_io::current_rgba(&ctx, &asset)?
+                };
+                return Ok(("image/png", atelier_tex::write_png(&pic)?));
+            }
             "current" | "image" => {
                 let i = request["i"].as_u64().context("卡牌编号无效")? as usize;
                 let card = ctx.cards.get(i).context("卡牌编号无效")?;
-                let slots = atelier_core::cards::slot_index(&ctx, card)?;
+                let slots = atelier_core::cards::visual_slots(&ctx, card)?;
                 let slot = slots
                     .get(request["s"].as_u64().context("卡面编号无效")? as usize)
                     .context("卡面编号无效")?;
@@ -579,6 +665,8 @@ impl Server {
                 | "leader-picture"
                 | "foil-texture"
                 | "mod-disabled"
+                | "mod-version-cover"
+                | "mod-inbox"
                 | "mod-stage"
                 | "mod-home"
         ) {
@@ -694,6 +782,47 @@ impl Server {
                 } else {
                     single
                 };
+                if action == "import" {
+                    let chosen = |name: &str| {
+                        args.get(1)
+                            .and_then(Value::as_array)
+                            .is_some_and(|v| v.iter().any(|entry| entry == name))
+                    };
+                    let scope = atelier_core::packs::PackScope {
+                        cards: chosen("cards"),
+                        stages: chosen("stages"),
+                        homes: chosen("homes"),
+                    };
+                    let conflicts = atelier_core::packs::import_conflicts(
+                        ctx,
+                        path.as_deref().context("缺少配置包")?,
+                        scope,
+                        single.as_i64(),
+                    )?;
+                    for (n, page) in conflicts.chunks(12).enumerate() {
+                        let summary = format!(
+                            "以下项目会覆盖本地修改（第 {} / {} 页）\n\n{}\n\n{}",
+                            n + 1,
+                            conflicts.len().div_ceil(12),
+                            page.join("\n"),
+                            if (n + 1) * 12 >= conflicts.len() {
+                                "确认继续导入？"
+                            } else {
+                                "确定查看下一页，取消退出导入。"
+                            }
+                        );
+                        if rfd::MessageDialog::new()
+                            .set_title("影之工坊 · 导入冲突")
+                            .set_description(summary)
+                            .set_level(rfd::MessageLevel::Warning)
+                            .set_buttons(rfd::MessageButtons::OkCancel)
+                            .show()
+                            != rfd::MessageDialogResult::Ok
+                        {
+                            return Ok(json!({"cancelled":true}));
+                        }
+                    }
+                }
                 let call = json!({"op":"mod-transfer","params":{"action":action,"groups":args.get(1),
                     "single":single,"path":path},"server":ctx.server,"backup":ctx.settings.path});
                 let message: Value = serde_json::from_slice(&backend::commit::commit(ctx, &call)?)?;

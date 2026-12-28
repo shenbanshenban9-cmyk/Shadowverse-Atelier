@@ -107,7 +107,7 @@ pub fn resource_fields(master: &MasterMemory<'_>) -> Result<BTreeMap<i64, Coordi
         .collect()
 }
 fn resolve(
-    master: &MasterMemory<'_>,
+    cards: &[CardMaster],
     target: Target,
     rows: &[Row],
     edit: bool,
@@ -123,7 +123,6 @@ fn resolve(
             Ok((rid, linked))
         }
         Target::Card(cid) => {
-            let cards = CardMaster::read(master)?;
             let card = cards
                 .iter()
                 .find(|c| c.id == cid)
@@ -149,24 +148,41 @@ fn resolve(
         }
     }
 }
+/// Read multiple targets from one resource scan. Preserve file order and validate
+/// only linked rows up to the first matching ID, just like a single lookup.
+pub struct FieldReader(Vec<Row>);
+impl FieldReader {
+    pub fn read(master: &MasterMemory<'_>) -> Result<Self> {
+        Ok(Self(scan(&master.raw(Resource::TABLE)?)?))
+    }
+
+    pub fn get(&self, cards: &[CardMaster], target: Target) -> Result<Coordinates> {
+        let (rid, linked) = resolve(cards, target, &self.0, false)?;
+        for row in self.0.iter().filter(|r| linked.contains(&r.id)) {
+            let values = row.coordinates()?;
+            if row.id == rid {
+                return Ok(values);
+            }
+        }
+        Err(MISSING)
+    }
+}
+fn target_cards(master: &MasterMemory<'_>, target: Target) -> Result<Vec<CardMaster>> {
+    match target {
+        Target::Card(_) => CardMaster::read(master),
+        Target::Resource(_) => Ok(Vec::new()),
+    }
+}
 pub fn fields(data: &[u8], target: Target) -> Result<Coordinates> {
     let master = MasterMemory::parse(data)?;
-    let rows = scan(&master.raw(Resource::TABLE)?)?;
-    let (rid, linked) = resolve(&master, target, &rows, false)?;
-    for row in rows.iter().filter(|r| linked.contains(&r.id)) {
-        let values = row.coordinates()?;
-        if row.id == rid {
-            return Ok(values);
-        }
-    }
-    Err(MISSING)
+    FieldReader::read(&master)?.get(&target_cards(&master, target)?, target)
 }
 
 pub fn patch_fields(data: &[u8], target: Target, edit: &FieldEdit<'_>) -> Result<Vec<u8>> {
     let master = MasterMemory::parse(data)?;
     let mut raw = master.raw(Resource::TABLE)?;
     let rows = scan(&raw)?;
-    let (rid, linked) = resolve(&master, target, &rows, true)?;
+    let (rid, linked) = resolve(&target_cards(&master, target)?, target, &rows, true)?;
     let current = rows
         .iter()
         .find(|r| r.id == rid)
@@ -204,6 +220,30 @@ mod tests {
     const CARD: Target = Target::Card(10734120);
     const TOKEN: Target = Target::Card(86534930);
     const CREST: Target = Target::Card(99000001);
+    #[test]
+    fn repeated_reads_preserve_row_order_and_skip_unrelated_invalid_rows() {
+        let master = MasterMemory::parse(MASTER).unwrap();
+        let cards = CardMaster::read(&master).unwrap();
+        let mut reader = FieldReader::read(&master).unwrap();
+        let original = fields(MASTER, CARD).unwrap();
+        let mut extra = scan(&master.raw(Resource::TABLE).unwrap())
+            .unwrap()
+            .remove(0);
+        extra.valid = false;
+        reader.0.push(extra);
+        assert_eq!(reader.get(&cards, CARD).unwrap(), original);
+        assert_eq!(
+            reader.get(&cards, Target::Resource(107341200)).unwrap(),
+            original
+        );
+        reader.0.rotate_right(1);
+        assert!(reader.get(&cards, CARD).is_err());
+        assert_eq!(
+            reader.get(&cards, CREST).unwrap(),
+            fields(MASTER, CREST).unwrap()
+        );
+    }
+
     #[test]
     fn shared_art_and_partial_state() {
         let before = fields(MASTER, CARD).unwrap();

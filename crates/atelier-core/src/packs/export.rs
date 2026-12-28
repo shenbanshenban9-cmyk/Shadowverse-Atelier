@@ -44,7 +44,8 @@ impl Archive {
         cross: bool,
     ) -> Result<()> {
         let name = &row.name;
-        if row.owner.starts_with("主界面-") {
+        let home_id = id(&row.owner, "主界面-");
+        if home_id.is_some_and(|n| *name == home::resource(n)) {
             return self.append(
                 row,
                 json!({"kind":"home-bundle","base":base}),
@@ -81,6 +82,8 @@ impl Archive {
                         .any(|f| format!("{MATERIALS}{}_M", f.art) == *name)
                 });
         if face
+            || name.starts_with(stages::COVER)
+            || home_id.is_some_and(|n| home::previews::names(n).contains(name))
             || [TEXTURES, "Card/Header/", "Card/IconCrest/", "UI/Emblem/"]
                 .iter()
                 .any(|s| name.starts_with(s))
@@ -130,6 +133,15 @@ pub(super) fn write_paused(
 ) -> Result<usize> {
     write_inner(ctx, rows, path, None, &mut |_, _| {}, Some((info, cover)))
 }
+fn flush_titles(master: &mut Option<Vec<u8>>, titles: &mut Vec<(i64, String)>) -> Result<()> {
+    if !titles.is_empty() {
+        let bytes = master.as_mut().context("主表未生成")?;
+        *bytes = rename::rename_cards(bytes, titles)?;
+        titles.clear();
+    }
+    Ok(())
+}
+
 fn write_inner(
     ctx: &AtelierContext,
     rows: Vec<Record>,
@@ -151,9 +163,72 @@ fn write_inner(
     };
     let mut manual = BTreeSet::new();
     let mut master = None;
+    let mut titles = Vec::new();
+    // Read the shared master and the first backup once. Older installations
+    // can have different per-owner backups. Compare those independently.
+    let snapshot = rows
+        .iter()
+        .find(|r| r.name == MASTER)
+        .map(|row| -> Result<_> {
+            let target = ctx.master_path()?;
+            let current = match source {
+                Some(tx) => tx.current(target)?,
+                None => fs::read(target)?,
+            };
+            Ok((&row.backup, fs::read(&row.backup)?, current))
+        })
+        .transpose()?;
+    let mut diff = snapshot
+        .as_ref()
+        .map(|(_, old, current)| master_edits::Differences::new(old, current));
     for (i, row) in rows.iter().enumerate() {
         progress(0.8 * i as f32 / rows.len() as f32, &row.owner);
         let target = &asset(ctx, &row.name)?.path;
+        if row.name == MASTER {
+            let (baseline, old, current) = snapshot.as_ref().context("缺少主表")?;
+            let separate;
+            let (original, changes) = if *baseline == &row.backup {
+                (
+                    old,
+                    diff.as_mut()
+                        .context("缺少主表")?
+                        .for_owner(ctx, &row.owner)?,
+                )
+            } else {
+                separate = fs::read(&row.backup)?;
+                (
+                    &separate,
+                    master_edits::differences(ctx, &row.owner, &separate, current)?,
+                )
+            };
+            for change in changes {
+                let mut meta = json!({"kind":change.kind,"before":change.before});
+                if let Some(group) = change.group {
+                    meta["group"] = json!(group);
+                }
+                master.get_or_insert_with(|| original.clone());
+                if meta["kind"] == "card-name" {
+                    titles.push((
+                        row.owner.parse()?,
+                        change.after.as_str().context("卡名无效")?.to_owned(),
+                    ));
+                } else {
+                    flush_titles(&mut master, &mut titles)?;
+                    let data = master.as_mut().context("主表未生成")?;
+                    *data = patch(
+                        ctx,
+                        data,
+                        &row.owner,
+                        meta["kind"].as_str().context("无效主表项")?,
+                        change.group,
+                        &change.after,
+                    )?;
+                }
+                archive.append(row, meta, &serde_json::to_vec(&change.after)?)?;
+                manual.insert(target);
+            }
+            continue;
+        }
         let old = fs::read(&row.backup)?;
         let current = match source {
             Some(tx) => tx.current(target)?,
@@ -163,24 +238,7 @@ fn write_inner(
             continue;
         }
         let count = archive.items.len();
-        if row.name == MASTER {
-            for change in master_edits::differences(ctx, &row.owner, &old, &current)? {
-                let mut meta = json!({"kind":change.kind,"before":change.before});
-                if let Some(group) = change.group {
-                    meta["group"] = json!(group);
-                }
-                let value = master.get_or_insert_with(|| old.clone());
-                *value = patch(
-                    ctx,
-                    value,
-                    &row.owner,
-                    meta["kind"].as_str().unwrap(),
-                    change.group,
-                    &change.after,
-                )?;
-                archive.append(row, meta, &serde_json::to_vec(&change.after)?)?;
-            }
-        } else if row.name.ends_with(".pck") {
+        if row.name.ends_with(".pck") {
             let original = pck::media_slots(&old)?;
             for (key, clip) in pck::media_slots(&current)? {
                 if let Some(before) = original.get(&key).filter(|b| **b != clip) {
@@ -218,6 +276,7 @@ fn write_inner(
             manual.insert(target);
         }
     }
+    flush_titles(&mut master, &mut titles)?;
     let count = archive.items.len();
     ensure!(
         count != 0 || paused.is_some_and(|(info, _)| info["group"] == "leaders"),

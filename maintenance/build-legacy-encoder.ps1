@@ -1,9 +1,15 @@
 param(
-    [string]$Zig = "$PSScriptRoot/../../.work/v12/cc/ziglang/zig.exe",
+    [string]$Zig = $env:ZIG,
     [string]$Output = "$PSScriptRoot/../../.work/v12/target/release/legacy-bcn.dll"
 )
 $ErrorActionPreference = 'Stop'
 $source = [IO.Path]::GetFullPath("$PSScriptRoot/../vendor/legacy-bcn")
+if (-not $Zig) {
+    $Zig = "$PSScriptRoot/../../.work/v12/cc/ziglang/zig.exe"
+    if (-not (Test-Path -LiteralPath $Zig -PathType Leaf)) {
+        $Zig = (Get-Command zig.exe -CommandType Application -ErrorAction Stop).Source
+    }
+}
 $zigPath = (Resolve-Path -LiteralPath $Zig).Path
 $outputPath = [IO.Path]::GetFullPath($Output)
 New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($outputPath)) -Force | Out-Null

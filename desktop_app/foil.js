@@ -135,6 +135,7 @@ function openFoil() {
   version++;dispose();dispose=()=>{};
   FoilStudio.open({
    label:slot.label,ratio:ratio(slot),card:()=>foilPortrait(index),
+   recovery:{server:serverMode,card:String(cards[idx].id),art:String(slot.art)},
    face:urls[index]||'current?i='+idx+'&s='+index,
    mode:foilEdits[slot.art],
    async library(){

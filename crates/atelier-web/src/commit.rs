@@ -73,20 +73,92 @@ fn card_request(ctx: &AtelierContext, i: usize, req: &Value) -> Result<CardApply
     Ok(changes)
 }
 
+// One recoverable edit per profile and card. Only confirmed, game-size assets
+// reach this endpoint. The UI cannot supply a directory or a file name.
+fn card_recovery(ctx: &AtelierContext, req: &Value) -> Result<Vec<u8>> {
+    const LIMIT: u64 = 12 << 20;
+    ensure!(req["server"] == json!(ctx.server), "区服已切换");
+    let id = req["card"].as_i64().context("卡牌编号无效")?;
+    ensure!(id > 0 && ctx.cards.iter().any(|c| c.id == id), "卡牌已变化");
+    let dir = ctx.data_dir.join("card-recovery");
+    let path = dir.join(format!("{id}.json"));
+    for entry in path.ancestors().filter(|p| !p.as_os_str().is_empty()) {
+        match fs::symlink_metadata(entry) {
+            Ok(meta) => {
+                ensure!(!meta.is_symlink(), "恢复目录不可为链接");
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    ensure!(meta.file_attributes() & 0x400 == 0, "恢复目录不可为链接");
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    match req["action"].as_str() {
+        Some("read") => {
+            if path.try_exists()? {
+                ensure!(fs::metadata(&path)?.len() <= LIMIT, "恢复副本超出大小限制");
+                return Ok(fs::read(path)?);
+            }
+        }
+        Some("save") => {
+            let draft = &req["draft"];
+            ensure!(
+                draft["card"] == id && draft["server"] == req["server"],
+                "恢复副本与卡牌不符"
+            );
+            let bytes = to_vec(draft)?;
+            ensure!(
+                bytes.len() as u64 <= LIMIT,
+                "单张卡的恢复副本不能超过 12 MiB"
+            );
+            fs::create_dir_all(&dir)?;
+            let mut total = bytes.len() as u64;
+            for item in fs::read_dir(&dir)? {
+                let item = item?;
+                if item.path() != path && item.file_type()?.is_file() {
+                    total += item.metadata()?.len();
+                }
+            }
+            ensure!(
+                total <= 48 << 20,
+                "恢复副本已达 48 MiB，请先处理其他卡牌的草稿"
+            );
+            let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
+            tmp.write_all(&bytes)?;
+            tmp.as_file().sync_all()?;
+            tmp.persist(path)?;
+        }
+        Some("clear") => {
+            if path.try_exists()? {
+                fs::remove_file(path)?;
+            }
+        }
+        _ => bail!("未知的卡牌恢复操作"),
+    }
+    Ok(b"{}".to_vec())
+}
+
 fn commit_inner(ctx: &mut AtelierContext, request: &Value) -> Result<Vec<u8>> {
     let op = request["op"].as_str().context("缺少操作")?;
     let req = &request["params"];
     ensure!(json!(ctx.server) == request["server"], "客户端已切换");
     ensure!(
-        ctx.settings.path == *request["backup"].as_str().context("备份未配置")?,
+        ctx.settings.path
+            == std::path::Path::new(request["backup"].as_str().context("备份未配置")?),
         "备份目录已变化"
     );
     let number =
         |key: &str| -> Result<u32> { Ok(req[key].as_u64().context("缺少编号")?.try_into()?) };
-    if op == "mod-toggle" {
+    if op == "mod-library" && !matches!(req["action"].as_str(), Some("enable" | "disable")) {
+        return Ok(to_vec(&atelier_core::packs::library::request(ctx, req)?)?);
+    }
+    if op == "mod-toggle" || op == "mod-library" {
         let key = req["key"].as_str().context("缺少模组编号")?;
         let action = req["action"].as_str().context("缺少操作")?;
-        let data: Value = serde_json::from_slice(&super::catalog::shelf(ctx, None)?)?;
+        let data: Value = serde_json::from_slice(&super::catalog::shelf(ctx, Some(key))?)?;
         let active = data["items"]
             .as_array()
             .context("读取模组失败")?
@@ -94,6 +166,9 @@ fn commit_inner(ctx: &mut AtelierContext, request: &Value) -> Result<Vec<u8>> {
             .find(|row| row["key"] == key && row["enabled"] != false);
         atelier_core::packs::suspended::change(ctx, key, action, active)?;
         return Ok(to_vec(&json!({"ok":true}))?);
+    }
+    if op == "card-recovery" {
+        return card_recovery(ctx, req);
     }
     if op == "foil-presets" {
         return atelier_core::foil::custom::presets(ctx, req);
@@ -350,6 +425,18 @@ fn commit_inner(ctx: &mut AtelierContext, request: &Value) -> Result<Vec<u8>> {
 
 pub fn commit(ctx: &mut AtelierContext, request: &Value) -> Result<Vec<u8>> {
     let result = commit_inner(ctx, request)?;
+    // Local recipes don't change game resources. Avoid re-indexing every card on autosave.
+    if matches!(
+        request["op"].as_str(),
+        Some("foil-presets" | "card-recovery")
+    ) || (request["op"] == "mod-library"
+        && (!matches!(
+            request["params"]["action"].as_str(),
+            Some("switch" | "enable" | "disable")
+        ) || serde_json::from_slice::<Value>(&result)?["unchanged"] == true))
+    {
+        return Ok(result);
+    }
     if request["op"] != "master-replay"
         && (ctx.master_recovery.update_detected || !ctx.master_recovery.home_ids.is_empty())
     {

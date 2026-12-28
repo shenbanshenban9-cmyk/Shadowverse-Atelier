@@ -1,9 +1,21 @@
 //! Workshop ZIPs. A manifest addresses logical resources, never filesystem paths.
 mod android;
 mod export;
+mod workshop_download;
+mod workshop_export;
+mod workshop_inbox;
+mod workshop_install;
 pub use android::export_android;
+pub use workshop_download::{convert_workshop_card, convert_workshop_cards};
+pub use workshop_export::workshop_payload;
+pub use workshop_inbox::{queue_workshop, queue_workshop_selection, workshop_inbox_view};
+pub use workshop_install::{workshop_installed, WorkshopSelection};
 mod import;
+pub use import::conflicts as import_conflicts;
 mod incoming;
+pub mod library;
+#[cfg(test)]
+mod stress;
 pub mod suspended;
 use crate::{
     backup::{owner_backup, reject_links},
@@ -59,6 +71,7 @@ fn allowed(ctx: &AtelierContext, owner: &str) -> Result<BTreeSet<String>> {
         );
         names.extend([name, MASTER.into()]);
         names.extend(home::resources(ctx, n).into_values());
+        names.extend(home::previews::names(n));
     } else if let Some(n) = id(owner, "战场-") {
         ensure!(
             stages::discover_stage_ids(&ctx.assets).contains(&n),
@@ -66,10 +79,11 @@ fn allowed(ctx: &AtelierContext, owner: &str) -> Result<BTreeSet<String>> {
         );
         names.extend(stages::resources(n));
     } else {
+        let card_id = owner.parse::<i64>().ok().filter(|n| n.to_string() == owner);
         let card = ctx
             .cards
             .iter()
-            .find(|c| c.id.to_string() == owner)
+            .find(|c| Some(c.id) == card_id)
             .context("未知卡牌")?;
         names.extend([MASTER.into(), cards::voice_pack(card)]);
         let mut crests: BTreeSet<_> = card.links.iter().map(|(_, s)| s.clone()).collect();
@@ -181,6 +195,9 @@ fn owner_records(
 ) -> Result<Vec<Record>> {
     let mut rows = vec![];
     let roots = ctx.backup_roots();
+    // One consistent baseline for all owners in this request. Never cache it
+    // across requests, since a game update may change the master path.
+    let mut baseline = None;
     for owner in owners {
         if cross && single.map(|i| i.to_string()).as_deref() != Some(&owner) {
             continue;
@@ -203,6 +220,10 @@ fn owner_records(
                 }
             }
             if name == MASTER {
+                let baseline = match &baseline {
+                    Some(path) => path,
+                    None => baseline.insert(master_edits::baseline_path(ctx)?),
+                };
                 if let Some(n) = id(&owner, "主界面-") {
                     // A previous release's translations are not a baseline for
                     // a newly downloaded master, even for the same home ID.
@@ -210,12 +231,12 @@ fn owner_records(
                         || home::recovery::tracked_text(&master_edits::read_state(ctx)?, n)
                             .is_some()
                     {
-                        backup = master_edits::baseline_path(ctx)?.or(backup);
+                        backup = baseline.clone().or(backup);
                     }
                 } else {
                     backup = backup.or_else(|| legacy_master(ctx, &owner));
                     if backup.is_some() {
-                        backup = master_edits::baseline_path(ctx)?.or(backup);
+                        backup = baseline.clone().or(backup);
                     }
                 }
             }
@@ -284,7 +305,7 @@ fn commit(
         master_edits::stage_edits(ctx, tx, &owners)?;
         Some(load_catalog(&tx.current(ctx.master_path()?)?)?)
     };
-    let n = tx.commit(|p| progress(0.75 + p * 0.25, "正在写入游戏文件"))?;
+    let n = tx.commit_game(ctx, |p| progress(0.75 + p * 0.25, "正在写入游戏文件"))?;
     if let Some(cards) = cards {
         ctx.cards = cards;
     }
@@ -294,6 +315,7 @@ fn restore(
     ctx: &mut AtelierContext,
     rows: Vec<Record>,
     mut homes: BTreeSet<u32>,
+    removing: bool,
     progress: &mut Progress<'_>,
 ) -> Result<usize> {
     let scratch = tempfile::tempdir_in(&ctx.data_dir)?;
@@ -345,7 +367,16 @@ fn restore(
         master_edits::stage_home_removal(ctx, &mut tx, &owners)?;
         owners.clear();
     }
-    commit(ctx, &mut tx, owners, progress)
+    if removing {
+        let cards = rows
+            .iter()
+            .filter(|r| r.owner.parse::<u32>().is_ok())
+            .map(|r| r.owner.clone())
+            .collect();
+        workshop_install::forget(ctx, &mut tx, &cards)?;
+    }
+    let tracked = tx.contains(&workshop_install::path(ctx));
+    Ok(commit(ctx, &mut tx, owners, progress)?.saturating_sub(usize::from(tracked)))
 }
 pub fn execute_pack_transfer(
     ctx: &mut AtelierContext,
@@ -387,6 +418,7 @@ pub fn execute_pack_transfer(
                 ctx,
                 records(ctx, scope, single_card, false)?,
                 homes,
+                true,
                 &mut progress,
             )?
         }
@@ -439,7 +471,7 @@ pub fn transfer_selection(
         .collect();
     if path.is_none() && scope.homes {
         if let Some(n) = keys.iter().next().and_then(|key| id(key, "主界面-")) {
-            return restore(ctx, rows, BTreeSet::from([n]), &mut |_, _| {});
+            return restore(ctx, rows, BTreeSet::from([n]), true, &mut |_, _| {});
         }
     }
     ensure!(
@@ -451,7 +483,7 @@ pub fn transfer_selection(
     );
     match path {
         Some(zip) => export::write(ctx, rows, zip, None, &mut |_, _| {}),
-        None => restore(ctx, rows, BTreeSet::new(), &mut |_, _| {}),
+        None => restore(ctx, rows, BTreeSet::new(), true, &mut |_, _| {}),
     }
 }
 pub fn save_favorites(ctx: &AtelierContext, keys: &[String]) -> Result<()> {
@@ -462,18 +494,43 @@ pub fn save_favorites(ctx: &AtelierContext, keys: &[String]) -> Result<()> {
     )
 }
 
+fn resource_tag(ctx: &AtelierContext, owner: &str, name: &str) -> &'static str {
+    if name.ends_with(".pck") {
+        "语音"
+    } else if owner.starts_with("战场-") {
+        "战斗背景"
+    } else if owner.starts_with("主界面-") {
+        "主界面画面"
+    } else if name.contains("Header/") {
+        "横幅"
+    } else if name.contains("IconCrest/") || name.contains("Emblem/") {
+        "纹章与信仰"
+    } else if name.starts_with(MATERIALS)
+        && owner
+            .parse::<i64>()
+            .ok()
+            .and_then(|id| ctx.cards.iter().find(|c| c.id == id))
+            .is_some_and(|c| {
+                cards::variant_faces(ctx, c)
+                    .iter()
+                    .any(|f| cards::foil_name(ctx, &f.art).as_deref() == Some(name))
+            })
+    {
+        "闪卡"
+    } else {
+        "卡面"
+    }
+}
+
 pub fn installed(
     ctx: &AtelierContext,
     only: Option<&str>,
 ) -> Result<std::collections::BTreeMap<String, (u64, BTreeSet<&'static str>)>> {
-    use master_edits::EditKind;
-    use std::collections::BTreeMap;
     let scope = PackScope {
         cards: true,
         homes: true,
         stages: true,
     };
-    let mut out = BTreeMap::new();
     let rows = match only {
         Some(key) => {
             ensure!(
@@ -486,82 +543,7 @@ pub fn installed(
         }
         None => records(ctx, scope, None, false)?,
     };
-    let tracked = if rows.iter().any(|r| r.name == MASTER) {
-        let state = master_edits::read_state(ctx)?;
-        (state.applied_sha == digest(&fs::read(ctx.master_path()?)?)).then_some(state)
-    } else {
-        None
-    };
-    for row in rows {
-        let path = &asset(ctx, &row.name)?.path;
-        let tag = |kind: &EditKind| match kind {
-            EditKind::CardName => "卡名",
-            EditKind::SummonName => "召唤物",
-            EditKind::LeaderText | EditKind::HomeText => "台词",
-            EditKind::Field => "战场取景",
-        };
-        let mut labels = BTreeSet::new();
-        if row.name == MASTER {
-            if let Some(state) = &tracked {
-                for e in state.entries.values().filter(|e| e.owner == row.owner) {
-                    labels.insert(tag(&e.kind));
-                }
-            }
-            if labels.is_empty() {
-                let current = fs::read(path)?;
-                let old = fs::read(&row.backup)?;
-                if current != old {
-                    for e in master_edits::differences(ctx, &row.owner, &old, &current)? {
-                        labels.insert(tag(&e.kind));
-                    }
-                }
-            }
-        } else {
-            let same = fs::metadata(path)?.len() == fs::metadata(&row.backup)?.len()
-                && fs::read(path)? == fs::read(&row.backup)?;
-            if same {
-                continue;
-            }
-            let label = if row.name.ends_with(".pck") {
-                use atelier_audio::pck::media_slots;
-                if media_slots(&fs::read(path)?)? == media_slots(&fs::read(&row.backup)?)? {
-                    continue;
-                }
-                "语音"
-            } else if row.owner.starts_with("战场-") {
-                "战斗背景"
-            } else if row.owner.starts_with("主界面-") {
-                "主界面画面"
-            } else if row.name.contains("Header/") {
-                "横幅"
-            } else if row.name.contains("IconCrest/") || row.name.contains("Emblem/") {
-                "纹章与信仰"
-            } else if ctx
-                .cards
-                .iter()
-                .find(|c| c.id.to_string() == row.owner)
-                .is_some_and(|c| {
-                    cards::variant_faces(ctx, c)
-                        .iter()
-                        .any(|f| cards::foil_name(ctx, &f.art).as_ref() == Some(&row.name))
-                })
-            {
-                "闪卡"
-            } else {
-                "卡面"
-            };
-            labels.insert(label);
-        }
-        if !labels.is_empty() {
-            let t = fs::metadata(path)?
-                .modified()?
-                .duration_since(std::time::UNIX_EPOCH)?
-                .as_secs();
-            let (stamp, tags) = out.entry(row.owner).or_insert((0, BTreeSet::new()));
-            *stamp = t.max(*stamp);
-            tags.extend(labels);
-        }
-    }
+    let mut out = installed_records(ctx, rows)?;
     if only.is_none_or(|k| k.starts_with("主界面-")) {
         for n in home::recovery::pending(ctx)? {
             let key = format!("主界面-{n}");
@@ -573,5 +555,98 @@ pub fn installed(
             }
         }
     }
+    Ok(out)
+}
+
+// A single installed master can be shared by an entire library. Index the
+// journal once and compare untracked owners in groups with the same baseline.
+fn installed_master_tags(
+    ctx: &AtelierContext,
+    rows: &[Record],
+) -> Result<std::collections::BTreeMap<String, BTreeSet<&'static str>>> {
+    use master_edits::EditKind;
+    use std::collections::BTreeMap;
+    let mut tags = BTreeMap::<String, BTreeSet<_>>::new();
+    let mut masters = rows.iter().filter(|r| r.name == MASTER).peekable();
+    if masters.peek().is_none() {
+        return Ok(tags);
+    }
+    let tag = |kind| match kind {
+        EditKind::CardName => "卡名",
+        EditKind::SummonName => "召唤物",
+        EditKind::LeaderText | EditKind::HomeText => "台词",
+        EditKind::Field => "战场取景",
+    };
+    let current = fs::read(ctx.master_path()?)?;
+    let state = master_edits::read_state(ctx)?;
+    if !state.entries.is_empty() && state.applied_sha == digest(&current) {
+        for edit in state.entries.into_values() {
+            tags.entry(edit.owner).or_default().insert(tag(edit.kind));
+        }
+    }
+    let mut groups = BTreeMap::<&Path, Vec<&str>>::new();
+    for row in masters {
+        if !tags.contains_key(&row.owner) {
+            groups.entry(&row.backup).or_default().push(&row.owner);
+        }
+    }
+    for (baseline, owners) in groups {
+        let old = fs::read(baseline)?;
+        if old == current {
+            continue;
+        }
+        let mut batch = (owners.len() > 1).then(|| master_edits::Differences::new(&old, &current));
+        for owner in owners {
+            let edits = match &mut batch {
+                Some(batch) => batch.for_owner(ctx, owner)?,
+                None => master_edits::differences(ctx, owner, &old, &current)?,
+            };
+            if !edits.is_empty() {
+                tags.entry(owner.to_owned())
+                    .or_default()
+                    .extend(edits.into_iter().map(|e| tag(e.kind)));
+            }
+        }
+    }
+    Ok(tags)
+}
+
+fn installed_records(
+    ctx: &AtelierContext,
+    rows: Vec<Record>,
+) -> Result<std::collections::BTreeMap<String, (u64, BTreeSet<&'static str>)>> {
+    use std::collections::BTreeMap;
+    let mut out = BTreeMap::new();
+    let mut master_tags = installed_master_tags(ctx, &rows)?;
+    let mut observed = BTreeMap::new();
+    for row in rows {
+        let path = &asset(ctx, &row.name)?.path;
+        let mut labels = BTreeSet::new();
+        if row.name == MASTER {
+            labels = master_tags.remove(&row.owner).unwrap_or_default();
+        } else {
+            if crate::transaction::files_equal(path, &row.backup)? {
+                continue;
+            }
+            if row.name.ends_with(".pck") {
+                use atelier_audio::pck::media_slots;
+                if media_slots(&fs::read(path)?)? == media_slots(&fs::read(&row.backup)?)? {
+                    continue;
+                }
+            }
+            labels.insert(resource_tag(ctx, &row.owner, &row.name));
+            observed.insert(row.name.clone(), Some(row.owner.clone()));
+        }
+        if !labels.is_empty() {
+            let t = fs::metadata(path)?
+                .modified()?
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs();
+            let (stamp, tags) = out.entry(row.owner).or_insert((0, BTreeSet::new()));
+            *stamp = t.max(*stamp);
+            tags.extend(labels);
+        }
+    }
+    crate::resource_watch::record(ctx, observed);
     Ok(out)
 }

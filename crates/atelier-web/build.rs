@@ -28,10 +28,55 @@ fn resource(out: &mut Vec<u8>, kind: u16, id: u16, data: &[u8]) {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(workshop_local)");
+    println!("cargo:rustc-check-cfg=cfg(workshop_cloud_test)");
+    for name in [
+        "ATELIER_WORKSHOP_URL",
+        "ATELIER_TEST_CODE",
+        "ATELIER_WORKSHOP_CA",
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    if let Ok(code) = env::var("ATELIER_TEST_CODE") {
+        assert!(
+            code.len() == 64
+                && code
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        );
+        assert!(env::var("ATELIER_WORKSHOP_URL")
+            .unwrap()
+            .starts_with("https://"));
+        let cert = PathBuf::from(env::var_os("ATELIER_WORKSHOP_CA").expect("Missing workshop CA"));
+        assert!(cert.is_absolute() && cert.is_file());
+        println!("cargo:rerun-if-changed={}", cert.display());
+        println!("cargo:rustc-cfg=workshop_cloud_test");
+    }
     if env::var_os("CARGO_FEATURE_NATIVE_HOST").is_none()
         || env::var_os("CARGO_CFG_WINDOWS").is_none()
     {
         return;
+    }
+    // Resolve once on the build machine. Never search the client's cwd/PATH for a program.
+    if env::var_os("ATELIER_WORKSHOP_URL").is_none() {
+        if !std::path::Path::new("../../workshop_server/server.py").is_file() {
+            // Public checkouts have no private local server.
+            println!("cargo:rustc-env=ATELIER_WORKSHOP_URL=https://svatelier.hyw.mom");
+        } else {
+            println!("cargo:rustc-cfg=workshop_local");
+            println!("cargo:rerun-if-env-changed=ATELIER_WORKSHOP_PYTHON");
+            let python = env::var_os("ATELIER_WORKSHOP_PYTHON")
+                .map(PathBuf::from)
+                .or_else(|| {
+                    env::split_paths(&env::var_os("PATH")?)
+                        .filter(|p| p.is_absolute())
+                        .map(|p| p.join("python.exe"))
+                        .find(|p| p.is_file())
+                });
+            if let Some(path) = python.filter(|p| p.is_absolute() && p.is_file()) {
+                println!("cargo:rustc-env=ATELIER_LOCAL_PYTHON={}", path.display());
+            }
+        }
     }
     let path = "../../desktop_app/icon.ico";
     println!("cargo:rerun-if-changed={path}");

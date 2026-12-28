@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>影之工坊 v1.2.1</title><style>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>影之工坊 v1.3.1</title><style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#253d4d,#101e2a 48%,#09121c);color:#eee6d5;font:16px "Microsoft YaHei",sans-serif;min-height:100vh}header,main{max-width:1400px;margin:auto;padding:28px 5vw}header{display:flex;align-items:center;gap:20px;border-bottom:1px solid #96876755;letter-spacing:.2em;color:#d8bb80}button,input:not([type=range]),select{font:inherit;color:inherit;background:#192c3b;border:1px solid #85765788;border-radius:4px;padding:9px 15px}button{cursor:pointer;transition:transform .2s,border-color .2s,background .2s}button:hover{border-color:#e9c680;transform:translateY(-2px);background-color:#294558}h1,h2,.tile{font-family:"STKaiti","KaiTi",serif}h1{font-size:clamp(38px,5vw,72px);font-weight:500;margin:26px 0 38px;letter-spacing:.08em}small{color:#b6a784}section{animation:rise .35s ease-out}@keyframes rise{from{opacity:.3;transform:translateY(8px)}}.home,.grid,.slots{display:grid;gap:16px}.home{grid-template-columns:repeat(2,1fr)}.tile{background-size:cover;background-position:center;text-align:left;height:175px;padding:32px;font-size:35px;color:#f6e6c8;border:1px solid #a99871}.grid{grid-template-columns:repeat(auto-fill,minmax(225px,1fr));margin:22px 0}.card,.slot{text-align:left;padding:0;overflow:hidden}.card img,.slot img{width:100%;display:block;object-fit:cover}.card img{height:auto;aspect-ratio:5;object-fit:fill}.card b,.slot b{display:block;padding:12px}.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.slots{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.slot img{height:170px;object-fit:contain;background:#0b1722}.apply{position:sticky;bottom:12px;margin:24px 0 0 auto;display:block;background:#927147;color:white}dialog{background:#172b39;color:#eee4d1;border:1px solid #968459;max-width:90vw}dialog::backdrop{background:#060b11cc}canvas{display:block;max-width:76vw;touch-action:none;cursor:grab}label{display:inline-block;padding:5px}input[type=checkbox]{accent-color:#ba9b65}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.compare figure{margin:0}.compare figcaption{margin:0 0 8px;color:#ddc591}.pane{width:min(32vw,32vh,330px);aspect-ratio:848/1024;display:block;background:#0a1721;overflow:hidden}.pane img,.pane canvas{width:100%;height:100%;display:block}.addart{width:100%;height:100%;font-size:52px;border-style:dashed;color:#dec497}.slot[disabled]{cursor:default;transform:none;opacity:1}.triple{grid-template-columns:repeat(3,minmax(0,1fr))}.triple .pane{width:min(24vw,45vh,320px)}.triple.withField{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(150px,.85fr)}.withField .pane{width:min(18vw,42vh,300px)}.fieldPanel canvas{width:100%;max-width:240px;background:#0a1721;touch-action:none}.fieldPanel input{width:95%}.fieldPanel h3{margin-top:0}@media(max-width:780px){.triple.withField{grid-template-columns:repeat(2,1fr)}.withField .pane{width:min(35vw,240px)}}.voice-scroll{overflow-x:auto}.voice-columns{display:grid;grid-template-columns:repeat(5,minmax(174px,1fr));gap:14px}.voice-columns h3{color:#dec497}.voice-columns audio{display:block;width:100%;margin:8px 0 18px}.fieldPanel button{padding:7px 8px}.fieldPanel p{display:flex;gap:4px;flex-wrap:wrap}.stage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}.stage-grid img{width:100%;display:block}.stage-grid button{padding:0 0 10px;overflow:hidden}.stage-work{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}.stage-work img,.stage-work canvas{width:100%;height:250px;object-fit:contain;background:#0a1721}.stage-work canvas{touch-action:none}.stage-toolbar{margin:18px 0}.stage-toolbar select{max-width:100%}input[type=range]{padding:0;border:0;background:transparent;vertical-align:middle}.voice-wave{width:100%;height:76px;background:#0a1721;border:1px solid #49616d;border-radius:6px;display:block}.voice-tools{margin:8px 0 22px}.voice-tools label{display:flex;align-items:center;gap:7px;font-size:14px}.voice-tools input{min-width:0;flex:1}.voice-tools output{min-width:42px}.voice-tools button{padding:7px 10px;font-size:14px}.voice-status{font-size:12px;min-height:18px;color:#ddc591}
 :root{--ink:#101b1c;--paper:#eee9db;--gold:#d7b984;--edge:#9d906456;color-scheme:dark}
@@ -143,7 +143,7 @@ main>.home.atlas>.tile{position:relative;isolation:isolate;overflow:hidden}.orbi
 .pref-actions #save:hover{background:#1543d2}
 #cleanBackups{color:#244ed1;font-size:15px;padding:8px 14px}
 p[role="status"]:empty,#hint:empty,#homeVoiceStatus:empty{display:none}
-</style><link rel="stylesheet" href="wallpaper.css"><script defer src="wallpaper.js"></script><link rel="stylesheet" href="spine-player.min.css"><script src="spine-player.min.js"></script><script src="leaders.js"></script><header><button onclick="back()">‹ 返回</button>影之工坊 <small>SHADOWVERSE ATELIER</small></header><div id="veil" aria-hidden="true"><b></b></div><main></main><dialog id="modal"></dialog><script src="server_profiles.js"></script><script src="background.js"></script><script src="home_background.js"></script><link rel="stylesheet" href="mods.css"><script src="mods.js"></script><script src="card_hover.js"></script><script src="field.js"></script><link rel="stylesheet" href="foil-studio.css"><script src="foil-studio.js"></script><script src="foil.js"></script><script src="voice.js"></script><script>
+</style><link rel="stylesheet" href="wallpaper.css"><link rel="stylesheet" href="motion.css"><script defer src="motion.js"></script><script defer src="wallpaper.js"></script><link rel="stylesheet" href="spine-player.min.css"><script src="spine-player.min.js"></script><script src="leaders.js"></script><header><button onclick="back()">‹ 返回</button>影之工坊 <small>SHADOWVERSE ATELIER</small></header><div id="veil" aria-hidden="true"><b></b></div><main></main><dialog id="modal"></dialog><script src="server_profiles.js"></script><link rel="stylesheet" href="stage-preview.css"><script src="stage-preview.js"></script><script src="background.js"></script><script src="home_background.js"></script><link rel="stylesheet" href="mods.css"><script src="mods.js"></script><link rel="stylesheet" href="workshop.css"><script src="workshop.js"></script><script src="card_hover.js"></script><script src="field.js"></script><link rel="stylesheet" href="foil-studio.css"><script src="foil-studio.js"></script><script src="foil.js"></script><script src="voice.js"></script><script>
 const main=document.querySelector('main'),modal=document.querySelector('dialog');let cards=[],page=0,view='',idx=0,changes={},search='',filters=[[],[],[],[],[],[]],slots=[],urls={},variantTextureSources={};const cats=['卡牌','背景','主界面'],groups=[['0','1','2','3','4','5','6','7','8+'],['随从','法术','护符'],['中立','精灵','皇家护卫','巫师','龙族','梦魔','主教','超越者'],['铜卡','银卡','金卡','虹卡']];const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');const nocache=u=>u+'&t='+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 function transferPanel(single=null){
  const section=document.createElement('section');
@@ -243,18 +243,50 @@ async function exportErrors(){
 }
 window.alert=async (message,isError=true)=>{
  const text=String(message);
- if(isError)await window.pywebview.api.record_error(text);
- else diagnosticEvent("INFO",text);
- if(/WinError (5|32)|PermissionError|拒绝访问|拒绝写入|另一个程序正在使用/.test(text)){
-  return window.pywebview.api.message_box('Windows 拒绝写入。请关闭游戏客户端后重试。\n'+text,false);
- }
- const popup=document.createElement('dialog');popup.innerHTML='<h2>操作提示</h2><p style="white-space:pre-wrap;overflow-wrap:anywhere"></p><div style="display:flex;gap:12px;justify-content:flex-end"><button id=logs>导出错误日志</button><button id=close>关闭</button></div>';
- popup.querySelector('p').textContent=text;
+ let code='',hint='';
+ if(isError){
+  try{code=await window.pywebview.api.record_error(text)}catch{/* Full disks must not suppress error messages. */}
+  if(/WinError (5|32)|PermissionError|拒绝访问|拒绝写入|另一个程序正在使用|Access is denied/i.test(text))hint='请关闭游戏和占用文件的程序，确认目录可写后重试。';
+  else if(/空间不足|os error 112|disk full/i.test(text))hint='请检查游戏、备份和临时目录所在磁盘的剩余空间。';
+  else if(/索引|资源已变化|资源已发生变化|资源变动/.test(text))hint='请先在设置中重新读取游戏，核对区服和资源版本。';
+  else if(/语音包|对战语音|缺少资源|未下载/.test(text))hint='请在游戏中确认对应资源和语音包已下载，再关闭游戏并重新读取目录。';
+  else if(/连接超时|网络|请求失败/.test(text))hint='请检查网络后重试，若持续失败可导出日志。';
+ }else diagnosticEvent("INFO",text);
+ const popup=document.createElement('dialog');popup.innerHTML='<h2></h2><p style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto"></p><div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end"><button id=logs>导出错误日志</button><button id=close>关闭</button></div>';
+ popup.querySelector('h2').textContent=isError?'操作未完成':'操作提示';
+ popup.querySelector('p').textContent=[text,hint,code?'错误编号 '+code:''].filter(Boolean).join('\n\n');
  if(isError)popup.querySelector('#logs').onclick=()=>exportErrors();
  else popup.querySelector('#logs').remove();
- popup.querySelector('#close').onclick=()=>{popup.close();popup.remove()};
+ popup.querySelector('#close').onclick=()=>popup.close();
+ popup.onclose=()=>popup.remove();
  document.body.append(popup);popup.showModal();
 };
+async function manageCache(){
+ const d=document.createElement('dialog');
+ d.innerHTML='<h2>缓存管理</h2><p>可清理工坊缩略图和超过 24 小时的临时文件。保留待导入包、草稿和备份。</p><div class="pref-tools"></div><p role="status"></p><div class="bar"><button>完成</button></div>';
+ const tools=d.querySelector('.pref-tools'),note=d.querySelector('[role=status]');
+ const bytes=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':Math.ceil(n/1024)+' KiB';
+ d.querySelector('button').onclick=()=>d.close();
+ d.onclose=()=>d.remove();
+ document.body.append(d);d.showModal();
+ async function refresh(clear=''){
+  tools.inert=true;note.textContent=clear?'正在清理…':'正在统计…';
+  try{
+   const totals=await window.pywebview.api.workshop('cache',{clear});
+   if(!d.open)return;
+   if(clear==='thumbs')window.cardWorkshop?.clearTiles?.();
+   tools.replaceChildren();
+   for(const [key,label] of [['thumbs','缩略图'],['downloads','下载残留'],['temp','临时文件']]){
+    const b=document.createElement('button');
+    b.textContent='清理'+label+' · '+bytes(totals[key]);b.disabled=!totals[key];
+    b.onclick=()=>refresh(key);tools.append(b);
+   }
+   note.textContent=clear?'已释放 '+bytes(totals.removed):'';
+  }catch(e){note.textContent='无法处理缓存';alert(e.message)}
+  finally{tools.inert=false}
+ }
+ await refresh();
+}
 async function askUpdate(action,params={}){
  const response=await fetch('pc-update',{method:'POST',body:JSON.stringify({action,...params})});
  const data=await response.json();
@@ -383,7 +415,7 @@ async function preferences(){
    <button role="tab" id="helpTab" aria-controls="helpPrefs">更新与帮助</button>
   </div>
   <div class="pref-body">
-   <div id="gamePrefs" role="tabpanel" aria-labelledby="gameTab"><div id=serverSelector></div><label>游戏路径<br><span class=directory-row><input id=gameFolder placeholder="游戏安装目录或 Persistent 目录"><button type=button id=chooseGame>选择目录</button></span></label><label>备份路径<br><span class=directory-row><input id=folder><button type=button id=chooseBackup title="更换目录会迁移并校验备份">选择目录</button></span></label><button type="button" id="cleanBackups">清理重复备份</button><button type="button" class="wp-launch" onclick="WorkshopWall.open()">设置壁纸</button></div>
+   <div id="gamePrefs" role="tabpanel" aria-labelledby="gameTab"><div id=serverSelector></div><label>游戏路径<br><span class=directory-row><input id=gameFolder placeholder="游戏安装目录或 Persistent 目录"><button type=button id=chooseGame>选择目录</button></span></label><label>备份路径<br><span class=directory-row><input id=folder><button type=button id=chooseBackup title="更换目录会迁移并校验备份">选择目录</button></span></label><button type="button" id="cleanBackups">清理重复备份</button><button type="button" onclick="manageCache()">缓存管理</button><button type="button" class="wp-launch" onclick="WorkshopWall.open()">设置壁纸</button></div>
    <div id="managePrefs" role="tabpanel" aria-labelledby="manageTab" hidden>
     <div class="pref-tools"><button id="replayMaster">恢复更新后的文本、取景与主界面</button></div>
    </div>
@@ -529,8 +561,9 @@ new MutationObserver(()=>{
  }
 }).observe(main,{childList:true});
 window.addEventListener('workshop-home-motion',syncHomeMotion);
-function notifyFirstFrame(){
+function notifyFirstFrame(mode='static'){
  if(window.heroReady)return;
+ window.heroMode=mode;
  window.heroReady=true;
  window.pywebview?.api.ready();
 }
@@ -647,7 +680,18 @@ function mountTitleParticles(title){
 }
 function home(){
  modShelf.leave();hideCardHover(true);disposeHomePreview();view='home';
- main.innerHTML='<section class="orbital"><div class="word-depth" aria-hidden="true"><div class="word-track"><span>SHADOWVERSE ATELIER</span><span>SHADOWVERSE ATELIER</span></div></div><div class="hero-copy"><small>SHADOWVERSE ATELIER</small><h1 class="particle-title">影之工坊</h1><nav><button id="openPrefs" onclick="preferences()">设置</button><button onclick="modShelf.open()">模组管理器</button></nav></div><div id="leaderHero" aria-label="拉拉安瑟姆待机动画"></div></section><div class="home atlas">'+cats.map((c,j)=>'<button class="tile" '+(j===2?'data-home-tile ':'')+'style="background-image:'+(j===2?homeTileBackground():'linear-gradient(0deg,#10141dee,transparent 80%),url(tile'+j+'.webp)')+'" onclick="category('+j+')">'+c+' ↗</button>').join('')+'</div>';
+ main.innerHTML=`<section class="orbital">
+  <div class="word-depth" aria-hidden="true"><div class="word-track"><span>SHADOWVERSE ATELIER</span><span>SHADOWVERSE ATELIER</span></div></div>
+  <div class="hero-copy">
+   <small>SHADOWVERSE ATELIER</small><h1 class="particle-title">影之工坊</h1>
+   <nav class="home-actions">
+    <button type="button" class="ws-launch ws-portal" onclick="modShelf.workshop()"><span class="ws-pack" aria-hidden="true"><i></i><i></i><i></i></span><span class="ws-name">卡牌创意工坊<span aria-hidden="true">CARD WORKSHOP</span></span><svg class="ws-arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+    <button type="button" class="ws-launch ws-manager" onclick="modShelf.open()"><span class="ws-folder" aria-hidden="true"><i></i><i></i></span><span class="ws-name">模组管理器<span aria-hidden="true">MOD MANAGER</span></span><svg class="ws-arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+    <button class="home-tool" type="button" id="openPrefs" onclick="preferences()" aria-label="设置" title="设置"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M10.2 2h3.6l.9 2.5 1.9 1.1 2.6-.4 1.8 3.2-1.7 2.1v3l1.7 2.1-1.8 3.2-2.6-.4-1.9 1.1-.9 2.5h-3.6l-.9-2.5-1.9-1.1-2.6.4L3 15.6l1.7-2.1v-3L3 8.4l1.8-3.2 2.6.4 1.9-1.1z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
+   </nav>
+  </div>
+  <div id="leaderHero" aria-label="拉拉安瑟姆待机动画"></div>
+ </section><div class="home atlas">`+cats.map((c,j)=>'<button class="tile" '+(j===2?'data-home-tile ':'')+'style="background-image:'+(j===2?homeTileBackground():'linear-gradient(0deg,#10141dee,transparent 80%),url(tile'+j+'.webp)')+'" onclick="category('+j+')">'+c+' ↗</button>').join('')+'</div>';
  leaders.tile();warmHomeTile();masterRecoveryNotice().finally(()=>checkUpdatesAtLaunch());
  mountTitleParticles(main.querySelector('.particle-title'));
  syncHomeMotion();
@@ -678,8 +722,31 @@ function syncHomeMotion(){
   homeLeaderPlayer.startRendering();
   return;
  }
- const player=new spine.SpinePlayer('leaderHero',{skelUrl:'class_1223.skel',atlasUrl:'hero.atlas',animation:'00_idle',skin:'JP',draw:notifyFirstFrame,success:player=>setTimeout(()=>player.drawFrame(false),0),error:()=>window.pywebview?.api.ready(),alpha:true,backgroundColor:'#00000000',showControls:false,premultipliedAlpha:true,viewport:{x:-305,y:-42,width:620,height:415,padLeft:0,padRight:0,padTop:0,padBottom:0}});
- homeLeaderHost=host;homeLeaderPlayer=player;
+ function staticHero(){
+  if(homeLeaderHost===host)disposeHomeLeader();
+  host.replaceChildren();
+  host.removeAttribute('aria-label');
+  host.setAttribute('aria-hidden','true');
+  host.style.background='url(leader_entry.png) center / contain no-repeat';
+  notifyFirstFrame('fallback');
+ }
+ if(document.documentElement.hasAttribute('data-hero-missing')||!window.spine?.SpinePlayer){
+  staticHero();
+  return;
+ }
+ try{
+  const player=new spine.SpinePlayer('leaderHero',{
+   skelUrl:'class_1223.skel',atlasUrl:'hero.atlas',animation:'00_idle',skin:'JP',
+   draw:()=>notifyFirstFrame('animated'),
+   success:player=>setTimeout(()=>{if(homeLeaderPlayer===player)player.drawFrame(false)},0),
+   error:staticHero,alpha:true,backgroundColor:'#00000000',showControls:false,premultipliedAlpha:true,
+   viewport:{x:-305,y:-42,width:620,height:415,padLeft:0,padRight:0,padTop:0,padBottom:0}
+  });
+  homeLeaderHost=host;homeLeaderPlayer=player;
+ }catch(error){
+  console.warn('首页动画不可用',error);
+  staticHero();
+ }
 }
 async function category(j){
  if(j===2)return homeCatalog();
@@ -694,7 +761,7 @@ async function category(j){
   await Promise.all([j===0?library():stageList(),new Promise(resolve=>setTimeout(resolve,240))]);
  }catch(e){alert(e.message)}finally{popup.close();popup.remove()}
 }
-async function back(){if(view.startsWith("leader-"))return leaders.back();if(modShelf.busy)return;if(view==='mod-inbox')return modShelf.open(true);if(view==='mods'&&!await modShelf.confirmLeave())return;if(homeBusy){alert('主界面资源正在处理，请等待完成。');return}if(view==='home-editor'){disposeHomePreview();return modShelf.fromEditor?modShelf.open(true):homeCatalog()}if(view==='home-catalog'){disposeHomePreview();return home()}if(view==='stage'){if(stageDirty&&!await nativeConfirm('放弃本次背景更改？'))return;return modShelf.fromEditor?modShelf.open(true):stageList()}if(view==='edit'){if((Object.keys(changes).length||fieldEdit||Object.keys(variantFieldEdits).length||Object.keys(foilEdits).length)&&!await nativeConfirm('放弃本次待写入的更改？'))return;if(editTrail.length){const prior=editTrail.at(-1);if(await edit(prior.index)){editTrail.pop();window.scrollTo(0,prior.y)}return}if(modShelf.fromEditor)return modShelf.open(true);library()}else home()}
+async function back(){if(window.cardWorkshop?.back())return;if(view.startsWith("leader-"))return leaders.back();if(modShelf.busy)return;if(view==='mod-inbox')return modShelf.open(true);if(view==='mods'&&!await modShelf.confirmLeave())return;if(homeBusy){alert('主界面资源正在处理，请等待完成。');return}if(view==='home-editor'){disposeHomePreview();return modShelf.fromEditor?modShelf.open(true):homeCatalog()}if(view==='home-catalog'){disposeHomePreview();return home()}if(view==='stage'){if(stageBusy)return;if(stageDirty&&!await nativeConfirm('放弃本次背景更改？'))return;return modShelf.fromEditor?modShelf.open(true):stageList()}if(view==='edit'){if(cardDirty()&&!await nativeConfirm('放弃本次待写入的更改？'))return;await cardJournal?.clear();if(editTrail.length){const prior=editTrail.at(-1);if(await edit(prior.index)){editTrail.pop();window.scrollTo(0,prior.y)}return}if(modShelf.fromEditor)return modShelf.open(true);library()}else home()}
 let modifiedCards=new Set(),onlyVariants=false;
 let statusLoaded=false,statusPending=null,statusEpoch=0,libraryPosition=null;
 const visitedCards=new Set();
@@ -768,6 +835,83 @@ function grid(){
   window.scrollTo(0,pos.y);
  }
  prev.disabled=page===0;next.disabled=page+1>=pages;prev.onclick=()=>{page--;grid()};next.onclick=()=>{page++;grid();scrollTo(0,0)}}
+// Pending card edits are recoverable, never automatically applied. Save only
+// confirmed PNG/WEM results, not source files, local paths, or waveform buffers.
+let cardJournal=null,restoredGains={};
+function cardDirty(){
+ return Object.keys(changes).length||fieldEdit||Object.keys(variantFieldEdits).length||
+  Object.keys(foilEdits).length||Object.keys(restoredGains).length||Object.values(voiceStates).some(s=>s.dirty);
+}
+async function cardRecord(key,action,draft){
+ const r=await fetch('card-recovery',{method:'POST',body:JSON.stringify({...key,action,draft})});
+ if(!r.ok)throw Error(await r.text());
+ return r.json();
+}
+function draftStatus(message){
+ const host=main.querySelector('.card-edit');if(!host)return;
+ let notice=host.querySelector('.card-recovery-status');
+ if(!notice){notice=document.createElement('p');notice.className='card-recovery-status';notice.setAttribute('role','status');host.querySelector('.card-title').after(notice);}
+ notice.textContent=message;notice.style.color='#a05300';
+}
+function journalFor(i,list){
+ const key={server:serverMode,card:Number(cards[i].id)},signature=JSON.stringify(list);
+ let chain=Promise.resolve(),saved=false,disabled=false;
+ const active=()=>cardJournal===journal&&view==='edit'&&idx===i&&key.server===serverMode&&Number(cards[i].id)===key.card;
+ function enqueue(action,draft){
+  chain=chain.then(()=>cardRecord(key,action,draft)).catch(e=>{
+   if(active())draftStatus('恢复副本保存失败，请及时处理编辑。'+e.message);
+  });
+  return chain;
+ }
+ const journal={
+  async load(){
+   let row;
+   try{row=await cardRecord(key,'read');}
+   catch(e){disabled=true;return {warning:'无法读取恢复副本，本次不自动保存。'+e.message};}
+   if(!Object.keys(row).length)return {};
+   const compatible=row.card===key.card&&row.server===key.server&&row.slots===signature&&row.v===1;
+   const ask=document.createElement('dialog');
+   ask.innerHTML='<form method="dialog"><h2>有未写入的卡牌编辑</h2><p></p><div class="bar"><button value="drop">丢弃副本</button><button value="later">稍后处理</button>'+
+    (compatible?'<button value="restore" autofocus>恢复编辑</button>':'')+'</div></form>';
+   ask.querySelector('p').textContent=compatible?'「'+cards[i].name+'」'+(row.partial?'的图片或语音超出恢复上限，当前只保留了取景与闪卡调整。':'有未完成的调整。恢复到编辑页后需手动确认才会写入游戏。'):'卡牌资源已变化，无法安全恢复。';
+   document.body.append(ask);
+   const decision=await new Promise(resolve=>{ask.onclose=()=>{ask.remove();resolve(ask.returnValue);};ask.showModal();});
+   if(decision==='drop'){await cardRecord(key,'clear');return {};}
+   if(!compatible||decision!=='restore')return null;
+   const previews={};
+   try{
+    for(const [j,value] of Object.entries(row.changes)){
+     if(!list[j]||!/^\d+$/.test(j)||typeof value!=='string'||!/^[A-Za-z0-9+/]+=*$/.test(value))throw Error('恢复副本中的资源无效');
+     if(list[j].audio)await stagePreview(j,value,previews);
+     else previews[j]='data:image/png;base64,'+value;
+    }
+   }catch(e){for(const u of Object.values(previews))if(u.startsWith('blob:'))URL.revokeObjectURL(u);throw e;}
+   saved=true;
+   return {row,previews};
+  },
+  save(){
+   if(!active()||disabled)return;
+   if(!cardDirty())return journal.clear();
+   const gains={...restoredGains};
+   for(const [j,state] of Object.entries(voiceStates))if(state.dirty)gains[j]=state.gain;
+   const draft={...key,v:1,slots:signature,field:fieldEdit,variants:{...variantFieldEdits},foils:{...foilEdits},
+    sources:{...variantTextureSources},variantName:pendingVariantArt,changes:{...changes},gains};
+   const size=Object.values(changes).reduce((n,s)=>n+s.length,0)+JSON.stringify({...draft,changes:{}}).length;
+   if(size>12*1024*1024-8192){
+    draftStatus('本次素材较大，恢复副本仅保留取景和闪卡。请及时写入或导出。');
+    if(!fieldEdit&&!Object.keys(variantFieldEdits).length&&!Object.keys(foilEdits).length)return journal.clear();
+    Object.assign(draft,{partial:true,changes:{},sources:{},variantName:'',gains:{}});
+   }
+   saved=true;enqueue('save',draft);
+  },
+  clear(){
+   if(saved){saved=false;return enqueue('clear');}
+   return chain;
+  }
+ };
+ return journal;
+}
+
 let placements={};
 async function edit(i){
  hideCardHover(true);
@@ -781,7 +925,16 @@ async function edit(i){
    libraryPosition={y:window.scrollY,side:sidebar?.scrollTop||0};
   }
   if(libraryPosition&&statusLoaded)visitedCards.add(String(cards[i].id));
-  clearVoices();idx=i;pendingVariantArt='';variantTextureSources={};fieldEdit=null;variantFieldEdits={};foilEdits={};changes={};urls={};placements={};slots=result;view='edit';detail();return true;
+  const journal=journalFor(i,result),restored=await journal.load();
+  if(!restored)return false;
+  const row=restored.row||{};
+  clearVoices();for(const u of Object.values(urls))if(u.startsWith('blob:'))URL.revokeObjectURL(u);
+  idx=i;pendingVariantArt=row.variantName||'';variantTextureSources=row.sources||{};fieldEdit=row.field||null;
+  variantFieldEdits=row.variants||{};foilEdits=row.foils||{};changes=row.changes||{};urls=restored.previews||{};
+  restoredGains=row.gains||{};placements={};slots=result;view='edit';cardJournal=journal;detail(true);
+  if(restored.warning)draftStatus(restored.warning);
+  if(restored.row)draftStatus(row.partial?'已恢复取景和闪卡，请重新选择图片和语音。':'已恢复上次的编辑，尚未写入游戏。');
+  return true;
  }catch(error){idx=previous;alert('无法打开卡牌编辑：'+error.message)}
 }
 function ratio(s){return s.kind==='header'||s.label.includes('横幅')?5:isFace(s)?848/1024:s.size[0]/s.size[1]}
@@ -829,7 +982,7 @@ async function syncVariantVoice(group,cardIndex){
   const bytes=new Uint8Array(await response.arrayBuffer());let binary='';
   for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   const wem=btoa(binary);
-  changes[row.slot]=wem;delete voiceStates[row.slot];
+  changes[row.slot]=wem;delete restoredGains[row.slot];delete voiceStates[row.slot];
   try{await stagePreview(row.slot,wem)}catch(error){}
   count++;
  }
@@ -914,7 +1067,7 @@ async function restoreCard(){
     if(c.id!==card.id)modShelf.changed(c.id,true,true);
    }
   }else cards=await(await fetch('cards')).json();
-  await edit(idx);alert(result.message,false);
+  await cardJournal?.clear();await edit(idx);alert(result.message,false);
  }catch(error){alert(error.message)}finally{main.inert=false}
 }
 function renameCard(){
@@ -974,7 +1127,7 @@ function faceGroups(tile){
  const rest=slots.map((s,j)=>s.audio||s.kind==='layer'||matched.has(j)?'':tile(s,j)).join('');
  return '<div class="face-gallery">'+units.join('')+'</div>'+(rest?'<div class="slots">'+rest+'</div>':'');
 }
-function detail(){function tile(s,j){return '<button data-slot="'+j+'" class="slot '+(s.kind==='layer'?'layer-slot':'')+'" '+('onclick="choose('+j+')"')+'>'+(s.audio?'':'<img style="width:100%;height:auto;aspect-ratio:'+ratio(s)+';object-fit:fill" src="'+(urls[j]||nocache('current?i='+idx+'&s='+j))+'">')+'<b>'+esc(s.label)+(placements[j]?' · 已调整位置':isAuto(s)?' · 自动':'')+(changes[j]?' · 待写入':'')+'</b></button>'}main.innerHTML='<section class="card-edit"><small>卡牌 / '+cards[idx].id+'</small><div class=card-title><h1>'+esc(printedName(cards[idx]))+'</h1>'+customCaption(cards[idx])+'<div class=card-actions><button type=button onclick="renameCard()">自定义卡名</button>'+(variantOptions().length?'<button type=button onclick="chooseVariant()">一键替换异画</button>':'')+'<button type=button onclick="restoreCard()">一键还原配置</button><button type=button onclick="exportCard()">导出单卡配置</button>'+(slots.some(s=>s.foil)?'<button onclick="openFoil()">闪卡动态预览</button>':'')+crossButton('card',cards[idx].id)+'</div></div>'+faceGroups(tile)+''+(slots.some(s=>s.kind==='layer')?'<h2>分层卡图</h2><div class="slots layered-slots">'+slots.map((s,j)=>s.kind==='layer'?tile(s,j):'').join('')+'</div>':'')+'<h2>动作语音</h2>'+voices(tile)+'<button class=apply '+((Object.keys(changes).length||fieldEdit||Object.keys(variantFieldEdits).length||Object.keys(foilEdits).length)?'':'disabled')+' onclick="apply(this)">备份并替换</button></section>';bindFaceEffects(main,cards[idx],slots);initVoices()}
+function detail(opening=false){function tile(s,j){return '<button data-slot="'+j+'" class="slot '+(s.kind==='layer'?'layer-slot':'')+'" '+('onclick="choose('+j+')"')+'>'+(s.audio?'':'<img style="width:100%;height:auto;aspect-ratio:'+ratio(s)+';object-fit:fill" src="'+(urls[j]||nocache('current?i='+idx+'&s='+j))+'">')+'<b>'+esc(s.label)+(placements[j]?' · 已调整位置':isAuto(s)?' · 自动':'')+(changes[j]?' · 待写入':'')+'</b></button>'}main.innerHTML='<section class="card-edit"><small>卡牌 / '+cards[idx].id+'</small><div class=card-title><h1>'+esc(printedName(cards[idx]))+'</h1>'+customCaption(cards[idx])+'<div class=card-actions><button type=button onclick="renameCard()">自定义卡名</button>'+(variantOptions().length?'<button type=button onclick="chooseVariant()">一键替换异画</button>':'')+'<button type=button onclick="restoreCard()">一键还原配置</button><button type=button onclick="exportCard()">导出单卡配置</button>'+(slots.some(s=>s.foil)?'<button onclick="openFoil()">闪卡动态预览</button>':'')+crossButton('card',cards[idx].id)+'</div></div>'+faceGroups(tile)+''+(slots.some(s=>s.kind==='layer')?'<h2>分层卡图</h2><div class="slots layered-slots">'+slots.map((s,j)=>s.kind==='layer'?tile(s,j):'').join('')+'</div>':'')+'<h2>动作语音</h2>'+voices(tile)+'<button class=apply '+(cardDirty()?'':'disabled')+' onclick="apply(this)">备份并替换</button></section>';bindFaceEffects(main,cards[idx],slots);initVoices();if(!opening)cardJournal?.save()}
 function isFace(s){return s.kind==='face'||['进化前','进化后'].includes(s.label)}
 function isAuto(s){return s.label.includes('横幅')&&slots.some(face=>isFace(face)&&s.label.startsWith(face.label+' ·'))}
 function compare(j){
@@ -1011,17 +1164,17 @@ async function restoreFace(j,button){
  }catch(error){alert(error.message);button.disabled=false}
 }
 function choose(j){if(slots[j].kind==='crest'||/横幅|^纹章|^信仰/.test(slots[j].label)){positionEditor(j).catch(e=>alert(e.message));return}if(isFace(slots[j]))compare(j);else pick(j)}
-async function stagePreview(j,wem){
+async function stagePreview(j,wem,destination=urls){
  const response=await fetch('audio-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:wem})});
  if(!response.ok)throw Error('试听生成失败：'+await response.text());
  const url=URL.createObjectURL(await response.blob());
- if(urls[j]?.startsWith('blob:'))URL.revokeObjectURL(urls[j]);
- urls[j]=url;
+ if(destination[j]?.startsWith('blob:'))URL.revokeObjectURL(destination[j]);
+ destination[j]=url;
 }
 async function stageVoice(j,wem){
  await stagePreview(j,wem);
  changes[j]=wem;
- delete voiceStates[j];
+ delete restoredGains[j];delete voiceStates[j];
 }
 async function encodeVoice(j,file){
  const context=new AudioContext();
@@ -1143,7 +1296,7 @@ async function positionEditor(j){
  modal.showModal();render()
 }
 function crop(j,im){let [tw,th]=slots[j].size,h=th,w=h*ratio(slots[j]);const paired=isFace(slots[j]);if(paired)modal.querySelector('#newPane').innerHTML='<canvas></canvas>';let controls=paired?modal.querySelector('#cropTools'):modal;controls.innerHTML='<h2>裁切 · '+tw+' × '+th+'</h2>'+(paired?'':'<canvas></canvas>')+'<p>拖动定位　<input type=range min=1 max=5 step=.01 value=1></p><button id=cancel>取消</button> <button id=ok>确定裁切</button>';let cv=paired?modal.querySelector('#newPane canvas'):controls.querySelector('canvas'),scale=Math.min(540/w,360/h);cv.width=Math.round(w*scale);cv.height=Math.round(h*scale);let z=1,x=.5,y=.5,r,sw,sh,sx,sy;function render(){r=Math.max(w/im.width,h/im.height)*z;sw=w/r;sh=h/r;sx=x*(im.width-sw);sy=y*(im.height-sh);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);modal.querySelector('.fieldPanel')?.redraw?.()}render();controls.querySelector('input').oninput=e=>{z=+e.target.value;render()};cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);let a=e.clientX,b=e.clientY;cv.onpointermove=e=>{x=Math.min(1,Math.max(0,x-(e.clientX-a)*sw/cv.clientWidth/Math.max(1,im.width-sw)));y=Math.min(1,Math.max(0,y-(e.clientY-b)*sh/cv.clientHeight/Math.max(1,im.height-sh)));a=e.clientX;b=e.clientY;render()};cv.onpointerup=()=>cv.onpointermove=null};modal.querySelector('#cancel').onclick=()=>modal.close();modal.querySelector('#ok').onclick=async e=>{let ok=e.currentTarget;ok.disabled=true;let o=document.createElement('canvas');o.width=tw;o.height=th;let ctx=o.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(im,sx,sy,sw,sh,0,0,tw,th);const url=o.toDataURL(),image=url.split(',')[1],k=slots.findIndex(s=>s.label===slots[j].label+' · 预览横幅 / 记牌器小图');try{if(paired&&k>=0){ok.textContent='正在生成横幅…';const res=await fetch('header',{method:'POST',body:JSON.stringify({i:idx,slot:j,image})});if(!res.ok)throw Error(await res.text());const blob=await res.blob();const banner=await new Promise((resolve,reject)=>{let reader=new FileReader;reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});delete placements[k];urls[k]=banner;changes[k]=banner.split(',')[1]}urls[j]=url;changes[j]=image;modal.close();detail()}catch(err){alert(err.message);ok.disabled=false;ok.textContent='确定裁切'}};if(!paired)modal.showModal()}
-async function apply(btn){btn.disabled=true;try{if(!await confirmFoilFallbacks()){btn.disabled=false;return}await prepareVoiceChanges();const owner=cards[idx].id;let r=await fetch('apply',{method:'POST',body:JSON.stringify({i:idx,changes,field:fieldEdit,variantFields:variantFieldEdits,foils:foilEdits,sources:variantTextureSources,variantNameArt:pendingVariantArt})});let msg=await r.text();if(!r.ok)throw Error(msg);modShelf.changed(owner,Object.keys(changes).some(j=>!slots[j]?.audio)||Object.keys(variantTextureSources).length>0);if(pendingVariantArt){cards[idx].name=cards[idx].variantNames[pendingVariantArt];pendingVariantArt='';if(!modShelf.fromEditor)fetch('cards').then(r=>r.json()).then(data=>{if(data[idx]?.id===cards[idx]?.id)cards=data}).catch(()=>{})}fieldEdit=null;variantFieldEdits={};foilEdits={};changes={};placements={};urls={};variantTextureSources={};clearVoices();for(const [j,s] of slots.entries())if(s.audio){if(urls[j]?.startsWith('blob:'))URL.revokeObjectURL(urls[j]);delete urls[j]}detail();alert('已写入，备份位于 '+msg,false)}catch(e){btn.disabled=false;alert(e.message)}}const cardsReady=fetch('cards').then(r=>{if(!r.ok)throw Error('卡牌数据加载失败');return r.json()}).then(d=>{cards=d;groups[5]=['已修改的卡牌','未修改的卡牌'];groups[4]=catalogPacks();});cardsReady.then(async()=>{await serverModeReady;home()},home);
+async function apply(btn){btn.disabled=true;try{if(!await confirmFoilFallbacks()){btn.disabled=false;return}await prepareVoiceChanges();const owner=cards[idx].id;let r=await fetch('apply',{method:'POST',body:JSON.stringify({i:idx,changes,field:fieldEdit,variantFields:variantFieldEdits,foils:foilEdits,sources:variantTextureSources,variantNameArt:pendingVariantArt})});let msg=await r.text();if(!r.ok)throw Error(msg);await cardJournal?.clear();restoredGains={};modShelf.changed(owner,Object.keys(changes).some(j=>!slots[j]?.audio)||Object.keys(variantTextureSources).length>0);if(pendingVariantArt){cards[idx].name=cards[idx].variantNames[pendingVariantArt];pendingVariantArt='';if(!modShelf.fromEditor)fetch('cards').then(r=>r.json()).then(data=>{if(data[idx]?.id===cards[idx]?.id)cards=data}).catch(()=>{})}fieldEdit=null;variantFieldEdits={};foilEdits={};changes={};placements={};urls={};variantTextureSources={};clearVoices();for(const [j,s] of slots.entries())if(s.audio){if(urls[j]?.startsWith('blob:'))URL.revokeObjectURL(urls[j]);delete urls[j]}detail();alert('已写入，备份位于 '+msg,false)}catch(e){btn.disabled=false;alert(e.message)}}const cardsReady=fetch('cards').then(r=>{if(!r.ok)throw Error('卡牌数据加载失败');return r.json()}).then(d=>{cards=d;groups[5]=['已修改的卡牌','未修改的卡牌'];groups[4]=catalogPacks();});cardsReady.then(async()=>{await serverModeReady;home()},home);
 async function showGuide(startup){
  const data=await window.pywebview.api.guide();
  if((startup&&data.hidden)||document.querySelector('#usageGuide'))return;

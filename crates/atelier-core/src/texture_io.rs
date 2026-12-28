@@ -409,6 +409,25 @@ pub fn original_rgba(ctx: &AtelierContext, name: &str) -> Result<RgbaImage> {
     texture(ctx, name, &load_original_bundle(ctx, name)?, true)?.rgba()
 }
 
+pub(crate) fn copy_face_to_material(
+    ctx: &AtelierContext,
+    name: &str,
+    mut material: BundleArchive,
+    face: &str,
+    staged: &[u8],
+) -> Result<Vec<u8>> {
+    let donor = texture(ctx, face, &unpack(ctx, face, staged)?, false)?;
+    let mut main = Target::find(ctx, name, &material, leaf(name), false)?;
+    let (w, h) = (main.texture.meta.width, main.texture.meta.height);
+    let mut image = donor.rgba()?;
+    if image.dimensions() != (w, h) {
+        image = atelier_tex::resize_lanczos3(&image, w, h)?;
+    }
+    main.texture.replace(&image, true, Some(&donor))?;
+    main.save(&mut material)?;
+    finish(ctx, name, material, [leaf(name)])
+}
+
 pub fn encode_texture_asset(
     ctx: &AtelierContext,
     name: &str,
@@ -424,6 +443,36 @@ pub fn encode_texture_asset(
         donor_asset,
         false,
     )
+}
+
+/// Keep the target bundle, sprite rectangle and asset IDs. Matching original
+/// previews can reuse their compressed pixels without a lossy re-encode.
+pub(crate) fn encode_home_preview(
+    ctx: &AtelierContext,
+    name: &str,
+    base: &[u8],
+    image: &RgbaImage,
+    donor: Option<&TextureRef>,
+) -> Result<Vec<u8>> {
+    let mut bundle = unpack(ctx, name, base)?;
+    let key = leaf(name);
+    let mut target = Target::find(ctx, name, &bundle, key, true)?;
+    let meta = target.texture.meta;
+    let fitted;
+    let image = if image.dimensions() == (meta.width, meta.height) {
+        image
+    } else {
+        let w = f64::from(image.width());
+        let h = f64::from(image.height());
+        let aspect = f64::from(meta.width) / f64::from(meta.height);
+        let x = (w - h * aspect).max(0.) * 0.5;
+        let y = (h - w / aspect).max(0.) * 0.5;
+        fitted = atelier_tex::crop_lanczos3(image, meta.width, meta.height, [x, y, w - x, h - y])?;
+        &fitted
+    };
+    target.texture.replace(image, false, donor)?;
+    target.save(&mut bundle)?;
+    finish(ctx, name, bundle, [key])
 }
 
 pub(crate) fn import_texture_image(

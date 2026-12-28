@@ -165,7 +165,7 @@ fn stage(source: &AtelierContext, dest: &AtelierContext, id: u32) -> Result<usiz
         )?;
     }
     stages::clear_recipes(dest, &mut tx, id)?;
-    tx.commit(|_| {})
+    tx.commit_game(dest, |_| {})
 }
 fn home_payload(ctx: &AtelierContext, id: u32) -> Result<(Vec<u8>, Shaders)> {
     let name = home::resource(id);

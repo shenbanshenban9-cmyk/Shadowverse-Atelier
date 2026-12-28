@@ -1,7 +1,7 @@
 use super::{resource, resources};
 use crate::{
     bundles::*,
-    texture_io::{load_bundle, load_original_bundle, original_rgba, TextureRef},
+    texture_io::{current_rgba, load_bundle, load_original_bundle, original_rgba, TextureRef},
     AtelierContext, Result,
 };
 use anyhow::{ensure, Context};
@@ -15,7 +15,14 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn home_cover_png(ctx: &AtelierContext, id: u32) -> Result<Vec<u8>> {
-    let cover = format!("UI/Home/utx_pict_Illustration_{id}");
+    let [cover, _] = super::previews::names(id);
+    if ctx.assets.get(&cover).is_some_and(|a| a.path.is_file()) {
+        return Ok(atelier_tex::write_png(&current_rgba(ctx, &cover)?)?);
+    }
+    home_preview_png(ctx, id, false)
+}
+pub fn original_home_cover_png(ctx: &AtelierContext, id: u32) -> Result<Vec<u8>> {
+    let [cover, _] = super::previews::names(id);
     if ctx.assets.get(&cover).is_some_and(|a| a.path.is_file()) {
         return Ok(atelier_tex::write_png(&original_rgba(ctx, &cover)?)?);
     }
@@ -316,21 +323,27 @@ pub fn installed_home_donor(ctx: &AtelierContext, id: u32) -> Result<Option<u32>
         return Ok(Some(source));
     }
     let env = load_bundle(ctx, &resource(id))?;
+    Ok(preview_source(&env, id)?.0)
+}
+
+/// Resolve from the staged prefab, not an unrelated previous installation.
+pub(super) fn preview_source(
+    env: &BundleArchive,
+    id: u32,
+) -> Result<(Option<u32>, Option<String>)> {
     let mut roots = BTreeSet::new();
-    for (_, entry) in cabs(&env) {
+    for (_, entry) in cabs(env) {
         let file = SerializedFile::parse(&entry.data)?;
         for pid in ids(&file, C::TEXT_ASSET) {
             let value = file.read_tree(pid)?;
             if value.get("m_Name")?.as_str()? == "craft_home_preview.json" {
                 let info: serde_json::Value =
                     serde_json::from_slice(value.get("m_Script")?.bytes()?)?;
-                if let Some(source) = info["source"]
+                let source = info["source"]
                     .as_u64()
                     .and_then(|x| u32::try_from(x).ok())
-                    .filter(|&x| x != id)
-                {
-                    return Ok(Some(source));
-                }
+                    .filter(|&x| x != id && x > 0);
+                return Ok((source, info["image"].as_str().map(str::to_owned)));
             }
         }
         for pid in ids(&file, C::ASSET_BUNDLE) {
@@ -351,9 +364,10 @@ pub fn installed_home_donor(ctx: &AtelierContext, id: u32) -> Result<Option<u32>
             }
         }
     }
-    Ok(if roots.len() == 1 {
+    let donor = if roots.len() == 1 {
         roots.into_iter().next().filter(|&x| x != id)
     } else {
         None
-    })
+    };
+    Ok((donor, None))
 }

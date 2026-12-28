@@ -1,5 +1,6 @@
 //! Home illustrations, spoken lines and shared master subtitles.
 pub(crate) mod bundle;
+pub(crate) mod previews;
 pub mod recovery;
 use crate::{
     backup::owner_backup,
@@ -18,7 +19,7 @@ use atelier_master::{
 };
 pub use bundle::{
     build_home_replacement, embed_home_dependencies, home_cover_png, home_preview_png,
-    installed_home_donor, retarget_home_bundle, validate_home_bundle,
+    installed_home_donor, original_home_cover_png, retarget_home_bundle, validate_home_bundle,
 };
 use serde::Serialize;
 
@@ -156,6 +157,7 @@ pub(crate) fn prepare_restore(ctx: &AtelierContext, tx: &mut Transaction, id: u3
     if original != *path && fingerprint(&original)? != fingerprint(path)? {
         tx.put(path.clone(), fs::read(original)?)?;
     }
+    recovery::restore_previews(ctx, tx, id)?;
     recovery::restore_voices(ctx, tx, id)?;
     let master = ctx.master_path()?;
     let active = recovery::tracked_text(&master_edits::read_state(ctx)?, id).is_some();

@@ -3,20 +3,60 @@
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 const FOLDER: &str = "Card/Common/Foil/Textures/";
-const TAG: &str = "AtelierFoil1:";
+pub(super) const TAG: &str = "AtelierFoil1:";
 const WIDTH: usize = 424;
 const HEIGHT: usize = 512;
 const MASK_BYTES: usize = WIDTH * HEIGHT / 8;
+const RECIPE_BYTES: usize = 327_680;
+const PRESETS_BYTES: usize = 16 << 20;
 const GROUPS: [&str; 3] = ["Back", "Middle", "Front"];
+
+// Unity converts serialized Color RGB from sRGB to linear before the foil
+// shader doubles it. Alpha is a scalar, and never goes through this transfer.
+fn material_rgb(channel: u8, gain: f32) -> f32 {
+    let linear = channel as f32 * gain / 510.0;
+    if linear <= 0.0031308 {
+        12.92 * linear
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+pub(super) fn shader_rgb(value: f32) -> f32 {
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+// Version-specific fields may be absent, but explicit null is not a mask or a set.
+fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(input).map(Some)
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Recipe {
     v: u8,
     layers: Vec<Paint>,
-    mask: Mask,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    mask: Option<Mask>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    masks: Option<Vec<Mask>>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -42,8 +82,19 @@ struct Paint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     axis: Option<[f32; 2]>,
     // Missing on recipes made before layer targeting. They used a global mask.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     masked: Option<bool>,
+    #[serde(
+        default,
+        rename = "maskSet",
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    mask_set: Option<u8>,
 }
 
 impl Paint {
@@ -67,7 +118,7 @@ struct Mask {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     invert: bool,
     #[serde(skip)]
-    pixels: Vec<u8>,
+    bitmap: Vec<u8>,
 }
 
 // A 424 x 512, top-down, MSB-first bitmap. All three clients round after
@@ -137,51 +188,116 @@ pub fn image(ctx: &AtelierContext, id: &str) -> Result<RgbaImage> {
 
 struct Layout<'a> {
     paint: [Option<&'a Paint>; 12],
-    channels: [[bool; 4]; 2],
+    channels: [[u8; 4]; 2],
 }
 
-impl Recipe {
-    pub(super) fn parse(json: &str) -> Result<Self> {
-        ensure!(json.len() <= 49152, "闪卡配方过长");
-        let mut recipe: Self = serde_json::from_str(json).context("闪卡配方格式不正确")?;
-        ensure!(
-            recipe.v == 1 && (1..=12).contains(&recipe.layers.len()),
-            "需要 1 至 12 层闪卡素材"
-        );
-        let m = &mut recipe.mask;
-        if m.kind == 4 {
+impl Mask {
+    fn validate(&mut self) -> Result<()> {
+        if self.kind == 4 {
             ensure!(
-                m.bits.len() == MASK_BYTES.div_ceil(3) * 4,
+                self.bits.len() == MASK_BYTES.div_ceil(3) * 4,
                 "手绘蒙版大小无效"
             );
-            let buf = STANDARD.decode(&m.bits).context("手绘蒙版内容无效")?;
-            ensure!(buf.len() == MASK_BYTES, "手绘蒙版长度无效");
-            m.pixels = (0..WIDTH * HEIGHT)
+            self.bitmap = STANDARD.decode(&self.bits).context("手绘蒙版内容无效")?;
+            ensure!(self.bitmap.len() == MASK_BYTES, "手绘蒙版长度无效");
+        } else {
+            ensure!(self.bits.is_empty(), "非手绘蒙版含有笔迹");
+        }
+        let unit = |n| (0.0..=1.0).contains(&n);
+        ensure!(
+            self.kind <= 4
+                && unit(self.x)
+                && unit(self.y)
+                && unit(self.feather)
+                && [self.w, self.h].iter().all(|n| (0.05..=2.0).contains(n)),
+            "闪卡范围参数越界"
+        );
+        Ok(())
+    }
+
+    fn raster(&self, width: usize, height: usize) -> Vec<u8> {
+        let mut data = if self.kind == 4 {
+            let mut data = (0..WIDTH * HEIGHT)
                 .map(|i| {
-                    if buf[i / 8] & (128 >> (i % 8)) != 0 {
+                    if self.bitmap[i / 8] & (128 >> (i % 8)) != 0 {
                         255
                     } else {
                         0
                     }
                 })
                 .collect();
+            soften(&mut data, (self.feather * 24.).round() as usize);
+            data
+        } else if self.kind == 0 {
+            vec![255; width * height]
         } else {
-            ensure!(m.bits.is_empty(), "非手绘蒙版含有笔迹");
+            (0..width * height)
+                .map(|i| {
+                    let x = ((i % width) as f32 / (width - 1) as f32 - self.x) * 2.0 / self.w;
+                    let y = ((i / width) as f32 / (height - 1) as f32 - self.y) * 2.0 / self.h;
+                    let radius = if self.kind == 3 { y.abs() } else { x.hypot(y) };
+                    let t = ((1.0 - radius) / self.feather.max(0.001)).clamp(0.0, 1.0);
+                    let fill = t * t * (3.0 - 2.0 * t);
+                    (255.0 * if self.kind == 2 { 1.0 - fill } else { fill }).round() as u8
+                })
+                .collect()
+        };
+        if self.invert {
+            data.iter_mut().for_each(|v| *v = 255 - *v);
+        }
+        data
+    }
+}
+
+impl Recipe {
+    pub(super) fn parse(json: &str) -> Result<Self> {
+        Self::from_wire(json).map(|(recipe, _)| recipe)
+    }
+    pub(super) fn from_wire(raw: &str) -> Result<(Self, Cow<'_, str>)> {
+        let (recipe, json) = Self::editor_state(raw)?;
+        recipe.layout()?;
+        Ok((recipe, json))
+    }
+    // An edit in progress may still need its layers reordered to fit the final material.
+    fn editor_state(raw: &str) -> Result<(Self, Cow<'_, str>)> {
+        // Android's JSONObject can escape every slash in a solid brush stroke.
+        // Bound the wire input before unescaping, then count actual JSON bytes.
+        ensure!(raw.len() <= 2 * RECIPE_BYTES, "闪卡配方过长");
+        let json = if raw.contains(r"\/") {
+            Cow::Owned(raw.replace(r"\/", "/"))
+        } else {
+            Cow::Borrowed(raw)
+        };
+        ensure!(json.len() <= RECIPE_BYTES, "闪卡配方过长");
+        let mut recipe: Self = serde_json::from_str(&json).context("闪卡配方格式不正确")?;
+        ensure!(
+            (1..=12).contains(&recipe.layers.len()),
+            "需要 1 至 12 层闪卡素材"
+        );
+        let masks = match (recipe.v, &mut recipe.mask, &mut recipe.masks) {
+            (1, Some(mask), None) => std::slice::from_mut(mask),
+            (2, None, Some(masks)) if (1..=8).contains(&masks.len()) => masks.as_mut_slice(),
+            _ => anyhow::bail!("闪卡配方版本与蒙版不匹配，多蒙版配方需要 1 至 8 个蒙版"),
+        };
+        for mask in masks.iter_mut() {
+            mask.validate()?;
         }
         ensure!(
             recipe.layers.iter().filter(|l| l.displacement()).count() <= 2,
             "游戏材质最多支持两层扰动"
         );
         let unit = |n| (0.0..=1.0).contains(&n);
-        ensure!(
-            m.kind <= 4
-                && unit(m.x)
-                && unit(m.y)
-                && unit(m.feather)
-                && [m.w, m.h].iter().all(|n| (0.05..=2.0).contains(n)),
-            "闪卡范围参数越界"
-        );
         for l in &recipe.layers {
+            ensure!(
+                match recipe.v {
+                    1 => l.mask_set.is_none(),
+                    _ =>
+                        l.masked.is_none()
+                            && l.mask_set
+                                .is_some_and(|set| u16::from(set) < (1u16 << masks.len())),
+                },
+                "闪卡图层蒙版选择无效"
+            );
             ensure!(valid(&l.tex), "无效的闪卡素材名");
             ensure!(
                 l.tint.len() == 7
@@ -207,27 +323,32 @@ impl Recipe {
                 "闪卡图层参数越界"
             );
         }
-        recipe.layout()?;
-        Ok(recipe)
+        Ok((recipe, json))
     }
     // Each pair of paint slots shares one channel. Slots 1/2 sample the
     // primary texture, slots 3/4 the secondary. Blue belongs to displacement.
     fn layout<'a>(&'a self) -> Result<Layout<'a>> {
         let maps: Vec<_> = self.layers.iter().filter(|l| l.displacement()).collect();
         let mut paint: Vec<_> = self.layers.iter().filter(|l| !l.displacement()).collect();
-        let active =
-            |l: &Paint| (self.mask.kind == 0 && !self.mask.invert) || l.masked.unwrap_or(true);
+        let set = |l: &Paint| {
+            l.mask_set.unwrap_or_else(|| {
+                u8::from(
+                    self.mask.as_ref().is_some_and(|m| m.kind == 0 && !m.invert)
+                        || l.masked.unwrap_or(true),
+                )
+            })
+        };
         let assign = |order: &[&'a Paint]| -> Option<Layout<'a>> {
             let mut layout = Layout {
                 paint: [None; 12],
-                channels: [[true; 4]; 2],
+                channels: [[0; 4]; 2],
             };
             for (i, map) in maps.iter().enumerate() {
-                layout.channels[i][2] = active(map);
+                layout.channels[i][2] = set(map);
             }
             let mut i = 0;
             for &layer in order {
-                if i % 2 == 1 && active(layout.paint[i - 1]?) != active(layer) {
+                if i % 2 == 1 && set(layout.paint[i - 1]?) != set(layer) {
                     i += 1;
                 }
                 if maps.len() == 2 && i == 6 {
@@ -237,7 +358,7 @@ impl Recipe {
                     return None;
                 }
                 layout.paint[i] = Some(layer);
-                layout.channels[i / 2 % 2][[1, 3, 0][i / 4]] = active(layer);
+                layout.channels[i / 2 % 2][[1, 3, 0][i / 4]] = set(layer);
                 i += 1;
             }
             Some(layout)
@@ -247,35 +368,45 @@ impl Recipe {
         }
         // Only re-group additions and subtractions within the same alpha pass.
         for run in paint.split_mut(|l| l.blend == 3) {
-            run.sort_by_key(|l| !active(l));
+            run.sort_by_key(|l| std::cmp::Reverse(set(l)));
         }
         assign(&paint).context("这组蒙版超出游戏通道上限，请将同一蒙版范围的图层相邻排列或减少一层")
     }
-    pub(super) fn mask(&self) -> RgbaImage {
-        let m = &self.mask;
-        let pixel = |a: u8| Rgba([if m.invert { 255 - a } else { a }; 4]);
-        if m.kind == 4 {
-            let mut data = m.pixels.clone();
-            soften(&mut data, (m.feather * 24.).round() as usize);
-            return RgbaImage::from_fn(WIDTH as u32, HEIGHT as u32, |x, y| {
-                pixel(data[y as usize * WIDTH + x as usize])
-            });
+    fn render(&self, channels: [u8; 4]) -> RgbaImage {
+        let masks = self.masks.as_deref().unwrap_or(self.mask.as_slice());
+        let (width, height) = if masks.iter().any(|m| m.kind == 4) {
+            (WIDTH, HEIGHT)
+        } else {
+            (128, 128)
+        };
+        // Zero selects the entire card and is also the neutral value for unused slots.
+        let blank = Rgba(channels.map(|set| if set == 0 { 255 } else { 0 }));
+        let mut image = RgbaImage::from_pixel(width as u32, height as u32, blank);
+        let used = channels.iter().fold(0, |bits, set| bits | set);
+        for (i, mask) in masks.iter().enumerate() {
+            if used & (1 << i) == 0 {
+                continue;
+            }
+            // Soften and invert each individual mask before taking the union.
+            let coverage = mask.raster(width, height);
+            for (channel, &set) in channels.iter().enumerate() {
+                if set & (1 << i) == 0 {
+                    continue;
+                }
+                for (dst, &src) in image.as_mut()[channel..]
+                    .iter_mut()
+                    .step_by(4)
+                    .zip(&coverage)
+                {
+                    *dst = (*dst).max(src);
+                }
+            }
         }
-        RgbaImage::from_fn(128, 128, |col, row| {
-            let x = (col as f32 / 127.0 - m.x) * 2.0 / m.w;
-            let y = (row as f32 / 127.0 - m.y) * 2.0 / m.h;
-            let radius = if m.kind == 3 { y.abs() } else { x.hypot(y) };
-            let t = ((1.0 - radius) / m.feather.max(0.001)).clamp(0.0, 1.0);
-            let fill = t * t * (3.0 - 2.0 * t);
-            let a = (255.0
-                * match m.kind {
-                    0 => 1.0,
-                    2 => 1.0 - fill,
-                    _ => fill,
-                })
-            .round() as u8;
-            pixel(a)
-        })
+        image
+    }
+    #[cfg(test)]
+    fn mask(&self) -> RgbaImage {
+        self.render([1; 4])
     }
     // Two distortion maps plus twelve colour maps and three fixed samplers
     // exceed GLES's 16-unit limit. The shipped 10-colour variant omits Middle3/4.
@@ -338,10 +469,10 @@ impl Recipe {
             let l = layout.paint[i];
             let mut color = [0.; 4];
             if let Some(l) = l {
-                for j in 0..3 {
-                    color[j] = u8::from_str_radix(&l.tint[1 + 2 * j..3 + 2 * j], 16)? as f32
-                        / 510.0
-                        * if l.blend == 3 { 1. } else { l.alpha };
+                let gain = if l.blend == 3 { 1. } else { l.alpha };
+                for (j, component) in color[..3].iter_mut().enumerate() {
+                    let channel = u8::from_str_radix(&l.tint[1 + 2 * j..3 + 2 * j], 16)?;
+                    *component = material_rgb(channel, gain);
                 }
                 color[3] = l.alpha;
                 layers.insert(format!("_{key}Tex"), l);
@@ -440,7 +571,7 @@ impl Recipe {
     }
 }
 pub(super) fn marked_mask(tex: &mut TextureRef, json: &str, sub: bool) -> Result<RgbaImage> {
-    let parsed = Recipe::parse(json)?;
+    let (parsed, json) = Recipe::from_wire(json)?;
     tex.tree.get_mut("m_Name")?.set_str(&if sub {
         "AtelierMaskSub".into()
     } else {
@@ -448,19 +579,15 @@ pub(super) fn marked_mask(tex: &mut TextureRef, json: &str, sub: bool) -> Result
     })?;
     tex.meta.mip_count = 1;
     tex.meta.format = atelier_tex::TextureFormat::Rgba32;
-    let enabled = parsed.layout()?.channels[usize::from(sub)];
-    let mut image = parsed.mask();
-    for pixel in image.pixels_mut() {
-        for (channel, &masked) in pixel.0.iter_mut().zip(&enabled) {
-            if !masked {
-                *channel = 255;
-            }
-        }
-    }
-    Ok(image)
+    let channels = parsed.layout()?.channels[usize::from(sub)];
+    Ok(parsed.render(channels))
 }
 pub fn installed(ctx: &AtelierContext, art: &str) -> Result<Option<String>> {
     let m = Material::load(load_bundle(ctx, &name(ctx, art)?)?)?;
+    material_mode(&m)
+}
+
+pub(super) fn material_mode(m: &Material) -> Result<Option<String>> {
     for pair in m
         .tree
         .get("m_SavedProperties")?
@@ -474,7 +601,7 @@ pub fn installed(ctx: &AtelierContext, art: &str) -> Result<Option<String>> {
         if fid == 0 && id != 0 {
             let mask = m.file.read_tree(id)?;
             if let Some(json) = mask.get("m_Name")?.as_str()?.strip_prefix(TAG) {
-                Recipe::parse(json)?;
+                let (_, json) = Recipe::from_wire(json)?;
                 return Ok(Some(format!("custom:{json}")));
             }
         }
@@ -482,14 +609,69 @@ pub fn installed(ctx: &AtelierContext, art: &str) -> Result<Option<String>> {
     Ok(None)
 }
 
+// Per-profile, per-card and per-art recovery data never enters exports or user presets.
+fn recovery(ctx: &AtelierContext, req: &serde_json::Value) -> Result<Vec<u8>> {
+    use serde_json::{json, to_vec};
+    ensure!(
+        req["server"] == json!(ctx.server),
+        "区服已切换，请重新打开闪卡编辑器"
+    );
+    let card = req["card"].as_str().context("缺少卡牌编号")?;
+    let art = req["art"].as_str().context("缺少卡面编号")?;
+    ensure!(
+        [card, art]
+            .iter()
+            .all(|id| (1..=16).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_digit())),
+        "闪卡恢复编号无效"
+    );
+    let path = ctx
+        .data_dir
+        .join("foil-recovery")
+        .join(format!("{card}-{art}.json"));
+    crate::backup::reject_links(&path)?;
+    match req["op"].as_str() {
+        Some("load") => {
+            if path.try_exists()? {
+                ensure!(
+                    fs::metadata(&path)?.len() <= RECIPE_BYTES as u64,
+                    "闪卡恢复文件过大"
+                );
+                let raw = fs::read_to_string(&path)?;
+                return Ok(to_vec(&json!({"mode": format!("custom:{raw}")}))?);
+            }
+        }
+        Some("save") => {
+            let raw = req["mode"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("custom:"))
+                .context("缺少自定义闪卡配方")?;
+            let (_, data) = Recipe::editor_state(raw)?;
+            crate::transaction::atomic_write(&path, data.as_bytes())?;
+        }
+        Some("clear") => {
+            if path.try_exists()? {
+                fs::remove_file(path)?;
+            }
+        }
+        _ => anyhow::bail!("无效的闪卡恢复操作"),
+    }
+    Ok(b"{}".to_vec())
+}
+
 // Presets belong to the installation, not a game install or a card. A name
 // is only ever a JSON key, never a file path. Reject stale overwrites.
 pub fn presets(ctx: &AtelierContext, req: &serde_json::Value) -> Result<Vec<u8>> {
     use serde_json::{json, to_vec};
+    if req["action"] == "recovery" {
+        return recovery(ctx, req);
+    }
     let path = ctx.base_data.join("foil-presets.json");
     crate::backup::reject_links(&path)?;
     let mut rows: BTreeMap<String, String> = if path.exists() {
-        ensure!(fs::metadata(&path)?.len() <= 16 << 20, "预设文件过大");
+        ensure!(
+            fs::metadata(&path)?.len() <= PRESETS_BYTES as u64,
+            "预设文件过大"
+        );
         serde_json::from_slice(&fs::read(&path)?).context("预设文件损坏，已保留原件")?
     } else {
         BTreeMap::new()
@@ -519,6 +701,7 @@ pub fn presets(ctx: &AtelierContext, req: &serde_json::Value) -> Result<Vec<u8>>
                 let recipe =
                     Recipe::parse(mode.strip_prefix("custom:").context("需要自定义闪卡配方")?)?;
                 let normalized = serde_json::to_string(&recipe)?;
+                ensure!(normalized.len() <= RECIPE_BYTES, "闪卡配方过长");
                 rows.insert(name, format!("custom:{normalized}"));
             }
             "remove" => {
@@ -532,7 +715,12 @@ pub fn presets(ctx: &AtelierContext, req: &serde_json::Value) -> Result<Vec<u8>>
             }
             _ => anyhow::bail!("无效预设操作"),
         }
-        crate::transaction::atomic_write(&path, &to_vec(&rows)?)?;
+        let encoded = to_vec(&rows)?;
+        ensure!(
+            encoded.len() <= PRESETS_BYTES,
+            "预设文件过大，请先删除部分预设"
+        );
+        crate::transaction::atomic_write(&path, &encoded)?;
     }
     Ok(to_vec(&json!({"presets":rows}))?)
 }
@@ -542,11 +730,394 @@ mod tests {
     use super::*;
     use serde_json::{json, Value};
 
+    #[test]
+    fn unity_color_roundtrip_preserves_white_and_colored_glow() {
+        assert!((material_rgb(255, 1.) - 0.735357).abs() < 1e-6);
+        for gain in [0., 0.001, 0.25, 0.82, 0.84, 1.] {
+            for channel in 0..=255 {
+                let value = shader_rgb(material_rgb(channel, gain)) * 2.;
+                assert!((value - channel as f32 * gain / 255.).abs() < 1e-6);
+            }
+        }
+    }
+
     fn sample() -> Value {
         json!({"v":1,"mask":{"kind":1,"x":0.5,"y":0.5,"w":0.9,"h":1.1,"feather":0.2},
             "layers":[{"tex":"tx_foil_test","tint":"#75CEf0","alpha":0.7,"blend":1,
                 "motion":1,"scale":[1,1],"offset":[0,0],"u":0.1,"v":-0.1,"angle":30,
                 "fixed":0,"rotation":0.1,"spiral":0.2,"flash":true,"speed":0.6,"min":0.1,"max":1}]})
+    }
+
+    fn multiple(count: usize, sets: &[u8]) -> Value {
+        let old = sample();
+        let layers: Vec<_> = sets
+            .iter()
+            .enumerate()
+            .map(|(index, set)| {
+                let mut layer = old["layers"][0].clone();
+                layer["maskSet"] = json!(set);
+                layer["tex"] = json!(format!("tx_foil_test_{index}"));
+                layer
+            })
+            .collect();
+        json!({"v":2, "masks":vec![old["mask"].clone(); count], "layers":layers})
+    }
+
+    fn painted(index: usize) -> Value {
+        let mut bits = vec![0; MASK_BYTES];
+        bits[..MASK_BYTES / 2].fill(255);
+        bits[MASK_BYTES / 2 + index] = 128;
+        json!({"kind":4,"x":0.5,"y":0.5,"w":1,"h":1,"feather":0.5,
+               "bits":STANDARD.encode(bits),"invert":!index.is_multiple_of(2)})
+    }
+
+    #[test]
+    fn versioned_masks_reject_missing_unknown_and_mixed_fields() {
+        let good = multiple(2, &[0, 1, 2, 3]);
+        let valid = |v: &Value| Recipe::parse(&v.to_string()).is_ok();
+        assert!(valid(&good));
+        for set in [
+            json!(null),
+            json!(4),
+            json!(-1),
+            json!(0.5),
+            json!("2"),
+            json!(256),
+        ] {
+            let mut v = good.clone();
+            v["layers"][0]["maskSet"] = set;
+            assert!(!valid(&v));
+        }
+        for count in [0, 9] {
+            assert!(!valid(&multiple(count, &[0])));
+        }
+        let mut mixed = good.clone();
+        mixed["layers"][0]["masked"] = json!(false);
+        assert!(!valid(&mixed));
+        let mut missing = good.clone();
+        missing["layers"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("maskSet");
+        assert!(!valid(&missing));
+        let mut wrong = good.clone();
+        wrong["mask"] = sample()["mask"].clone();
+        assert!(!valid(&wrong));
+        let mut legacy = sample();
+        legacy["layers"][0]["masked"] = json!(false);
+        assert!(valid(&legacy));
+        legacy["layers"][0]["maskSet"] = json!(0);
+        assert!(!valid(&legacy));
+        let mut invalid = multiple(2, &[1]);
+        invalid["masks"][1]["kind"] = json!(4);
+        assert!(!valid(&invalid)); // Even an unused mask must be safe to edit later.
+    }
+
+    #[test]
+    fn packed_channels_union_after_inversion_and_feathering() {
+        let mut v = multiple(2, &[1, 2, 3, 0, 2, 1]);
+        v["layers"][4]["tex"] = json!("tx_foil_distortion");
+        v["layers"][5]["tex"] = json!("nt_tx_foil_distortion_line");
+        let shapes = Recipe::parse(&v.to_string()).unwrap();
+        assert_eq!(shapes.render([1, 2, 3, 0]).dimensions(), (128, 128));
+        v["masks"][0] = painted(1);
+        let r = Recipe::parse(&v.to_string()).unwrap();
+        let channels = r.layout().unwrap().channels;
+        assert_eq!(channels, [[0, 1, 2, 3], [0, 2, 1, 0]]);
+        let [a, b] = channels.map(|set| r.render(set));
+        assert_eq!(a.dimensions(), (424, 512));
+        assert_eq!(b.dimensions(), (424, 512));
+        assert!(a[(0, 0)][1] == 0 && a[(0, 511)][1] == 255);
+        assert!((1..255).contains(&a[(0, 256)][1]));
+        assert_eq!(a[(211, 255)][2], 255);
+        assert_eq!(a[(0, 0)][2], 0);
+        for (p, q) in a.pixels().zip(b.pixels()) {
+            assert_eq!(p[0], 255);
+            assert_eq!(p[3], p[1].max(p[2]));
+            assert_eq!(q.0, [255, p[2], p[1], 255]);
+        }
+    }
+
+    #[test]
+    fn mask_layout_preserves_order_then_regroups_only_within_alpha_passes() {
+        let order = |v: &Value| -> Result<Vec<String>> {
+            let r = Recipe::parse(&v.to_string())?;
+            Ok(r.layout()?
+                .paint
+                .iter()
+                .flatten()
+                .map(|l| l.tex.clone())
+                .collect())
+        };
+        let names = |indices: &[u8]| {
+            indices
+                .iter()
+                .map(|i| format!("tx_foil_test_{i}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            order(&multiple(2, &[1, 2, 1, 2])).unwrap(),
+            names(&[0, 1, 2, 3])
+        );
+        let mut v = multiple(3, &[1, 2, 1, 2, 0, 3, 4, 3, 4]);
+        v["layers"][4]["blend"] = json!(3);
+        assert_eq!(order(&v).unwrap(), names(&[1, 3, 0, 2, 4, 6, 8, 5, 7]));
+        assert!(order(&multiple(3, &[1, 2, 3, 4, 5, 6, 7])).is_err());
+        let mut blocked = multiple(3, &[1, 2, 1, 2, 1, 2, 1]);
+        for i in [1, 3, 5] {
+            blocked["layers"][i]["blend"] = json!(3);
+        }
+        assert!(order(&blocked).is_err());
+        let mut dual = multiple(3, &[1, 2, 3, 4, 5, 6, 7, 0]);
+        dual["layers"][0]["tex"] = json!("tx_foil_distortion");
+        dual["layers"][1]["tex"] = json!("tx_foil_distortion_line");
+        assert!(order(&dual).is_err());
+        dual["layers"].as_array_mut().unwrap().pop();
+        let r = Recipe::parse(&dual.to_string()).unwrap();
+        assert_eq!(r.layout().unwrap().channels, [[6, 3, 1, 5], [7, 4, 2, 0]]);
+    }
+
+    #[test]
+    fn interrupted_editor_restores_only_the_same_art_and_profile() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let open = || AtelierContext::open(tmp.path().into(), vec![]);
+        let mut recipe = multiple(8, &[128, 255, 0]);
+        recipe["masks"] = json!((0..8).map(painted).collect::<Vec<_>>());
+        let mode = format!("custom:{recipe}");
+        let mut req = json!({"action":"recovery","server":"cn","op":"save",
+            "card":"11064120","art":"110641201","mode":mode});
+        presets(&open()?, &req)?;
+        req["mode"] = json!("custom:{}");
+        assert!(presets(&open()?, &req).is_err());
+        req["op"] = json!("load");
+        let read =
+            |r: &Value| -> Result<Value> { Ok(serde_json::from_slice(&presets(&open()?, r)?)?) };
+        assert_eq!(read(&req)?["mode"], mode);
+        req["art"] = json!("110641200");
+        assert!(read(&req)?["mode"].is_null());
+        req["art"] = json!("../x");
+        assert!(read(&req).is_err());
+        req["art"] = json!("110641201");
+        req["server"] = json!("global");
+        assert!(read(&req).is_err());
+        req["server"] = json!("cn");
+        req["op"] = json!("clear");
+        presets(&open()?, &req)?;
+        req["op"] = json!("load");
+        assert!(read(&req)?["mode"].is_null());
+        Ok(())
+    }
+
+    #[test]
+    fn eight_painted_masks_survive_preset_and_action_round_trip() -> Result<()> {
+        let mut v = multiple(8, &[128, 255, 0]);
+        v["masks"] = json!((0..8).map(painted).collect::<Vec<_>>());
+        let json = v.to_string();
+        assert!(json.len() > 280_000);
+        let android = json.replace('/', r"\/");
+        assert!(android.len() > RECIPE_BYTES);
+        assert_eq!(
+            format!("custom:{android}").parse::<FoilAction>().unwrap(),
+            FoilAction::Custom(json.clone())
+        );
+        let mut mode = format!("custom:{json}");
+        mode.push_str(&" ".repeat(RECIPE_BYTES - json.len()));
+        assert!(mode.parse::<FoilAction>().is_ok());
+        assert!(format!("{mode} ").parse::<FoilAction>().is_err());
+        let tmp = tempfile::tempdir()?;
+        let open = || AtelierContext::open(tmp.path().into(), vec![]);
+        presets(
+            &open()?,
+            &json!({"action":"save","name":"八张","mode":mode}),
+        )?;
+        let rows = serde_json::from_slice::<Value>(&presets(&open()?, &json!({"action":"list"}))?)?;
+        let restored = rows["presets"]["八张"].as_str().unwrap();
+        assert!(restored.parse::<FoilAction>().is_ok());
+        let decoded = serde_json::from_str::<Value>(&restored[7..])?;
+        assert_eq!(decoded["layers"][0]["maskSet"], 128);
+        assert_eq!(decoded["layers"][1]["maskSet"], 255);
+        assert!(!decoded["layers"][0]
+            .as_object()
+            .unwrap()
+            .contains_key("masked"));
+        for i in 0..8 {
+            assert_eq!(decoded["masks"][i]["bits"], v["masks"][i]["bits"]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "needs ATELIER_FOIL_GAME and ATELIER_FOIL_KEY, writes only isolated copies"]
+    fn workshop_faces_follow_edits_in_both_zip_orders() -> Result<()> {
+        use crate::{cards, packs, texture_io};
+        use sha2::{Digest, Sha256};
+        use std::{fs::File, io::Write, path::PathBuf};
+        use zip::{write::SimpleFileOptions, ZipWriter};
+
+        let tmp = tempfile::tempdir()?;
+        let game = PathBuf::from(std::env::var("ATELIER_FOIL_GAME")?);
+        let key = fs::read(std::env::var("ATELIER_FOIL_KEY")?)?;
+        let mut ctx = AtelierContext::open(tmp.path().join("data"), key)?.reader(&game)?;
+        if let Ok(path) = std::env::var("ATELIER_FOIL_BACKUP") {
+            ctx.settings.previous.push(path.into());
+        }
+        let owner = "11064120";
+        let arts = ["110641200", "110641201"];
+        let mut entries = Vec::new();
+        let mut modes = Vec::new();
+        for (index, art) in arts.into_iter().enumerate() {
+            let face = cards::face_asset(&ctx, art).unwrap();
+            let foil = name(&ctx, art)?;
+            for resource in [&face, &foil] {
+                let original = original_path(&ctx, resource)?;
+                let copy = tmp.path().join(original.file_name().unwrap());
+                fs::copy(original, &copy)?;
+                ctx.assets.get_mut(resource).unwrap().path = copy;
+            }
+            let mut recipe = sample();
+            recipe["layers"][0]["tex"] = json!(library(&ctx)
+                .into_iter()
+                .find(|s| !s.contains("distortion"))
+                .context("缺少闪卡素材")?);
+            recipe["layers"][0]["angle"] = json!(30 + index);
+            let mode = format!("custom:{recipe}");
+            let png = atelier_tex::write_png(&RgbaImage::from_pixel(
+                848,
+                1024,
+                Rgba([40 + 130 * index as u8, 50, 170, 255]),
+            ))?;
+            let effect = (
+                json!({"kind":"foil","name":foil,"art":art,"mode":mode}),
+                vec![],
+            );
+            let image = (json!({"kind":"image","name":face}), png);
+            entries.extend(if index == 0 {
+                [effect, image]
+            } else {
+                [image, effect]
+            });
+            modes.push(mode);
+        }
+        let archive = tmp.path().join("android.zip");
+        let mut zip = ZipWriter::new(File::create(&archive)?);
+        let mut rows = Vec::new();
+        for (i, (mut row, data)) in entries.into_iter().enumerate() {
+            let file = format!("payload/{i}");
+            row["owner"] = json!(owner);
+            row["sha256"] = json!(hex::encode(Sha256::digest(&data)));
+            row["file"] = json!(file);
+            zip.start_file(file, SimpleFileOptions::default())?;
+            zip.write_all(&data)?;
+            rows.push(row);
+        }
+        zip.start_file("atelier-android.json", SimpleFileOptions::default())?;
+        serde_json::to_writer(
+            &mut zip,
+            &json!({
+                "format":"atelier-android","schema":1,"usb":1,"workshop":true,
+                "count":1,"sourceServer":"cn","resources":rows,
+                "edits":{"names":{},"fields":{},"homes":{},"stages":{}}
+            }),
+        )?;
+        zip.finish()?;
+        let token = "0".repeat(32);
+        let inbox = ctx.data_dir.join("待导入");
+        fs::create_dir_all(&inbox)?;
+        let pending = inbox.join(format!("{token}.zip"));
+        packs::convert_workshop_card(
+            &ctx,
+            &archive,
+            &mut File::create(&pending)?,
+            owner,
+            "android",
+            "cn",
+        )?;
+        packs::apply_android_inbox(&mut ctx, &token, &[format!("cards-{owner}")].into())?;
+        for (index, art) in arts.into_iter().enumerate() {
+            let face = cards::face_asset(&ctx, art).unwrap();
+            let foil = name(&ctx, art)?;
+            let expected = texture_io::current_rgba(&ctx, &face)?;
+            assert_ne!(expected, texture_io::original_rgba(&ctx, &face)?);
+            let bound = texture_io::read_material_main_texture(
+                &ctx,
+                &foil,
+                &load_bundle(&ctx, &foil)?,
+                false,
+            )?;
+            assert!(bound.file_id > 0);
+            assert!(bound.texture.rgba()? == expected);
+            assert_eq!(installed(&ctx, art)?.as_ref(), Some(&modes[index]));
+            let later = RgbaImage::from_pixel(1024, 1024, Rgba([5, 220, 80, 255]));
+            let image = cards::ImageEdit {
+                png: atelier_tex::write_png(&later)?,
+                donor_asset: None,
+            };
+            cards::apply_card_edits(
+                &mut ctx,
+                11064120,
+                cards::CardApplyRequest {
+                    images: [(face.clone(), image)].into(),
+                    ..Default::default()
+                },
+            )?;
+            let current = texture_io::current_rgba(&ctx, &face)?;
+            assert!(current != expected && current == texture_io::current_rgba(&ctx, &foil)?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "needs ATELIER_FOIL_GAME and ATELIER_FOIL_KEY, reads game resources only"]
+    fn native_custom_material_round_trip() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let game = std::path::PathBuf::from(std::env::var("ATELIER_FOIL_GAME")?);
+        let key = fs::read(std::env::var("ATELIER_FOIL_KEY")?)?;
+        let mut ctx = AtelierContext::open(tmp.path().join("data"), key)?.reader(&game)?;
+        let art = "110641200";
+        let mut v = multiple(8, &[1, 2, 255, 8, 16, 32, 64]);
+        v["masks"] = json!((0..8).map(painted).collect::<Vec<_>>());
+        let textures = library(&ctx);
+        let paint = textures
+            .iter()
+            .find(|s| !s.contains("distortion"))
+            .context("缺少闪卡素材")?;
+        let distortion = textures
+            .iter()
+            .find(|s| s.contains("tx_foil_distortion"))
+            .context("缺少扰动素材")?;
+        for (i, layer) in v["layers"].as_array_mut().unwrap().iter_mut().enumerate() {
+            layer["tex"] = json!(if i < 5 { paint } else { distortion });
+        }
+        let json = v.to_string();
+        let action = FoilAction::Custom(json.clone());
+        let face = RgbaImage::from_pixel(424, 512, Rgba([100, 130, 150, 255]));
+        let rendered = render_foil_preview(&ctx, art, &action, &face)?;
+        assert!(!rendered.frames.is_empty());
+        eprintln!(
+            "preview {:?}, {} frames, {} recipe bytes",
+            rendered.backend,
+            rendered.frames.len(),
+            json.len()
+        );
+        let bytes = build_foil_replacement(&ctx, art, &action)?;
+        let target = name(&ctx, art)?;
+        let asset = ctx.assets.get_mut(&target).unwrap();
+        let path = tmp.path().join(asset.path.file_name().unwrap());
+        fs::write(&path, bytes)?;
+        asset.path = path;
+        assert_eq!(
+            installed_portable_mode(&ctx, art, &[])?,
+            Some(format!("custom:{json}"))
+        );
+        let preview = foil_preview_material(&ctx, art, &FoilAction::Current)?;
+        assert!(preview.independent_masks);
+        assert_eq!(preview.layers.len(), 5);
+        assert!(preview.distortion.iter().all(Option::is_some));
+        let r = Recipe::parse(&json)?;
+        let [p, s] = r.layout()?.channels.map(|set| r.render(set));
+        assert!(preview.mask.as_ref() == Some(&p));
+        assert!(preview.secondary.as_ref() == Some(&s));
+        Ok(())
     }
     #[test]
     fn accepts_twelve_slots_and_rejects_malformed_parameters() {
@@ -661,9 +1232,7 @@ mod tests {
     #[test]
     fn named_presets_survive_reopen_and_reject_stale_edits() {
         let tmp = tempfile::tempdir().unwrap();
-        // macOS temp paths may start with a symlink, which backup validation rejects.
-        let root = tmp.path().canonicalize().unwrap();
-        let open = || AtelierContext::open(root.clone(), vec![]).unwrap();
+        let open = || AtelierContext::open(tmp.path().into(), vec![]).unwrap();
         let list = || {
             serde_json::from_slice::<Value>(&presets(&open(), &json!({"action":"list"})).unwrap())
                 .unwrap()

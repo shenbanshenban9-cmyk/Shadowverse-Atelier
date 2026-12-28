@@ -76,6 +76,13 @@ impl Package {
             image
         };
         self.file(&format!("stages/{stage}.png"), &write_png(&image)?)?;
+        if let Some(recipe) = &recipe {
+            let preview = stages::preview::render(recipe)?;
+            self.file(
+                &format!("stages/{stage}-preview.png"),
+                &write_png(&preview)?,
+            )?;
+        }
         self.manifest["edits"]["stages"][stage.to_string()] = json!({
             "size":1024, "compatible":recipe.as_ref().is_some_and(|r|r.compatibility), "white":0,
             "exposure":recipe.as_ref().map(|r|r.post_exposure).unwrap_or(0.),

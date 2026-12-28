@@ -7,10 +7,10 @@ use atelier_master::{
     catalog::CardEntry,
     master_memory::MasterMemory,
     rename,
-    schema::MasterTextLabel,
+    schema::{CardMaster, CardText, MasterTextLabel},
 };
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 type Lines = BTreeMap<String, String>;
 fn digits(s: &str) -> bool {
@@ -94,16 +94,175 @@ fn faces(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<Face>> {
 fn coords(data: &[u8], target: Target) -> Result<Value> {
     Ok(json!(battle_field::fields(data, target)?.map(f64::from)))
 }
+
+// Only a multi-owner comparison builds lookup tables. They belong to this exact
+// pair of byte slices and must never survive a transaction or cross profiles.
+#[derive(Default)]
+struct Projection {
+    labels: Option<HashMap<String, String>>,
+    cards: Option<(Vec<CardMaster>, HashMap<i64, String>)>,
+    fields: Option<battle_field::FieldReader>,
+}
+
+struct Side<'a> {
+    data: &'a [u8],
+    projection: Option<Projection>,
+}
+impl Side<'_> {
+    fn labels(&mut self) -> Result<&HashMap<String, String>> {
+        let projection = self.projection.as_mut().context("缺少批量文本缓存")?;
+        if projection.labels.is_none() {
+            projection.labels = Some(
+                MasterTextLabel::read(&MasterMemory::parse(self.data)?)?
+                    .into_iter()
+                    .map(|row| (row.key, row.text))
+                    .collect(),
+            );
+        }
+        Ok(projection.labels.as_ref().expect("loaded above"))
+    }
+    fn name(&mut self, id: i64) -> Result<String> {
+        let Some(view) = self.projection.as_mut() else {
+            return Ok(rename::card_name(self.data, id)?);
+        };
+        if view.cards.is_none() {
+            let master = MasterMemory::parse(self.data)?;
+            let names = CardText::read(&master)?
+                .into_iter()
+                .map(|row| (row.id, row.name))
+                .collect();
+            view.cards = Some((CardMaster::read(&master)?, names));
+        }
+        // rename::card_name uses the first CardMaster, last CardText and last
+        // label for a duplicate key. Keep the CN_<id> fallback for missing labels.
+        let (cards, names) = view.cards.as_ref().expect("loaded above");
+        let text = cards
+            .iter()
+            .find(|row| row.id == id)
+            .map_or(id, |row| row.text);
+        let key = names.get(&text).cloned();
+        let labels = self.labels()?;
+        Ok(key
+            .as_ref()
+            .and_then(|name| labels.get(name))
+            .or_else(|| labels.get(&format!("CN_{id}")))
+            .cloned()
+            .unwrap_or_else(|| id.to_string()))
+    }
+    fn summon(&mut self) -> Result<String> {
+        if self.projection.is_none() {
+            return Ok(rename::summon_name(self.data)?);
+        }
+        self.labels()?
+            .get("ENT_107341200")
+            .cloned()
+            .ok_or_else(|| atelier_master::Error::Rename("找不到召唤物名称").into())
+    }
+    fn coordinates(&mut self, target: Target) -> Result<Value> {
+        let Some(view) = self.projection.as_mut() else {
+            return coords(self.data, target);
+        };
+        if view.fields.is_none() {
+            view.fields = Some(battle_field::FieldReader::read(&MasterMemory::parse(
+                self.data,
+            )?)?);
+        }
+        let cards = &view.cards.as_ref().context("缺少取景对应卡牌")?.0;
+        let values = view
+            .fields
+            .as_ref()
+            .expect("loaded above")
+            .get(cards, target)?;
+        Ok(json!(values.map(f64::from)))
+    }
+    fn home(&mut self, id: u64) -> Result<Lines> {
+        if self.projection.is_none() {
+            return home_values(self.data, id);
+        }
+        let prefix = format!("HomeIllustMessageText_dx_home_{id}_");
+        Ok(self
+            .labels()?
+            .iter()
+            .filter_map(|(label, text)| {
+                let key = label.strip_prefix(&prefix)?;
+                digits(key).then(|| (key.to_owned(), text.clone()))
+            })
+            .collect())
+    }
+    fn leader(&mut self, id: u32) -> Result<Lines> {
+        if self.projection.is_none() {
+            return crate::leaders::lines(self.data, id);
+        }
+        let suffix = format!("_{id}");
+        Ok(self
+            .labels()?
+            .iter()
+            .filter_map(|(label, text)| {
+                let key = label.strip_prefix("ET_")?.strip_suffix(&suffix)?;
+                Some((key.to_owned(), text.clone()))
+            })
+            .collect())
+    }
+}
+
+pub(crate) struct Differences<'a> {
+    old: Side<'a>,
+    new: Side<'a>,
+    equal: bool,
+}
+impl<'a> Differences<'a> {
+    pub(crate) fn new(old: &'a [u8], new: &'a [u8]) -> Self {
+        let side = |data| Side {
+            data,
+            projection: Some(Projection::default()),
+        };
+        Self {
+            old: side(old),
+            new: side(new),
+            equal: old == new,
+        }
+    }
+    pub(crate) fn for_owner(
+        &mut self,
+        ctx: &AtelierContext,
+        owner: &str,
+    ) -> Result<Vec<MasterEditEntry>> {
+        if self.equal {
+            return Ok(Vec::new());
+        }
+        compare(ctx, owner, &mut self.old, &mut self.new)
+    }
+}
+
 pub(crate) fn differences(
     ctx: &AtelierContext,
     owner: &str,
     old: &[u8],
     new: &[u8],
 ) -> Result<Vec<MasterEditEntry>> {
-    let mut changes = vec![];
     if old == new {
-        return Ok(changes);
+        return Ok(Vec::new());
     }
+    compare(
+        ctx,
+        owner,
+        &mut Side {
+            data: old,
+            projection: None,
+        },
+        &mut Side {
+            data: new,
+            projection: None,
+        },
+    )
+}
+fn compare(
+    ctx: &AtelierContext,
+    owner: &str,
+    old: &mut Side<'_>,
+    new: &mut Side<'_>,
+) -> Result<Vec<MasterEditEntry>> {
+    let mut changes = vec![];
     let mut add = |kind, before: Value, after: Value, face: Option<Face>| {
         if before != after {
             changes.push(MasterEditEntry {
@@ -119,29 +278,34 @@ pub(crate) fn differences(
     };
     if let Some(id) = owner.strip_prefix("主战者-") {
         let id = id.parse()?;
-        let mut before = crate::leaders::lines(old, id)?;
-        let mut after = crate::leaders::lines(new, id)?;
+        let mut before = old.leader(id)?;
+        let mut after = new.leader(id)?;
         before.retain(|k, v| after.get(k).is_some_and(|a| a != v));
         after.retain(|k, _| before.contains_key(k));
         add(EditKind::LeaderText, json!(before), json!(after), None);
     } else if let Some(id) = home_id(owner) {
-        let mut before = home_values(old, id)?;
-        let mut after = home_values(new, id)?;
+        let mut before = old.home(id)?;
+        let mut after = new.home(id)?;
         before.retain(|k, v| after.get(k).is_some_and(|a| a != v));
         after.retain(|k, _| before.contains_key(k));
         add(EditKind::HomeText, json!(before), json!(after), None);
-    } else if let Some(card) = ctx.cards.iter().find(|c| c.id.to_string() == owner) {
+    } else if let Some(card) = owner
+        .parse::<i64>()
+        .ok()
+        .filter(|id| id.to_string() == owner)
+        .and_then(|id| ctx.cards.iter().find(|card| card.id == id))
+    {
         add(
             EditKind::CardName,
-            rename::card_name(old, card.id)?.into(),
-            rename::card_name(new, card.id)?.into(),
+            old.name(card.id)?.into(),
+            new.name(card.id)?.into(),
             None,
         );
         if card.id == 10734120 {
             add(
                 EditKind::SummonName,
-                rename::summon_name(old)?.into(),
-                rename::summon_name(new)?.into(),
+                old.summon()?.into(),
+                new.summon()?.into(),
                 None,
             );
         }
@@ -149,8 +313,8 @@ pub(crate) fn differences(
             for face in faces(ctx, card)? {
                 add(
                     EditKind::Field,
-                    coords(old, face.target)?,
-                    coords(new, face.target)?,
+                    old.coordinates(face.target)?,
+                    new.coordinates(face.target)?,
                     Some(face),
                 );
             }

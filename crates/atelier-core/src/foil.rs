@@ -16,7 +16,9 @@ use image::{imageops, Rgba};
 use std::{collections::BTreeMap, fs, str::FromStr};
 
 pub mod custom;
+mod face;
 pub mod native;
+pub(crate) use face::sync_card_faces;
 mod preview;
 mod software;
 pub use preview::{
@@ -41,9 +43,8 @@ impl FromStr for FoilAction {
         Ok(match value {
             "current" => Self::Current,
             v if v.starts_with("custom:") => {
-                let json = &v[7..];
-                custom::Recipe::parse(json).map_err(|e| e.to_string())?;
-                Self::Custom(json.into())
+                let (_, json) = custom::Recipe::from_wire(&v[7..]).map_err(|e| e.to_string())?;
+                Self::Custom(json.into_owned())
             }
             "original" => Self::Original,
             "common" => Self::Common,
@@ -336,9 +337,43 @@ pub fn build_foil_replacement(
     art: &str,
     action: &FoilAction,
 ) -> Result<Vec<u8>> {
+    build_replacement(ctx, art, action, false)
+}
+
+// A downloaded recipe refers to the game artwork. A locally installed donor
+// mod must not leak into the converted archive, even if it is currently active.
+pub(crate) fn build_workshop_foil(
+    ctx: &AtelierContext,
+    art: &str,
+    action: &FoilAction,
+) -> Result<Vec<u8>> {
+    ensure!(*action != FoilAction::Current, "缺少可转换的闪卡配方");
+    build_replacement(ctx, art, action, true)
+}
+
+fn build_replacement(
+    ctx: &AtelierContext,
+    art: &str,
+    action: &FoilAction,
+    from_original: bool,
+) -> Result<Vec<u8>> {
     let target = name(ctx, art)?;
     asset(ctx, &target)?;
-    let action = effective_action(ctx, art, action)?;
+    let action = if from_original {
+        if let FoilAction::DonorArt(donor) = action {
+            let resource = name(ctx, donor)?;
+            ensure!(
+                asset(ctx, &resource)?.path.is_file(),
+                "请先下载对应的闪卡资源 {resource}"
+            );
+            if art == donor {
+                return Ok(fs::read(original_path(ctx, &target)?)?);
+            }
+        }
+        action.clone()
+    } else {
+        effective_action(ctx, art, action)?
+    };
     if action == FoilAction::Current {
         return Ok(fs::read(&asset(ctx, &target)?.path)?);
     }
@@ -360,7 +395,7 @@ pub fn build_foil_replacement(
     } else {
         None
     };
-    let mut src = Material::load(if common || recipe.is_some() {
+    let mut src = Material::load(if from_original || common || recipe.is_some() {
         load_original_bundle(ctx, &resource)?
     } else {
         load_bundle(ctx, &resource)?
@@ -578,7 +613,7 @@ fn portable_signature(ctx: &AtelierContext, resource: &str, mut mat: Material) -
     Ok(digest.finalize().to_vec())
 }
 
-pub(crate) fn installed_portable_mode(
+pub fn installed_portable_mode(
     ctx: &AtelierContext,
     art: &str,
     donors: &[String],
