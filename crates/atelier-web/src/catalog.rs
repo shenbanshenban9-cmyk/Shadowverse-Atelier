@@ -64,11 +64,22 @@ pub fn slots(ctx: &AtelierContext, i: usize) -> Result<Vec<u8>> {
         }
     }
     let mut result = Vec::new();
-    for s in atelier_core::cards::describe_slots(ctx, &ctx.cards[i])? {
+    let mut slots = atelier_core::cards::describe_slots(ctx, &ctx.cards[i])?;
+    atelier_core::cards::append_style_voices(ctx, &ctx.cards[i], &mut slots);
+    let banks = atelier_core::cards::voice_banks(ctx, &ctx.cards[i]);
+    for s in slots {
         let mut r = serde_json::to_value(&s)?;
         let audio = r["kind"] == "voice";
         let mut item = json!({"label":s.label,"audio":audio,"size":s.size});
-        if !audio {
+        if audio {
+            item["variant"] = json!(s.variant);
+            item["art"] = json!(s.art);
+        } else {
+            if s.kind == atelier_core::cards::SlotKind::Face {
+                item["voiceGroup"] = json!(banks
+                    .get(&s.variant)
+                    .and_then(|path| banks.iter().find(|(_, p)| *p == path).map(|(v, _)| *v)));
+            }
             for k in ["kind", "state", "variant", "art", "layer"] {
                 if !r[k].is_null() {
                     item[k] = r[k].take();

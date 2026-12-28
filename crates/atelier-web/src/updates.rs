@@ -404,10 +404,10 @@ impl Updates {
 const RELEASE_API: &str =
     "https://api.github.com/repos/shenbanshenban9-cmyk/Shadowverse-Atelier/releases/latest";
 
-fn version_numbers(version: &str) -> Result<[u32; 3]> {
-    let mut parts = [0; 3];
+fn version_numbers(version: &str) -> Result<[u32; 4]> {
+    let mut parts = [0; 4];
     let fields = version.split('.').collect::<Vec<_>>();
-    ensure!((2..=3).contains(&fields.len()), "无效版本号");
+    ensure!((2..=4).contains(&fields.len()), "无效版本号");
     for (i, field) in fields.iter().enumerate() {
         ensure!(
             !field.is_empty() && field.len() <= 9 && field.bytes().all(|b| b.is_ascii_digit()),
@@ -424,7 +424,7 @@ fn program_release(release: &Value) -> Result<Option<ProgramUpdate>> {
     }
     let tag = release["tag_name"].as_str().context("缺少版本号")?;
     let version = tag.strip_prefix('v').unwrap_or(tag);
-    if version_numbers(version)? <= version_numbers(env!("CARGO_PKG_VERSION"))? {
+    if version_numbers(version)? <= version_numbers(env!("ATELIER_VERSION"))? {
         return Ok(None);
     }
     let file = format!("Shadowverse-Atelier-v{version}-Windows.zip");
@@ -551,7 +551,15 @@ mod tests {
     #[test]
     fn only_newer_stable_desktop_releases_with_a_package() {
         let mut r = json!({"tag_name":"v9.10.0","assets":[{"name":"Shadowverse-Atelier-v9.10.0-Windows.zip","size":512,"state":"uploaded"}]});
+        assert!(version_numbers("1.3.3.1").unwrap() > version_numbers("1.3.3").unwrap());
+        assert!(version_numbers("1.3.3.1").unwrap() < version_numbers("1.3.4").unwrap());
+        assert!(version_numbers("1.3.3.1.5").is_err());
         assert!(version_numbers("1.10.0").unwrap() > version_numbers("1.9.9").unwrap());
+        let hotfix = json!({"tag_name":"v9.10.0.1","assets":[{"name":"Shadowverse-Atelier-v9.10.0.1-Windows.zip","size":512,"state":"uploaded"}]});
+        assert_eq!(
+            program_release(&hotfix).unwrap().unwrap().version,
+            "9.10.0.1"
+        );
         let unnamed = program_release(&r).unwrap().unwrap();
         assert_eq!(unnamed.version, "9.10.0");
         assert!(unnamed.notes.is_empty());
@@ -566,7 +574,7 @@ mod tests {
         r["prerelease"] = json!(false);
         r["assets"] = json!([]);
         assert!(program_release(&r).is_err());
-        r["tag_name"] = json!(env!("CARGO_PKG_VERSION"));
+        r["tag_name"] = json!(env!("ATELIER_VERSION"));
         assert!(program_release(&r).unwrap().is_none());
         assert!(program_release(&Value::Null).unwrap().is_none());
     }

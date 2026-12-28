@@ -87,13 +87,13 @@ class UpdateHelperTests(unittest.TestCase):
             archive.writestr('SOURCE-MANIFEST.json', json.dumps(info))
         return sha(self.pkg.read_bytes())
 
-    def launch(self, checksum, *, ready=True, success=True):
+    def launch(self, checksum, *, ready=True, success=True, version='1.3.1'):
         with subprocess.Popen([self.app/EXE, 'parent'], cwd=self.app,
                               creationflags=subprocess.CREATE_NO_WINDOW) as owner:
             try:
                 cmd = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File',
                        self.stage/'apply-in-app.ps1', '-AppDirectory', self.app,
-                       '-ParentId', str(owner.pid), '-Version', '1.3.1', '-Sha256', checksum]
+                       '-ParentId', str(owner.pid), '-Version', version, '-Sha256', checksum]
                 with subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                       env=dict(os.environ, TEMP=str(self.root), TMP=str(self.root)),
                                       creationflags=subprocess.CREATE_NO_WINDOW) as worker:
@@ -151,6 +151,10 @@ class UpdateHelperTests(unittest.TestCase):
     def test_bad_digest(self):
         self.package()
         self.launch('0'*64, ready=False, success=False)
+
+    def test_four_part_upgrade(self):
+        (self.app/'SOURCE-MANIFEST.json').write_text('{"version":"1.3.3"}', 'utf8')
+        self.launch(self.package(version='1.3.3.1'), version='1.3.3.1')
 
     def test_wrong_version(self):
         self.launch(self.package(version='1.3.0'), ready=False, success=False)

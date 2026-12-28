@@ -4,7 +4,8 @@ use cards::{CardApplyRequest, ImageEdit, Rename};
 
 fn card_request(ctx: &AtelierContext, i: usize, req: &Value) -> Result<CardApplyRequest> {
     let card = ctx.cards.get(i).context("无效卡牌")?;
-    let slots = cards::slot_index(ctx, card)?;
+    let mut slots = cards::slot_index(ctx, card)?;
+    cards::append_style_voices(ctx, card, &mut slots);
     let mut changes = CardApplyRequest::default();
     if let Some(map) = req["changes"].as_object() {
         for (key, value) in map {
@@ -12,7 +13,15 @@ fn card_request(ctx: &AtelierContext, i: usize, req: &Value) -> Result<CardApply
             let bytes = B64.decode(value.as_str().context("无效资源")?)?;
             if let Some(media) = slot.media_key {
                 pck::validate_wem(&bytes)?;
-                changes.voices.insert(media, bytes);
+                if slot.variant == 0 {
+                    changes.voices.insert(media, bytes);
+                } else {
+                    changes
+                        .style_voices
+                        .entry(slot.variant)
+                        .or_default()
+                        .insert(media, bytes);
+                }
             } else {
                 let donor_asset = if let Some(source) = req["sources"].get(key) {
                     let id: usize = if let Some(n) = source.as_str() {
@@ -322,6 +331,7 @@ fn commit_inner(ctx: &mut AtelierContext, request: &Value) -> Result<Vec<u8>> {
                 if changes.foils.is_empty()
                     && changes.images.is_empty()
                     && changes.voices.is_empty()
+                    && changes.style_voices.is_empty()
                     && changes.field.is_none()
                     && changes.variant_fields.is_empty()
                     && changes.rename.is_none()

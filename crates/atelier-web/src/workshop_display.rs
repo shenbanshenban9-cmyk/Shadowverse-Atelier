@@ -101,17 +101,31 @@ fn find_card<'a>(ctx: &'a AtelierContext, params: &Value) -> Result<(usize, &'a 
 }
 
 // The same two PCK files and stable MediaKey order as the actual exporter.
-fn changed_voices(ctx: &AtelierContext, card: &CardEntry) -> Result<BTreeMap<MediaKey, Vec<u8>>> {
-    let name = cards::voice_pack(card);
-    let current = &ctx.assets.get(&name).context("未找到卡牌语音包")?.path;
-    let original = texture_io::original_path(ctx, &name)?;
-    if current == &original {
-        return Ok(BTreeMap::new());
+fn changed_voices(
+    ctx: &AtelierContext,
+    card: &CardEntry,
+) -> Result<BTreeMap<(u32, MediaKey), Vec<u8>>> {
+    let mut seen = BTreeSet::new();
+    let mut result = BTreeMap::new();
+    for (group, name) in cards::voice_banks(ctx, card) {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        let Some(asset) = ctx.assets.get(&name) else {
+            continue;
+        };
+        let original = texture_io::original_path(ctx, &name)?;
+        if asset.path == original {
+            continue;
+        }
+        let old = pck::media_slots(&fs::read(original)?)?;
+        for (key, clip) in pck::media_slots(&fs::read(&asset.path)?)? {
+            if old.get(&key).is_some_and(|before| before != &clip) {
+                result.insert((group, key), clip);
+            }
+        }
     }
-    let old = pck::media_slots(&fs::read(original)?)?;
-    let mut changed = pck::media_slots(&fs::read(current)?)?;
-    changed.retain(|key, clip| old.get(key).is_some_and(|before| before != clip));
-    Ok(changed)
+    Ok(result)
 }
 
 pub(super) fn local_voice(ctx: &AtelierContext, params: &Value, index: usize) -> Result<Vec<u8>> {
@@ -245,8 +259,8 @@ pub(super) fn card_display(ctx: &AtelierContext, params: &Value) -> Result<Value
             (SlotKind::Face, _, 0) => "before",
             (SlotKind::Face, _, 1) if card.typ == 1 => "after",
             _ if light => continue,
-            (SlotKind::Header, 0, 0) => "header",
-            (SlotKind::Header, 0, 1) if card.typ == 1 => "headerAfter",
+            (SlotKind::Header, _, 0) => "header",
+            (SlotKind::Header, _, 1) if card.typ == 1 => "headerAfter",
             (SlotKind::Crest, _, _) => "emblem",
             _ => continue,
         };
@@ -303,7 +317,8 @@ pub(super) fn card_display(ctx: &AtelierContext, params: &Value) -> Result<Value
     }
     if local {
         if let Ok(clips) = changed_voices(ctx, card) {
-            result["voices"]=json!(clips.keys().enumerate().map(|(index,key)|json!({
+            result["voices"]=json!(clips.keys().enumerate().map(|(index,(group,key))|json!({
+                "variant":group,
                 "index":index, "media":key.media.unwrap_or(key.bank).to_string(),"bank":key.bank.to_string()
             })).collect::<Vec<_>>());
         }

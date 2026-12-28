@@ -2471,17 +2471,72 @@ window.cardWorkshop = (() => {
       }
       await load();
     }
+    function artName(group){return group?'异画 '+group:'原画'}
+    function artMenu(parent,label,groups,initial,change,prefix=''){
+      const options=[...new Set(groups)].sort((a,b)=>a-b);
+      if(options.length<2&&!options[0])return null;
+      const select=document.createElement('select');
+      select.className='art-switch';
+      select.setAttribute('aria-label',label);
+      for(const group of options)select.add(new Option(prefix+artName(group),String(group)));
+      select.value=String(initial);
+      select.onchange=()=>change(Number(select.value));
+      parent.append(select);
+      return select;
+    }
+    // A preview key is a server ordinal, never a local style number.
+    function previewGroups(visuals,variants,item,meta,local){
+      const refs=Array.isArray(meta.fieldViews)?meta.fieldViews:[];
+      const rows=visuals.filter(v=>['before','after','header','headerAfter'].includes(v.kind))
+        .map(v=>({...v,group:v.variant||0,changed:local&&v.modified}));
+      const known=new Set(rows.map(v=>v.group));
+      const unknown=new Map();
+      for(const k of variants){
+        const match=/^(before|after|headerAfter|header)([2-4]?)$/.exec(k);
+        if(!match)continue;
+        const kind=match[1],art=item.variantArt?.[k];
+        let row=rows.find(v=>v.kind===kind&&(art?String(v.art)===String(art):v.group===(Number(match[2]||1)-1)));
+        if(!row){
+          const evolved=kind==='after'||kind==='headerAfter';
+          const ref=art&&refs.find(r=>String(evolved?r.after:r.before)===String(art));
+          const related=art&&rows.find(v=>String(v.art)===String(art));
+          let group=ref?.group??related?.group;
+          if(group==null){
+            const key=art?String(Number(art)-(evolved?1:0)):'ordinal-'+match[2];
+            if(!unknown.has(key)){
+              let next=Number(match[2]||1)-1;
+              while(known.has(next))next++;
+              unknown.set(key,next);known.add(next);
+            }
+            group=unknown.get(key);
+          }
+          rows.push(row={kind,art,group});
+        }
+        row.key=k;row.changed=true;
+      }
+      const changed=local?refs.filter(r=>r.values?.length===12&&r.defaults?.length===12&&r.values.some((x,i)=>Math.abs(x-r.defaults[i])>1e-6)):(item.fieldViews||[]);
+      const focus=changed.map(r=>r.art?refs.find(f=>String(f.before)===String(r.art))?.group:r.group).find(n=>n!=null)??rows.find(v=>v.changed)?.group??0;
+      return {rows,focus};
+    }
     function voicePlayer(panel,item,tracks,local){
       if(!panel||!Array.isArray(tracks)||!tracks.length)return;
       const group=document.createElement('section');
       group.className='samples';
       group.innerHTML='<h3>语音试听</h3><div><select aria-label="选择投稿语音"></select><button type="button" aria-pressed="false">播放</button></div><p role="status"></p>';
       const menu=group.querySelector('select'),button=group.querySelector('button'),message=group.lastChild;
-      for(const track of tracks){
+      const choices=tracks.filter(t=>Number.isInteger(t.variant)).map(t=>t.variant);
+      const grouped=choices.length===tracks.length;
+      function fill(selected){
+       menu.replaceChildren();
+       for(const track of tracks){
+        if(grouped&&track.variant!==selected)continue;
         if(!Number.isInteger(track.index)||track.index<0||track.index>=1000)continue;
         const label='语音 '+String(menu.length+1).padStart(2,'0');
         menu.add(new Option(label+(track.media?' · '+track.media:''),String(track.index)));
       }
+      }
+      if(grouped)artMenu(group.firstChild,'试听画版',choices,choices[0],v=>{stop();fill(v)});
+      fill(choices[0]);
       if(!menu.length)return;
       const footer=panel.querySelector('.feedback,.actions');
       panel.insertBefore(group,footer?.parentElement===panel?footer:null);
@@ -2556,7 +2611,7 @@ window.cardWorkshop = (() => {
       ctx.globalCompositeOperation='source-over';
       ctx.drawImage(frame,0,0,256,256);
     }
-    function showFields(holder,item,meta,local,visuals,variants){
+    function showFields(holder,item,meta,local,visuals,variants,focus,rows){
       const valid=a=>Array.isArray(a)&&a.length===12&&a.every(Number.isFinite);
       const references=Array.isArray(meta.fieldViews)?meta.fieldViews:[];
       const submitted=local?[]:(item.fieldViews||[]);
@@ -2571,11 +2626,12 @@ window.cardWorkshop = (() => {
           variants.some(k=>/^(before|after)[2-4]?$/.test(k)&&
             (item.variantArt?.[k]?[ref.before,ref.after].includes(item.variantArt[k]):!ref.group));
         const changed=local&&valid(ref.values)&&valid(ref.defaults)&&ref.values.some((x,i)=>Math.abs(x-ref.defaults[i])>1e-6);
-        if(modified||changed||local&&!ref.group&&item.tags?.includes('战场取景')){
+        if(modified||changed||valid(local?ref.values:ref.defaults)){
           candidates.push({...ref,values:local?ref.values:ref.defaults});
         }
       }
       if(!candidates.length)return;
+      candidates.sort((a,b)=>Number(b.group===focus)-Number(a.group===focus));
       const section=document.createElement('section');
       section.className='battle-views';
       section.innerHTML='<h3>战场取景</h3><div class="battle-row"></div>';
@@ -2599,8 +2655,7 @@ window.cardWorkshop = (() => {
           const kind=state?'after':'before',art=f[kind]||(state&&/^\d{1,14}$/.test(f.before)?String(Number(f.before)+1):null);
           if(!images.has(kind)){
             const v=visuals.find(v=>v.kind===kind&&(art?v.art===art:(v.variant||0)===(f.group||0)));
-            const key=variants.find(k=>/^(before|after)[2-4]?$/.test(k)&&k.startsWith(kind)&&
-              (art&&item.variantArt?.[k]?item.variantArt[k]===art:!f.group&&k===kind));
+            const key=rows.find(r=>r.kind===kind&&(art?String(r.art)===String(art):r.group===f.group))?.key;
             const task=key?preview(item,key):Promise.resolve(local?v?.current:v?.original);
             images.set(kind,task.then(url=>loadArt(url,true)));
           }
@@ -2662,12 +2717,14 @@ window.cardWorkshop = (() => {
       }
       originalName=String(originalName||meta.name||currentName);
       onOriginalName?.(originalName);
-      const source=(v,kind)=>v.kind===kind&&!v.variant;
-      const hasFace=variants.includes('before')||variants.includes('after');
-      const hasCover=item.preview&&!hasFace&&(item.hasCover||!variants.length);
-      const states=['before','after'].filter(k=>variants.includes(k)||
-        (k==='before'&&(hasCover||local&&item.cover))||visuals.some(v=>source(v,k)));
-      const selected=variants.includes('after')&&!variants.includes('before')?'after':states[0];
+      const {rows:artRows,focus}=previewGroups(visuals,variants,item,meta,local);
+      const faces=artRows.filter(v=>v.kind==='before'||v.kind==='after');
+      const hasCover=item.preview&&!faces.some(v=>v.key)&&(item.hasCover||!variants.length);
+      if((hasCover||local&&item.cover)&&!faces.some(v=>!v.group&&v.kind==='before'))faces.push({group:0,kind:'before'});
+      let active=faces.find(v=>v.changed)?.group??faces.find(v=>v.group===focus)?.group??faces[0]?.group??0;
+      const states=['before','after'].filter(k=>faces.some(v=>v.kind===k));
+      const preferred=()=>faces.find(v=>v.group===active&&v.changed)?.kind||faces.find(v=>v.group===active)?.kind;
+      let selected=preferred();
       viewRoot.innerHTML='<div class="comparison-stage"><div class="deck"></div></div>'+
         (states.length>1?'<div class="variants">'+states.map(k=>'<button type="button" data-variant="'+k+'">'+labels[k]+'</button>').join('')+'</div>':'')+
         '<div class="supplements"></div>';
@@ -2684,18 +2741,21 @@ window.cardWorkshop = (() => {
       let sequence=0;
       async function draw(kind){
         const n=++sequence;
-        for(const chip of chips)chip.setAttribute('aria-pressed',String(chip.dataset.variant===kind));
+        selected=kind;
+        for(const chip of chips){
+          chip.disabled=!faces.some(v=>v.group===active&&v.kind===chip.dataset.variant);
+          chip.setAttribute('aria-pressed',String(chip.dataset.variant===kind));
+        }
         if(chips.length)chips[0].parentNode.dataset.active=kind;
-        const art=item.variantArt?.[kind];
-        const entry=visuals.find(v=>v.kind===kind&&art&&v.art===art)||visuals.find(v=>source(v,kind));
+        const entry=faces.find(v=>v.group===active&&v.kind===kind);
         const original=entry?.original;
-        const remote=variants.includes(kind)||kind==='before'&&hasCover;
+        const remote=entry?.key||!active&&kind==='before'&&hasCover;
         const marker=kind==='after'?'进化后':'进化前';
         if(!deck.querySelector('.print-card'))deck.innerHTML=waiting('正在载入'+marker+'卡面');
         deck.setAttribute('aria-busy','true');
         try{
-          const url=local?entry?.current||(kind==='before'?item.cover:''):
-            remote?await preview(item,variants.includes(kind)?kind:''):original;
+          const url=local?entry?.current||(!active&&kind==='before'?item.cover:''):
+            remote?await preview(item,entry?.key||''):original;
           if(!alive()||n!==sequence)return;
           if(!url){deck.innerHTML=emptyArt;return}
           deck.className='deck';
@@ -2709,7 +2769,7 @@ window.cardWorkshop = (() => {
             motion(face,[{opacity:.48,transform:'translate('+x+'px,12px) rotate('+tilt+'deg) scale(.96)'},
               {opacity:1,transform:'none'}],n===1?440:310,current?38:0);
           }
-          if(original)deck.insertAdjacentHTML('beforeend','<span class="base-tag">原卡</span><span class="mod-tag">现卡</span>');
+          if(original)deck.insertAdjacentHTML('beforeend',(picker?'':'<span class="base-tag">原卡</span>')+'<span class="mod-tag">现卡</span>');
         }catch{
           if(!alive()||n!==sequence)return;
           deck.innerHTML=empty('卡面加载失败','<button type="button">重试</button>');
@@ -2719,22 +2779,27 @@ window.cardWorkshop = (() => {
         }
       }
       for(const chip of chips)chip.onclick=()=>draw(chip.dataset.variant);
+      const picker=artMenu(stage,'原卡与现卡画版',faces.map(v=>v.group),active,g=>{
+        active=g;
+        draw(faces.some(v=>v.group===g&&v.kind===selected)?selected:preferred());
+      },'原卡 · ');
       if(selected)draw(selected);
       else stage.hidden=true;
       const extras=[];
       for(const key of variants){
         const match=extraPattern.exec(key);
-        if(match)extras.push({kind:match[1],art:item.variantArt?.[key],key});
+        if(match&&!match[1].startsWith('header'))extras.push({kind:match[1],art:item.variantArt?.[key],key});
       }
       for(const v of visuals){
-        if(!extraPattern.test(v.kind)||v.variant&&!v.modified)continue;
+        if(v.kind.startsWith('header')||!extraPattern.test(v.kind)||v.variant&&!v.modified)continue;
         if((v.kind==='emblem'||v.kind==='faith')&&(!local||!v.modified))continue;
         if(extras.some(e=>e.kind===v.kind&&(!e.art||e.art===v.art)))continue;
         const url=local?v.current:v.original;
         if(url)extras.push({kind:v.kind,art:v.art,url});
       }
       const holder=viewRoot.querySelector('.supplements');
-      showFields(holder,item,meta,local,visuals,variants);
+      for(const v of artRows)if(v.kind.startsWith('header'))extras.push({...v,url:local?v.current:v.original});
+      showFields(holder,item,meta,local,visuals,variants,focus,artRows);
       for(const [title,types] of [['横幅',['header','headerAfter']],['纹章',['emblem']],['信仰',['faith']]]){
         const rows=types.flatMap(kind=>extras.filter(e=>e.kind===kind));
         if(!rows.length)continue;
@@ -2743,7 +2808,13 @@ window.cardWorkshop = (() => {
         group.innerHTML='<h3>'+title+'</h3><div></div>';
         const block=group.lastChild;
         holder.append(group);
-        for(const row of rows){
+        const initial=rows.find(r=>r.changed)?.group??rows.find(r=>r.group===focus)?.group??rows[0].group;
+        if(types.length>1)artMenu(group.firstChild,'横幅画版',rows.map(r=>r.group),initial,banners);
+        banners(initial);
+        function banners(variant){
+         block.replaceChildren();
+         for(const row of rows){
+          if(types.length>1&&row.group!==variant)continue;
           const label=types.length>1?labels[row.kind]+'横幅':title;
           const btn=document.createElement('button');
           btn.type='button';
@@ -2753,8 +2824,8 @@ window.cardWorkshop = (() => {
           block.append(btn);
           btn.onclick=()=>{if(img.naturalWidth)zoomVisual(img,label)};
           const fail=()=>{
-            btn.remove();
-            if(!block.childElementCount)group.remove();
+            if(!btn.isConnected)return;
+            btn.disabled=true;btn.textContent=label+'暂不可用';
           };
           img.onerror=fail;
           if(row.key)preview(item,row.key).then(url=>{if(alive())img.src=url}).catch(()=>{
@@ -2763,6 +2834,7 @@ window.cardWorkshop = (() => {
             btn.onclick=()=>showcase(host,item,local,onOriginalName);
           });
           else img.src=row.url;
+         }
         }
       }
       if(stage.hidden&&!holder.childElementCount){stage.innerHTML=emptyArt;stage.hidden=false}

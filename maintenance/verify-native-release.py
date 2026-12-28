@@ -47,9 +47,9 @@ def package_spec(channel='release'):
     """Shared with build-native-release.py. No build, environment or network access."""
     require(channel in CHANNELS, 'Invalid Windows package channel')
     with (REPO / 'Cargo.toml').open('rb') as f:
-        version = tomllib.load(f)['workspace']['package']['version']
-    require(re.fullmatch(r'\d+\.\d+\.\d+', version), 'Expected a numeric Cargo release version')
-    root = REPO.parent / ('release-v' + version.rsplit('.', 1)[0])
+        version = tomllib.load(f)['workspace']['package']['version'].replace('+', '.')
+    require(re.fullmatch(r'\d+\.\d+\.\d+(?:\.\d+)?', version), 'Expected a numeric Cargo release version')
+    root = REPO.parent / ('release-v' + '.'.join(version.split('.')[:2]))
     suffix = ''
     if channel != 'release':
         root /= channel

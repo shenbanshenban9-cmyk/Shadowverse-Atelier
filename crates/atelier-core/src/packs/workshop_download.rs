@@ -127,8 +127,8 @@ struct Writer<'a> {
     faces: Vec<VariantFace>,
     links: &'a FieldLinks,
     fields: BTreeMap<u32, battle_field::Coordinates>,
-    voice: String,
-    slots: Option<BTreeMap<MediaKey, Vec<u8>>>,
+    voices: BTreeSet<String>,
+    slots: Option<(String, BTreeMap<MediaKey, Vec<u8>>)>,
     selection: Option<&'a WorkshopSelection>,
     part: &'static str,
 }
@@ -296,17 +296,15 @@ impl Writer<'_> {
         )
     }
     fn audio(&mut self, name: &str, platform: &str, media: &Value, clip: &[u8]) -> Result<()> {
-        let target = &self.voice;
         let here = if platform == "android" {
             "sound/Android/"
         } else {
             "sound/Windows/"
         };
-        ensure!(
-            name.starts_with(here) && texture_io::leaf(name) == texture_io::leaf(target),
-            "语音包与目标卡牌不符"
-        );
-        self.validate(target)?;
+        let token = name.strip_prefix(here).context("语音平台错误")?;
+        let target = format!("sound/Windows/{token}");
+        ensure!(self.voices.contains(&target), "语音包与目标卡牌不符");
+        self.validate(&target)?;
         let key = if platform == "android" {
             MediaKey {
                 bank: number(media)?,
@@ -316,19 +314,20 @@ impl Writer<'_> {
             let (bank, media) = serde_json::from_value(media.clone())?;
             MediaKey { bank, media }
         };
-        if self.slots.is_none() {
-            self.slots = Some(pck::media_slots(&fs::read(original_path(
-                self.ctx, target,
-            )?)?)?);
+        if self.slots.as_ref().is_none_or(|(pack, _)| pack != &target) {
+            self.slots = Some((
+                target.clone(),
+                pck::media_slots(&fs::read(original_path(self.ctx, &target)?)?)?,
+            ));
         }
         let old = self
             .slots
             .as_ref()
-            .and_then(|s| s.get(&key))
+            .and_then(|(_, s)| s.get(&key))
             .context("目标区服缺少该卡语音槽位")?;
         pck::validate_wem(clip)?;
         self.append(
-            &target.clone(),
+            &target,
             json!({"kind":"voice","media":[key.bank,key.media],"base":digest(old)}),
             clip,
             None,
@@ -675,7 +674,7 @@ pub(super) fn convert_selected(
             faces: cards::variant_faces(ctx, card),
             links: &links,
             fields: BTreeMap::new(),
-            voice: cards::voice_pack(card),
+            voices: cards::voice_banks(ctx, card).into_values().collect(),
             slots: None,
             selection,
             part: "",

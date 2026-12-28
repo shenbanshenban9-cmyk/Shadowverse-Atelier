@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$AppDirectory,
     [Parameter(Mandatory)][int]$ParentId,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$')][string]$Version,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(?:\.[0-9]{1,9})?$')][string]$Version,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$Sha256
 )
 $ErrorActionPreference='Stop'

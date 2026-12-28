@@ -55,6 +55,7 @@ pub struct CardApplyRequest {
     pub images: BTreeMap<String, ImageEdit>,
     pub voices: BTreeMap<MediaKey, Vec<u8>>,
     pub voice_variant: Option<u32>,
+    pub style_voices: BTreeMap<u32, BTreeMap<MediaKey, Vec<u8>>>,
     pub field: Option<CropEdit>,
     pub variant_fields: BTreeMap<u32, CropEdit>,
     pub source_variant: Option<u32>,
@@ -245,6 +246,17 @@ pub(crate) fn stage_card_edits(
     if !request.voices.is_empty() {
         let name = voice::pack(&voice::name(card));
         batch.stage(&name, |raw| Ok(pck::replace_media(raw, &request.voices)?))?;
+    }
+    if !request.style_voices.is_empty() {
+        let banks = voice::voice_banks(ctx, card);
+        for (group, clips) in &request.style_voices {
+            let path = banks.get(group).context("该异画没有独立语音包")?;
+            ensure!(
+                *group > 0 && !banks.range(..*group).any(|(_, p)| p == path),
+                "共用语音包不能作为异画单独写入"
+            );
+            batch.stage(path, |raw| Ok(pck::replace_media(raw, clips)?))?;
+        }
     }
     let updated = if request.rename.is_some()
         || request.field.is_some()

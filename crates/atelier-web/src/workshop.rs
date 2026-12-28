@@ -39,7 +39,7 @@ mod upload;
 #[path = "workshop_local.rs"]
 mod local;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = env!("ATELIER_VERSION");
 const MAX_ZIP: u64 = 100 << 20;
 const MAX_JSON: u64 = 1 << 20;
 const MAX_CARDS: usize = 100;

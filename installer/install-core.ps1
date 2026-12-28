@@ -58,13 +58,13 @@ function Get-InstallUrl([string]$Url, $Options) {
     return $Url
 }
 function Select-InstallAssets($Release) {
-    if ($Release.draft -or $Release.prerelease -or $Release.tag_name -notmatch '^v?\d+\.\d+(\.\d+)?$') { throw '未找到正式版本号。' }
+    if ($Release.draft -or $Release.prerelease -or $Release.tag_name -notmatch '^v?\d+\.\d+(?:\.\d+){0,2}$') { throw '未找到正式版本号。' }
     $version=Convert-InstallVersion $Release.tag_name
     $minimum=Convert-InstallVersion $script:AtelierInstallerVersion
     if ($minimum -and $version -lt $minimum) { throw ('最新正式版 '+$Release.tag_name+' 低于安装器版本，请检查发布状态或切换线路。') }
     $all=@($Release.assets | Where-Object { $_.name -and $_.browser_download_url })
     if ($version -ge [version]'1.3.0') {
-        $expected='Shadowverse-Atelier-v'+$version.ToString(3)+'-Windows.zip'
+        $expected='Shadowverse-Atelier-v'+$(if ($version.Revision -gt 0) { $version.ToString(4) } else { $version.ToString(3) })+'-Windows.zip'
         $zips=@($all | Where-Object { $_.name -ceq $expected })
     } else {
         # Earlier tags used several spellings of the Windows archive name.
@@ -255,7 +255,7 @@ function Assert-InstallManifest([string]$Folder,[version]$Version,$Files,$State)
         if (-not $Files.ContainsKey($name)) { throw ('正式包缺少文件：'+$name) }
     }
     $info=Get-Content -LiteralPath (Join-Path $Folder $manifest) -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($info.version -cne $Version.ToString(3) -or $info.channel -cne 'release' -or $info.runtime -cne 'Rust + WebView2') { throw '程序清单与 Windows 正式版不匹配。' }
+    if ($info.version -cne $(if ($Version.Revision -gt 0) { $Version.ToString(4) } else { $Version.ToString(3) }) -or $info.channel -cne 'release' -or $info.runtime -cne 'Rust + WebView2') { throw '程序清单与 Windows 正式版不匹配。' }
     $remaining=$Files.Clone()
     $remaining.Remove($manifest)
     foreach ($row in $info.files.PSObject.Properties) {

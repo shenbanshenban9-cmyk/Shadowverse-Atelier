@@ -39,7 +39,8 @@ pub(crate) fn request(ctx: &AtelierContext, tools: &ExternalTools, req: &Value) 
             leader_view::read(ctx, tools, req)
         }
         "voice-original" | "listen" | "audio-convert" => {
-            let slots = cards::slot_index(ctx, card()?)?;
+            let mut slots = cards::slot_index(ctx, card()?)?;
+            cards::append_style_voices(ctx, card()?, &mut slots);
             let s = slots
                 .get(number("slot")? as usize)
                 .context("语音槽不存在")?;

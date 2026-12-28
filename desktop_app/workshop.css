@@ -1189,3 +1189,7 @@ body.home button.ws-launch{
  :host .drawer footer{gap:8px}
  :host .drawer footer button{padding-inline:10px}
 }
+
+.showcase .comparison-stage>.art-switch{position:absolute;top:12px;left:12px;z-index:5;max-width:55%;padding:6px 8px;background:#fff;color:#24385a;border:1px solid #b9cae3;border-radius:9px;font-size:14px}
+.showcase .banners h3,.samples h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.showcase .banners h3 select,.samples h3 select{width:auto;max-width:55%;color:#24385a;background:white;border-radius:8px;padding:5px}

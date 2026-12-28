@@ -1,7 +1,7 @@
 //! 保留原始 MsgPack 编码，只修改目标 float32 的四字节负载。
 use crate::{
     master_memory::MasterMemory,
-    schema::{CardMaster, CardResourceMaster as Resource},
+    schema::{CardMaster, CardResourceMaster as Resource, CardStyleResource},
     Error, Result,
 };
 use rmpv::{
@@ -182,7 +182,44 @@ pub fn patch_fields(data: &[u8], target: Target, edit: &FieldEdit<'_>) -> Result
     let master = MasterMemory::parse(data)?;
     let mut raw = master.raw(Resource::TABLE)?;
     let rows = scan(&raw)?;
-    let (rid, linked) = resolve(&target_cards(&master, target)?, target, &rows, true)?;
+    let (rid, mut linked) = resolve(&target_cards(&master, target)?, target, &rows, true)?;
+    // A token or emblem can share a UV anchor without being the same printing.
+    // Only declared style siblings and their matching textures belong to an alternate edit.
+    if matches!(target, Target::Resource(_)) && master.toc().contains_key(CardStyleResource::TABLE)
+    {
+        let styles = CardStyleResource::read(&master)?;
+        if styles.iter().any(|s| s.resource == rid) {
+            let cards = CardMaster::read(&master)?;
+            let owners: HashSet<_> = styles
+                .iter()
+                .filter(|s| s.resource == rid)
+                .filter_map(|s| {
+                    cards
+                        .iter()
+                        .find(|c| c.id == s.card)
+                        .map(|c| (s.style, c.pair))
+                })
+                .collect();
+            let siblings: HashSet<_> = styles
+                .iter()
+                .filter(|s| linked.contains(&s.resource) && owners.contains(&(s.style, s.card)))
+                .map(|s| s.resource)
+                .collect();
+            let textures: Vec<_> = rows
+                .iter()
+                .filter(|r| r.id == rid || siblings.contains(&r.id))
+                .filter_map(Row::texture)
+                .collect();
+            linked.retain(|id| {
+                *id == rid
+                    || rows.iter().any(|r| {
+                        r.id == *id
+                            && r.texture()
+                                .is_some_and(|texture| textures.contains(&texture))
+                    })
+            });
+        }
+    }
     let current = rows
         .iter()
         .find(|r| r.id == rid)

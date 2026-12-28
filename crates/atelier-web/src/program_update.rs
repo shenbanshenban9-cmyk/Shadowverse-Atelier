@@ -46,7 +46,7 @@ fn https() -> Result<Command> {
         "--connect-timeout",
         "8",
         "--user-agent",
-        concat!("Shadowverse-Atelier/", env!("CARGO_PKG_VERSION")),
+        concat!("Shadowverse-Atelier/", env!("ATELIER_VERSION")),
     ]);
     Ok(curl)
 }
@@ -92,7 +92,7 @@ fn checksum_asset(body: &str) -> Result<(String, String)> {
 fn fallback() -> Result<Option<ProgramUpdate>> {
     let text = small(&format!("{REPO}/latest/download/SHA256.txt"))?;
     let (version, sha) = checksum_asset(&text)?;
-    if version_numbers(&version)? <= version_numbers(env!("CARGO_PKG_VERSION"))? {
+    if version_numbers(&version)? <= version_numbers(env!("ATELIER_VERSION"))? {
         return Ok(None);
     }
     let notes=small(&format!("https://raw.githubusercontent.com/shenbanshenban9-cmyk/Shadowverse-Atelier/v{version}/docs/release/v{version}.md")).unwrap_or_default();
@@ -321,7 +321,7 @@ fn launch(dir: &Path, update: &ProgramUpdate) -> Result<()> {
         .to_str()
         .context("程序路径无效")?;
     let app = app.strip_prefix(r"\\?\").unwrap_or(app);
-    let core = PS_CORE.replace("__ATELIER_INSTALLER_VERSION__", env!("CARGO_PKG_VERSION"));
+    let core = PS_CORE.replace("__ATELIER_INSTALLER_VERSION__", env!("ATELIER_VERSION"));
     for (name, body) in [
         ("install-core.ps1", core.as_str()),
         ("apply-in-app.ps1", PS_APPLY),
@@ -395,7 +395,12 @@ mod tests {
             checksum_asset(&format!("abc  other.exe\n{line}\r\n")).unwrap(),
             ("2.0.1".into(), hash.clone())
         );
+        assert_eq!(
+            checksum_asset(&line.replace("2.0.1", "1.3.3.1")).unwrap().0,
+            "1.3.3.1"
+        );
         for bad in [
+            line.replace("2.0.1", "1.3.3.1.1"),
             line.replace("2.0.1", "../1"),
             line.replace(&hash, "abcd"),
             format!("{line}\n{line}"),

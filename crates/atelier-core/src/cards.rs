@@ -30,8 +30,8 @@ pub use variant::{
 };
 pub(crate) use voice::VoiceResource;
 pub use voice::{
-    apply_wem_gain, load_variant_voice_plan, preview_wem_gain, variant_voice_plan,
-    LoadedVariantVoicePlan, VariantVoicePlan, VoiceMatch,
+    append_style_voices, apply_wem_gain, load_variant_voice_plan, preview_wem_gain,
+    variant_voice_plan, voice_banks, LoadedVariantVoicePlan, VariantVoicePlan, VoiceMatch,
 };
 
 const HEADER: &str = "Card/Header/log_";

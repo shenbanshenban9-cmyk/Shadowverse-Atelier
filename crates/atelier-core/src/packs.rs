@@ -85,7 +85,8 @@ fn allowed(ctx: &AtelierContext, owner: &str) -> Result<BTreeSet<String>> {
             .iter()
             .find(|c| Some(c.id) == card_id)
             .context("未知卡牌")?;
-        names.extend([MASTER.into(), cards::voice_pack(card)]);
+        names.insert(MASTER.into());
+        names.extend(cards::voice_banks(ctx, card).into_values());
         let mut crests: BTreeSet<_> = card.links.iter().map(|(_, s)| s.clone()).collect();
         for f in cards::variant_faces(ctx, card) {
             let art = f.art;

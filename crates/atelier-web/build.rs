@@ -28,6 +28,8 @@ fn resource(out: &mut Vec<u8>, kind: u16, id: u16, data: &[u8]) {
 }
 
 fn main() {
+    let version = env::var("CARGO_PKG_VERSION").unwrap().replace('+', ".");
+    println!("cargo:rustc-env=ATELIER_VERSION={version}");
     println!("cargo:rustc-check-cfg=cfg(workshop_local)");
     println!("cargo:rustc-check-cfg=cfg(workshop_cloud_test)");
     for name in [

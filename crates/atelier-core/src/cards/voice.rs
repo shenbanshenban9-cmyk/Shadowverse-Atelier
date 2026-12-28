@@ -68,8 +68,69 @@ fn resource<'a>(ctx: &'a AtelierContext, card: &CardEntry) -> Option<&'a VoiceRe
     ctx.voice_resources.get(ctx.card_resources.get(&card.id)?)
 }
 pub(super) fn slots(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<SlotDescriptor>> {
-    let voice = name(card);
-    let asset = pack(&voice);
+    bank_slots(ctx, 0, &card.art, &name(card), resource(ctx, card))
+}
+
+// Only map packs explicitly bound to this card's styles. Never use an
+// alternate donor fallback as an editable destination.
+pub fn voice_banks(ctx: &AtelierContext, card: &CardEntry) -> BTreeMap<u32, String> {
+    let mut banks = BTreeMap::from([(0, pack(&name(card)))]);
+    for face in super::variant_faces(ctx, card)
+        .into_iter()
+        .filter(|f| f.state == 0 && f.variant > 0)
+    {
+        let Some(row) = face
+            .resource_id()
+            .ok()
+            .and_then(|rid| ctx.voice_resources.get(&rid))
+        else {
+            continue;
+        };
+        if row.voice.is_empty() {
+            continue;
+        }
+        let path = pack(&row.voice);
+        if downloaded(ctx, &path) {
+            banks.insert(face.variant, path);
+        }
+    }
+    banks
+}
+
+pub fn append_style_voices(
+    ctx: &AtelierContext,
+    card: &CardEntry,
+    slots: &mut Vec<SlotDescriptor>,
+) {
+    let mut seen = BTreeSet::new();
+    for (group, path) in voice_banks(ctx, card) {
+        if !seen.insert(path) || group == 0 {
+            continue;
+        }
+        let Ok(face) = variant_face(ctx, card, group) else {
+            continue;
+        };
+        let Some(row) = face
+            .resource_id()
+            .ok()
+            .and_then(|id| ctx.voice_resources.get(&id))
+        else {
+            continue;
+        };
+        if let Ok(extra) = bank_slots(ctx, group, &face.art, &row.voice, Some(row)) {
+            slots.extend(extra);
+        }
+    }
+}
+
+fn bank_slots(
+    ctx: &AtelierContext,
+    variant: u32,
+    art: &str,
+    voice: &str,
+    source: Option<&VoiceResource>,
+) -> Result<Vec<SlotDescriptor>> {
+    let asset = pack(voice);
     if !downloaded(ctx, &asset) {
         return Ok(vec![]);
     }
@@ -79,10 +140,10 @@ pub(super) fn slots(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<SlotDe
         .iter()
         .map(|c| (c.id.to_string(), c.name.clone()))
         .collect();
-    let events = resource(ctx, card)
+    let events = source
         .into_iter()
         .flat_map(|r| &r.events)
-        .map(|(event, title)| (event.clone(), voice_label(event, &voice, title, &names)))
+        .map(|(event, title)| (event.clone(), voice_label(event, voice, title, &names)))
         .collect();
     let labels = pck::labels(&data, &events);
     let media = pck::ordered_media(&data)?;
@@ -98,8 +159,8 @@ pub(super) fn slots(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<SlotDe
                 kind: SlotKind::Voice,
                 label: format!("{action} · {clip:03}"),
                 asset: asset.clone(),
-                art: card.art.clone(),
-                variant: 0,
+                art: art.to_owned(),
+                variant,
                 state: 0,
                 size: None,
                 has_foil: false,

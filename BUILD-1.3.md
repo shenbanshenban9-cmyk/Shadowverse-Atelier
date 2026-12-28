@@ -1,4 +1,4 @@
-# Windows 1.3.2 构建与测试
+# Windows 1.3.3 构建与测试
 
 在 Windows x64 上打开 PowerShell，切到本仓库根目录。以下命令只在本地构建和校验客户端，不会发布 GitHub Release。
 
@@ -23,18 +23,18 @@ python -B -X utf8 tools/check-source.py --snapshot
 首次构建建议指定一个新的空目录。不要选用正在使用的客户端、游戏目录或备份目录。
 
 ```powershell
-$out = Join-Path $PWD '.work/windows-1.3.2'
+$out = Join-Path $PWD '.work/windows-1.3.3'
 python -B -X utf8 maintenance/build-native-release.py --output "$out"
 python -B -X utf8 maintenance/verify-native-release.py --channel release --root "$out"
 ```
 
-校验通过后，运行输出目录中的 `影之工坊.exe`。保持 `atelier-web.exe`、`legacy-bcn.dll`、`WebView2Loader.dll`、`assets/` 和 `编码器许可证/` 的相对位置。便携包为 `Shadowverse-Atelier-v1.3.2-Windows.zip`。输出目录的 `SOURCE-MANIFEST.json` 记录打包文件，`SHA256.txt` 列出四个程序文件和 ZIP 的哈希。校验命令可加 `--installed <解压目录>` 比对另一份解压结果。
+校验通过后，运行输出目录中的 `影之工坊.exe`。保持 `atelier-web.exe`、`legacy-bcn.dll`、`WebView2Loader.dll`、`assets/` 和 `编码器许可证/` 的相对位置。便携包为 `Shadowverse-Atelier-v1.3.3-Windows.zip`。输出目录的 `SOURCE-MANIFEST.json` 记录打包文件，`SHA256.txt` 列出四个程序文件和 ZIP 的哈希。校验命令可加 `--installed <解压目录>` 比对另一份解压结果。
 
-省略 `--output` 和 `--root` 时，两脚本默认使用仓库上一级的 `release-v1.3/`。检测到已有安装、其他渠道或已建候选目录时会选用其中的 `candidate-v1.3.2/`。默认编译缓存位于 `../.work/v12/target/`，可用 `CARGO_TARGET_DIR` 更改。修改 Rust 或编码器源码后请完整重编，`--package-only` 会复用先前的二进制文件。
+省略 `--output` 和 `--root` 时，两脚本默认使用仓库上一级的 `release-v1.3/`。检测到已有安装、其他渠道或已建候选目录时会选用其中的 `candidate-v1.3.3/`。默认编译缓存位于 `../.work/v12/target/`，可用 `CARGO_TARGET_DIR` 更改。修改 Rust 或编码器源码后请完整重编，`--package-only` 会复用先前的二进制文件。
 
 ### 可选安装器
 
-使用默认输出目录构建且校验通过后，可运行 `python -B -X utf8 installer/build_installer.py` 生成 BAT 安装器，再加 `--check` 校验。使用上面的自定义目录时，可单独运行 `python -B -X utf8 installer/build_installer.py --standalone .work/installer-1.3.2`。该模式只生成下载器和校验文件，不会嵌入本地 ZIP。验证尚未发布的版本请直接使用本地便携包。
+使用默认输出目录构建且校验通过后，可运行 `python -B -X utf8 installer/build_installer.py` 生成 BAT 安装器，再加 `--check` 校验。使用上面的自定义目录时，可单独运行 `python -B -X utf8 installer/build_installer.py --standalone .work/installer-1.3.3`。该模式只生成下载器和校验文件，不会嵌入本地 ZIP。验证尚未发布的版本请直接使用本地便携包。
 
 ## 开发测试
 

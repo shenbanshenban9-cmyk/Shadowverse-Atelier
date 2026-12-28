@@ -76,11 +76,11 @@ fn run() -> Result<()> {
     };
     let window = builder
         .with_title(if cfg!(workshop_cloud_test) {
-            concat!("影之工坊 v", env!("CARGO_PKG_VERSION"), " 云端测试版")
+            concat!("影之工坊 v", env!("ATELIER_VERSION"), " 云端测试版")
         } else if option_env!("ATELIER_WORKSHOP_URL").is_none() {
-            concat!("影之工坊 v", env!("CARGO_PKG_VERSION"), " 测试版")
+            concat!("影之工坊 v", env!("ATELIER_VERSION"), " 测试版")
         } else {
-            concat!("影之工坊 v", env!("CARGO_PKG_VERSION"))
+            concat!("影之工坊 v", env!("ATELIER_VERSION"))
         })
         .with_inner_size(LogicalSize::new(1440.0, 960.0))
         .with_min_inner_size(LogicalSize::new(960.0, 640.0))
