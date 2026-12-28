@@ -46,8 +46,8 @@
     },
     {
       "path": "README.md",
-      "size": 3661,
-      "sha256": "d6c21c3f436596f3234f1c3aa114a81c98697014ce87451aaa52faa152e4f4f4"
+      "size": 3551,
+      "sha256": "a6814263e3fab46a5a0a0ffc93f395f75acdadd311633aaca26edd12711a877f"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -1363,6 +1363,16 @@
       "path": "docs/release/安装器使用与发布说明.md",
       "size": 5084,
       "sha256": "353e29f945246f464a0e0cd20d4abed0fa73aa2f60865a4242a097e144ad09cf"
+    },
+    {
+      "path": "docs/screenshots/pc-editor.webp",
+      "size": 867250,
+      "sha256": "c23d1962e6a2525fb9ec4c5af05cc7e4a79078e6d42a9f7e70d30cb4a4f034e2"
+    },
+    {
+      "path": "docs/screenshots/pc-home.webp",
+      "size": 627592,
+      "sha256": "cc67c962c6abcfdd0491595995b44d72197e0fb121f5ed6b5e9dfbb14800b23e"
     },
     {
       "path": "installer/README.md",
