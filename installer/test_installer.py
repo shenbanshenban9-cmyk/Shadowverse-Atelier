@@ -57,8 +57,11 @@ class InstallerTest(unittest.TestCase):
         for name in self.checks['FRONTEND']:
             (self.native / 'desktop_app' / name).write_bytes(b'asset')
             files['assets/' + name] = b'asset'
+        guide = '# 影之工坊 1.7.9 · Windows 使用指南\n'.encode()
+        (self.native / '初次使用指南.md').write_bytes(guide)
+        files['assets/初次使用指南.md'] = guide
         for name in ('audio/vgmstream-cli.exe', 'audio/wav2wem.exe',
-                     'hero1223/spine-player.min.js', '初次使用指南.md'):
+                     'hero1223/spine-player.min.js'):
             files['assets/' + name] = b'test'
         files.update(extra or {})
         manifest = dict(version='1.7.9', channel=channel, runtime='Rust + WebView2',
@@ -168,6 +171,19 @@ Reject { Select-InstallAssets @{tag_name=$tag;assets=@($test,$server)} }
 Reject { Select-InstallAssets @{tag_name=$tag;assets=@((Asset 'v1.7.8' $zip))} }
 Reject { Select-InstallAssets @{tag_name='v1.2.0';assets=@((Asset 'v1.2.0' 'Shadowverse-Atelier-v1.2.0-Windows.zip'))} }
 Reject { Get-InstallDirectory (Join-Path $pwd '影之工坊数据\foo') }
+Reject { Get-InstallDirectory (Join-Path $pwd 'cloud-test\custom') }
+$testDir=Join-Path $pwd 'old-beta'
+$null=[IO.Directory]::CreateDirectory($testDir)
+[IO.File]::WriteAllText((Join-Path $testDir 'SOURCE-MANIFEST.json'),'{"channel":"cloud-test","version":"1.3.0"}')
+function Get-LatestInstallRelease { throw 'Unexpected network call' }
+foreach ($action in @('install','update')) {
+    if ($action -eq 'update') { [IO.File]::WriteAllText((Join-Path $testDir '影之工坊.exe'),'MZ') }
+    $guard=New-InstallState
+    Invoke-AtelierInstall @{Directory=$testDir;Action=$action} $guard
+    if ($guard.Result.Success -or $guard.Result.Error -notmatch '另选空目录') { throw "Channel guard failed: $($guard.Result.Error)" }
+    try { $null=Get-InstalledVersion $testDir; throw 'Missing protection' }
+    catch { if (-not $_.Exception.Data['AtelierTestChannel']) { throw } }
+}
 $state=New-InstallState
 $null=Expand-InstallArchive (Join-Path $pwd 'ok.zip') (Join-Path $pwd 'ok') $state $tag
 if ((Get-InstalledVersion (Join-Path $pwd 'ok')).ToString(3) -ne '1.7.9') { throw 'No manifest version' }

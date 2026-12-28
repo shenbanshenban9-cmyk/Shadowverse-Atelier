@@ -26,7 +26,7 @@ $null=Add-SetupLabel '安装最新正式版。已安装同一版本也可以点�
 $null=Add-SetupLabel '安装 / 更新目录' 30 122 300 24
 $pathBox=[Windows.Forms.TextBox]::new();$pathBox.SetBounds(30,151,536,32);$pathBox.Text=$default;$form.Controls.Add($pathBox)
 $browse=[Windows.Forms.Button]::new();$browse.Text='选择目录';$browse.SetBounds(580,149,90,34);$form.Controls.Add($browse)
-$null=Add-SetupLabel '更新请选择原安装目录；用户数据、双服配置及备份会保留。' 30 191 640 26
+$null=Add-SetupLabel '正式版在原目录更新，保留数据和备份。云测版请另选空目录，点击“一键安装”。' 30 191 640 26
 $null=Add-SetupLabel '下载线路' 30 230 100 26
 $route=[Windows.Forms.ComboBox]::new();$route.SetBounds(133,226,202,32);$route.DropDownStyle='DropDownList';$null=$route.Items.Add('GitHub 直连');$null=$route.Items.Add('GitHub 镜像');$route.SelectedIndex=0;$form.Controls.Add($route)
 $check=[Windows.Forms.Button]::new();$check.Text='检查最新版';$check.SetBounds(522,224,148,35);$form.Controls.Add($check)
@@ -44,7 +44,7 @@ $logs=[Windows.Forms.Button]::new();$logs.Text='查看安装日志';$logs.SetBou
 $cancel=[Windows.Forms.Button]::new();$cancel.Text='关闭';$cancel.SetBounds(560,597,110,32);$form.Controls.Add($cancel)
 $tip=[Windows.Forms.ToolTip]::new();$tip.SetToolTip($mirror,'可使用支持 GitHub Release 下载的 HTTPS 镜像前缀。')
 $browse.Add_Click({
-    $dialog=[Windows.Forms.FolderBrowserDialog]::new();$dialog.Description='选择安装文件夹；更新时请选择含有影之工坊.exe 的原目录。';$dialog.ShowNewFolderButton=$true
+    $dialog=[Windows.Forms.FolderBrowserDialog]::new();$dialog.Description='正式版更新请选择原目录。从云测版切换请另选空目录，保留原目录和备份。';$dialog.ShowNewFolderButton=$true
     if (Test-Path -LiteralPath $pathBox.Text -PathType Container) { $dialog.SelectedPath=$pathBox.Text }
     if ($dialog.ShowDialog($form) -eq 'OK') { $pathBox.Text=$dialog.SelectedPath };$dialog.Dispose()
 })
@@ -56,6 +56,7 @@ function Start-SetupAction([string]$Action) {
     if ($script:Busy) { return }
     try {
         $directory=Get-InstallDirectory $pathBox.Text
+        if ($Action -ne 'check') { $null=Get-InstalledVersion $directory }
         if ($route.SelectedIndex -eq 1) { $null=Get-MirrorPrefix $mirror.Text }
         if ($Action -eq 'update' -and -not (Test-Path -LiteralPath (Join-Path $directory '影之工坊.exe') -PathType Leaf)) { throw '请先选择已有的影之工坊安装目录。' }
         $options=@{Action=$Action;Directory=$directory;Route=$(if($route.SelectedIndex -eq 1){'mirror'}else{'direct'});Mirror=$mirror.Text;Shortcut=$shortcut.Checked;StateRoot=$script:StateRoot}
@@ -70,7 +71,14 @@ function Start-SetupAction([string]$Action) {
         $script:Busy=$false
         foreach($control in @($pathBox,$browse,$route,$shortcut,$install,$update,$check)){$control.Enabled=$true}
         $mirror.Enabled=($route.SelectedIndex -eq 1);$cancel.Text='关闭';$cancel.Enabled=$true
-        [Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'无法开始','OK','Information') | Out-Null
+        if ($_.Exception.Data['AtelierTestChannel']) {
+            $message=$_.Exception.Message+[Environment]::NewLine+[Environment]::NewLine+'现在选择正式版的新目录吗？选择后请确认路径，再点击“一键安装”。'
+            if ([Windows.Forms.MessageBox]::Show($form,$message,'保留测试版，另装正式版','YesNo','Information') -eq 'Yes') {
+                $browse.PerformClick()
+            }
+        } else {
+            [Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'无法开始','OK','Information') | Out-Null
+        }
     }
 }
 $install.Add_Click({Start-SetupAction 'install'});$update.Add_Click({Start-SetupAction 'update'});$check.Add_Click({Start-SetupAction 'check'})

@@ -130,6 +130,11 @@ def verify(root=None, installed=None, *, channel='release'):
         if local:
             required |= LOCAL_HELPERS | {LOCAL_GUIDE}
         require(required.issubset(files), 'Missing ' + str(required - files.keys()))
+        guide = archive.read('assets/初次使用指南.md')
+        require(guide == (REPO / '初次使用指南.md').read_bytes(),
+                'Packaged Windows guide differs from source')
+        require(guide.decode('utf-8-sig').partition('\n')[0].strip() ==
+                f'# 影之工坊 {version} · Windows 使用指南', 'Wrong Windows guide version')
         for name in names:
             path = PurePosixPath(name)
             helper = local and name in LOCAL_HELPERS

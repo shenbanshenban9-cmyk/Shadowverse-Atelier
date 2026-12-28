@@ -1171,8 +1171,8 @@
     },
     {
       "path": "desktop_app/index.html",
-      "size": 111393,
-      "sha256": "ed4b4def4054cf606dbe6a6fa11f6b27a8ee51ee2f318067e7e73a389dab3b7a"
+      "size": 113873,
+      "sha256": "23993ffbc96eb5b50c61d2ed9d73fce7af923515dc7d55e4f43f363716509840"
     },
     {
       "path": "desktop_app/leader_entry.png",
@@ -1351,8 +1351,8 @@
     },
     {
       "path": "docs/release/v1.3.1.md",
-      "size": 3272,
-      "sha256": "037198e05024a8f5fb96d9956f7c7aac6bcf5ee085e3b6e504185c4a599cfc19"
+      "size": 893,
+      "sha256": "7a549d60d33b15268dbeef6e2c8846fda1247a076a46c0cda2f0279b73a4ae08"
     },
     {
       "path": "docs/release/使用说明.md",
@@ -1376,8 +1376,8 @@
     },
     {
       "path": "installer/README.md",
-      "size": 5725,
-      "sha256": "1c05e714acac09ddb358397b6b7f0c36cb412afef11b916e87549a57ba1f545c"
+      "size": 6038,
+      "sha256": "08bdd045520ed877476455d92cf2eb1384082430236ab449cc69bbe7fb994f65"
     },
     {
       "path": "installer/build_installer.py",
@@ -1386,18 +1386,18 @@
     },
     {
       "path": "installer/install-core.ps1",
-      "size": 29590,
-      "sha256": "751d40c2c0a5b46d54f4c9565c9218d0a4a99dd81308016860252754780c1f67"
+      "size": 30042,
+      "sha256": "817533962a78bf13bd5ff1a4c15da3491e6c29c955931409aeb67b3788f32f7d"
     },
     {
       "path": "installer/install-ui.ps1",
-      "size": 9815,
-      "sha256": "7b3680a07dcaff0b2de403060b247e8543fe3a18293bacf5de1854a8e4c49ed3"
+      "size": 10404,
+      "sha256": "5197c13313177c54e44db289b9c2cd15f36ea75fb45464ff958066cd676d5372"
     },
     {
       "path": "installer/test_installer.py",
-      "size": 9601,
-      "sha256": "b7db5c3bccf49f7f815e9c24b50fb1f6cf289a2ea0b53c6c0094eb3c9628e6ad"
+      "size": 10646,
+      "sha256": "97333b3360ccc173d80fcd68176d410ef67eebae0e14cd14be7ddb60008ea059"
     },
     {
       "path": "licenses/python-packages.json",
@@ -1701,13 +1701,18 @@
     },
     {
       "path": "maintenance/test-native-release.py",
-      "size": 8222,
-      "sha256": "333405c2070765d080d9046bdd55f8dcbc4e1df1953e877410aa87cf5b7fa4c3"
+      "size": 9007,
+      "sha256": "120028110b469e23b344cb7ab7ea86824c48854982effe3b747ce0da32b707f1"
     },
     {
       "path": "maintenance/test-preview.py",
       "size": 1953,
       "sha256": "0118675a08881fb05e257523bacddb343db0394a0e028950c455c8f53a4ebf2e"
+    },
+    {
+      "path": "maintenance/test-usage-guide.cjs",
+      "size": 3819,
+      "sha256": "ba77869b996d2636f89da505ee82eb0a6b5ca39a84b541ba98e415148d1c08a5"
     },
     {
       "path": "maintenance/test-workshop-account.cjs",
@@ -1736,8 +1741,8 @@
     },
     {
       "path": "maintenance/verify-native-release.py",
-      "size": 9286,
-      "sha256": "4ba37e7cb70e0bc72b03bf5b74c855c4f6cc317a87ef188937c84efe0b33b965"
+      "size": 9653,
+      "sha256": "30764a7b51d11780269e7f649fa8e5e558074d9643576637a3786120cb9a11a6"
     },
     {
       "path": "maintenance/verify-release.py",
@@ -1931,8 +1936,8 @@
     },
     {
       "path": "初次使用指南.md",
-      "size": 12042,
-      "sha256": "b2c7b642020ae825f036956e679ec6dcd032547a2837cc29d12bde8fda6a6884"
+      "size": 12409,
+      "sha256": "cee883d4e8e86392c1024b1c2490778a6057be08b888eff4645c361e32e77376"
     },
     {
       "path": "影之工坊v1.1更新日志.md",

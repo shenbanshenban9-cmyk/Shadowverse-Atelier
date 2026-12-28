@@ -45,6 +45,16 @@ html,body{background:#fff}body:before{display:none!important}
 .transfer-panel{margin:18px 0;padding:15px 0;border-block:1px solid #d1d7e3}.transfer-panel fieldset{margin-bottom:12px}.pack-actions{display:flex;gap:8px;flex-wrap:wrap}.transfer-panel progress{width:100%;margin-top:12px;accent-color:#244aff}.transfer-panel p{font-size:14px}
 .entry-loading[open]{display:flex;align-items:center;gap:14px;width:auto;padding:24px 32px}.entry-loading span{width:24px;height:24px;border:3px solid #dde3ff;border-top-color:#244aff;border-radius:50%;animation:entry-spin .8s linear infinite}@keyframes entry-spin{to{transform:rotate(360deg)}}
 .card-actions{justify-content:flex-start;flex-wrap:wrap;display:flex;align-items:center;gap:8px;white-space:nowrap}#usageGuide{width:min(650px,90vw);padding:0}#usageGuide article{padding:24px 32px;max-height:65vh;overflow:auto;line-height:1.65}#usageGuide h2{margin-top:0}#usageGuide h3{margin-bottom:.4em}#usageGuide article:focus{outline:none}#usageGuide footer{position:relative;display:flex;align-items:center;justify-content:space-between;padding:14px 26px;border:0}#usageGuide footer::before{content:"";position:absolute;bottom:100%;left:0;right:18px;height:30px;pointer-events:none;background:linear-gradient(transparent,#f8fafc);backdrop-filter:blur(3px);mask-image:linear-gradient(transparent,#000);opacity:0}#usageGuide.more footer::before{opacity:1}#usageGuide footer label{display:flex;align-items:center;gap:6px}#usageGuide input{width:auto}.orbital:has(.particle-title){overflow:visible;isolation:isolate}
+#usageGuide{width:min(780px,92vw)}
+#usageGuide article{overflow-wrap:anywhere;overscroll-behavior:contain}
+#usageGuide article h3{padding-top:.75em;border-top:1px solid #d9e3f5}
+#usageGuide article h4{margin:1em 0 .4em;font-size:1em;color:#284994}
+#usageGuide article table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.95em}
+#usageGuide article th,#usageGuide article td{border:1px solid #d9e3f5;padding:8px 10px;text-align:left;vertical-align:top}
+#usageGuide article th{background:#edf3ff;color:#24458e}
+#usageGuide article :is(th,td):first-child{width:26%;font-weight:600}
+#usageGuide article button{display:inline;padding:0;border:0;background:none;box-shadow:none;font:inherit;color:#2357cc;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#usageGuide article code{white-space:normal}
 main>.home.atlas{position:relative;z-index:1;isolation:isolate}
 main>.home.atlas>.tile{position:relative;isolation:isolate;overflow:hidden}.orbital .word-depth{inset:0;overflow:hidden}.particle-title{position:relative;width:max-content}.orbital .particle-title canvas{position:absolute;left:-64px;top:-64px;width:calc(100% + 128px);height:calc(100% + 128px);max-width:none}.particle-title.particles-ready{color:transparent;width:2.08em;height:2.06em;white-space:nowrap;font-family:sans-serif;font-weight:800;text-indent:-999em}.compatibility-options{margin:18px 0}.compatibility-label{display:inline-flex;align-items:center;gap:12px;cursor:pointer;position:relative}.compatibility-label input{position:absolute;opacity:0;width:44px;height:26px;right:0}.compatibility-track{width:44px;height:26px;border-radius:20px;background:#a4acbb;transition:background .18s;display:inline-block;padding:3px}.compatibility-track:after{content:"";display:block;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .18s}.compatibility-label input:checked+.compatibility-track{background:#2857ef}.compatibility-label input:checked+.compatibility-track:after{transform:translateX(18px)}.compatibility-label input:focus-visible+.compatibility-track{outline:2px solid #2857ef;outline-offset:3px}.compatibility-label input:disabled+.compatibility-track{opacity:.5}.compatibility-options p{font-size:.9em}.compatibility-options [hidden]{display:none}
 .home-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.home-preview{position:relative;width:100%;aspect-ratio:16/9;background:#101925;overflow:hidden;border-radius:8px}.home-preview .spine-player{width:100%;height:100%}.home-tools{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.home-catalog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px}.home-catalog-grid button{padding:0;overflow:hidden;text-align:left}.home-catalog-grid img{width:100%;aspect-ratio:440/268;object-fit:contain;display:block;background:#293440}.home-catalog-grid b{display:block;padding:14px}.home.atlas{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:900px){.home-previews{grid-template-columns:1fr}.home.atlas{grid-template-columns:1fr}}
@@ -1297,33 +1307,76 @@ async function positionEditor(j){
 }
 function crop(j,im){let [tw,th]=slots[j].size,h=th,w=h*ratio(slots[j]);const paired=isFace(slots[j]);if(paired)modal.querySelector('#newPane').innerHTML='<canvas></canvas>';let controls=paired?modal.querySelector('#cropTools'):modal;controls.innerHTML='<h2>裁切 · '+tw+' × '+th+'</h2>'+(paired?'':'<canvas></canvas>')+'<p>拖动定位　<input type=range min=1 max=5 step=.01 value=1></p><button id=cancel>取消</button> <button id=ok>确定裁切</button>';let cv=paired?modal.querySelector('#newPane canvas'):controls.querySelector('canvas'),scale=Math.min(540/w,360/h);cv.width=Math.round(w*scale);cv.height=Math.round(h*scale);let z=1,x=.5,y=.5,r,sw,sh,sx,sy;function render(){r=Math.max(w/im.width,h/im.height)*z;sw=w/r;sh=h/r;sx=x*(im.width-sw);sy=y*(im.height-sh);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);modal.querySelector('.fieldPanel')?.redraw?.()}render();controls.querySelector('input').oninput=e=>{z=+e.target.value;render()};cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);let a=e.clientX,b=e.clientY;cv.onpointermove=e=>{x=Math.min(1,Math.max(0,x-(e.clientX-a)*sw/cv.clientWidth/Math.max(1,im.width-sw)));y=Math.min(1,Math.max(0,y-(e.clientY-b)*sh/cv.clientHeight/Math.max(1,im.height-sh)));a=e.clientX;b=e.clientY;render()};cv.onpointerup=()=>cv.onpointermove=null};modal.querySelector('#cancel').onclick=()=>modal.close();modal.querySelector('#ok').onclick=async e=>{let ok=e.currentTarget;ok.disabled=true;let o=document.createElement('canvas');o.width=tw;o.height=th;let ctx=o.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(im,sx,sy,sw,sh,0,0,tw,th);const url=o.toDataURL(),image=url.split(',')[1],k=slots.findIndex(s=>s.label===slots[j].label+' · 预览横幅 / 记牌器小图');try{if(paired&&k>=0){ok.textContent='正在生成横幅…';const res=await fetch('header',{method:'POST',body:JSON.stringify({i:idx,slot:j,image})});if(!res.ok)throw Error(await res.text());const blob=await res.blob();const banner=await new Promise((resolve,reject)=>{let reader=new FileReader;reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});delete placements[k];urls[k]=banner;changes[k]=banner.split(',')[1]}urls[j]=url;changes[j]=image;modal.close();detail()}catch(err){alert(err.message);ok.disabled=false;ok.textContent='确定裁切'}};if(!paired)modal.showModal()}
 async function apply(btn){btn.disabled=true;try{if(!await confirmFoilFallbacks()){btn.disabled=false;return}await prepareVoiceChanges();const owner=cards[idx].id;let r=await fetch('apply',{method:'POST',body:JSON.stringify({i:idx,changes,field:fieldEdit,variantFields:variantFieldEdits,foils:foilEdits,sources:variantTextureSources,variantNameArt:pendingVariantArt})});let msg=await r.text();if(!r.ok)throw Error(msg);await cardJournal?.clear();restoredGains={};modShelf.changed(owner,Object.keys(changes).some(j=>!slots[j]?.audio)||Object.keys(variantTextureSources).length>0);if(pendingVariantArt){cards[idx].name=cards[idx].variantNames[pendingVariantArt];pendingVariantArt='';if(!modShelf.fromEditor)fetch('cards').then(r=>r.json()).then(data=>{if(data[idx]?.id===cards[idx]?.id)cards=data}).catch(()=>{})}fieldEdit=null;variantFieldEdits={};foilEdits={};changes={};placements={};urls={};variantTextureSources={};clearVoices();for(const [j,s] of slots.entries())if(s.audio){if(urls[j]?.startsWith('blob:'))URL.revokeObjectURL(urls[j]);delete urls[j]}detail();alert('已写入，备份位于 '+msg,false)}catch(e){btn.disabled=false;alert(e.message)}}const cardsReady=fetch('cards').then(r=>{if(!r.ok)throw Error('卡牌数据加载失败');return r.json()}).then(d=>{cards=d;groups[5]=['已修改的卡牌','未修改的卡牌'];groups[4]=catalogPacks();});cardsReady.then(async()=>{await serverModeReady;home()},home);
-async function showGuide(startup){
- const data=await window.pywebview.api.guide();
- if((startup&&data.hidden)||document.querySelector('#usageGuide'))return;
- const dialog=document.createElement('dialog');dialog.id='usageGuide';dialog.setAttribute('aria-label','使用指南');
- dialog.innerHTML='<article tabindex="0"></article><footer><label><input type="checkbox"> 不再显示</label><button>确认</button></footer>';
- const article=dialog.querySelector('article');let list=null;
- for(const line of data.text.split(/\r?\n/)){
-  if(!line.trim()){list=null;continue}
-  const item=line.match(/^(\d+\. |- )(.*)$/);
-  let node,content;
-  if(item){
-   const tag=item[1]==='- '?'ul':'ol';
-   if(list?.localName!==tag){list=document.createElement(tag);article.append(list)}
-   node=document.createElement('li');list.append(node);content=item[2];
-  }else{
-   list=null;node=document.createElement(line.startsWith('## ')?'h3':line.startsWith('# ')?'h2':'p');
-   content=line.replace(/^#{1,2} /,'');article.append(node);
-  }
-  for(const part of content.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)){
-   if(part.startsWith('**')||part.startsWith('`')){
+// Only the small Markdown subset used in the bundled guide. Keep the text
+// outside the HTML parser and never turn external links into navigation.
+function renderUsageGuide(article,text){
+ const headings=new Map();
+ function inline(node,content){
+  const parts=content.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
+  for(const part of parts){
+   const link=part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+   if(link){
+    const [,label,url]=link;
+    if(url.startsWith('#')){
+     const jump=document.createElement('button');
+     jump.type='button';jump.textContent=label;
+     jump.onclick=()=>headings.get(url.slice(1))?.scrollIntoView({block:'start'});
+     node.append(jump);
+    }else{
+     node.append(label);
+     if(url.startsWith('https://'))node.append('（'+url+'）');
+    }
+   }else if(part.startsWith('**')||part.startsWith('`')){
     const bold=part.startsWith('**'),el=document.createElement(bold?'strong':'code');
     el.textContent=part.slice(bold?2:1,bold?-2:-1);node.append(el);
    }else node.append(part);
   }
  }
+ const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/);
+ const cells=line=>line?.startsWith('|')&&line.endsWith('|')?line.slice(1,-1).split('|').map(x=>x.trim()):[];
+ function row(section,values,tag){
+  const tr=section.insertRow();
+  for(const value of values){
+   const cell=document.createElement(tag);
+   if(tag==='th')cell.scope='col';
+   inline(cell,value);tr.append(cell);
+  }
+ }
+ let list=null;
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i];
+  if(!line.trim()){list=null;continue}
+  const item=line.match(/^(\d+\. |- )(.*)$/);
+  if(item){
+   const tag=item[1]==='- '?'ul':'ol';
+   if(list?.localName!==tag){list=document.createElement(tag);article.append(list)}
+   const li=document.createElement('li');list.append(li);inline(li,item[2]);
+   continue;
+  }
+  list=null;
+  const titles=cells(line),divider=cells(lines[i+1]);
+  if(titles.length&&divider.length===titles.length&&divider.every(x=>/^:?-{3,}:?$/.test(x))){
+   const table=document.createElement('table');article.append(table);
+   row(table.createTHead(),titles,'th');
+   const body=table.createTBody();i++;
+   while(cells(lines[i+1]).length===titles.length)row(body,cells(lines[++i]),'td');
+   continue;
+  }
+  const heading=line.match(/^(#{1,3}) (.+)$/);
+  const node=document.createElement(heading?'h'+(heading[1].length+1):'p');
+  if(heading)headings.set(heading[2],node);
+  inline(node,heading?heading[2]:line);article.append(node);
+ }
+}
+async function showGuide(startup){
+ const data=await window.pywebview.api.guide();
+ if((startup&&data.hidden)||document.querySelector('#usageGuide'))return;
+ const dialog=document.createElement('dialog');dialog.id='usageGuide';dialog.setAttribute('aria-label','使用指南');
+ dialog.innerHTML='<article tabindex="0"></article><footer><label><input type="checkbox"> 不再显示</label><button>确认</button></footer>';
+ const article=dialog.querySelector('article');
+ renderUsageGuide(article,data.text);
  const check=dialog.querySelector('input');check.checked=data.hidden;
- dialog.querySelector('button').onclick=async e=>{
+ dialog.querySelector('footer button').onclick=async e=>{
   const btn=e.currentTarget;btn.disabled=true;
   try{await window.pywebview.api.set_guide_hidden(check.checked);dialog.close()}
   catch(error){btn.disabled=false;alert(error.message)}

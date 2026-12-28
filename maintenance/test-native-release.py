@@ -30,6 +30,8 @@ class NativeRelease(unittest.TestCase):
         self.verify = self.checks['verify']
         self.spec = self.checks['package_spec']
         self.front = self.repo / 'desktop_app'
+        self.guide = self.repo / '初次使用指南.md'
+        self.guide.write_text('# 影之工坊 8.17.6 · Windows 使用指南\n\n## 首次设置\n', 'utf-8')
         self.front.mkdir()
         for name in self.checks['FRONTEND']:
             (self.front / name).write_bytes(b'fixture')
@@ -59,8 +61,9 @@ class NativeRelease(unittest.TestCase):
         files = {name: pe for name in self.checks['PROGRAMS']}
         files['影之工坊.exe'] += f'影之工坊 v{version}'.encode() + marker
         for name in self.checks['FRONTEND'] + ['audio/vgmstream-cli.exe', 'audio/wav2wem.exe',
-                'hero1223/spine-player.min.js', '初次使用指南.md']:
+                'hero1223/spine-player.min.js']:
             files['assets/' + name] = b'fixture'
+        files['assets/初次使用指南.md'] = self.guide.read_bytes()
         if channel == 'test':
             for name in self.checks['LOCAL_HELPERS'] | {self.checks['LOCAL_GUIDE']}:
                 files[name] = b'fixture'
@@ -91,6 +94,17 @@ class NativeRelease(unittest.TestCase):
                 self.assertEqual(zip_path.name, 'Shadowverse-Atelier-v8.17.6-Windows' + suffix + '.zip')
                 self.assertEqual(self.verify(channel=channel), zip_path)
         self.assertEqual(self.verify(), self.verify(release, release))
+
+    def test_windows_guide_must_match_source_and_version(self):
+        folder = self.fixture('release').parent
+        self.verify(folder)
+        self.guide.write_text(self.guide.read_text('utf-8') + '新增内容', 'utf-8')
+        with self.assertRaisesRegex(ValueError, 'guide differs from source'):
+            self.verify(folder)
+        self.guide.write_text('# 影之工坊 8.17.5 · Windows 使用指南\n', 'utf-8')
+        self.fixture('release')
+        with self.assertRaisesRegex(ValueError, 'Wrong Windows guide version'):
+            self.verify(folder)
 
     def test_mislabeled_and_private_files(self):
         for invalid in ({'declared': 'test'}, {'binary': 'cloud-test'}, {'binary': 'test'},

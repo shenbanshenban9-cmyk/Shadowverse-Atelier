@@ -223,12 +223,18 @@ function Save-VerifiedInstallPackage($Release,$Options,[string]$Destination,$Sta
         }
     }
 }
+function Stop-TestChannelInstall {
+    $problem=[InvalidOperationException]::new('所选目录属于测试版。请保留原目录和原始备份，先用旧版导出需要的本机配置。另选空目录，点击“一键安装”安装正式版后再按需导入。云测账号、作品和收藏不会迁移。')
+    $problem.Data['AtelierTestChannel']=$true
+    throw $problem
+}
 function Get-InstallDirectory([string]$Value) {
     if ([string]::IsNullOrWhiteSpace($Value)) { throw '请选择安装目录。' }
     $path=[IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($Value.Trim().Trim('"'))).TrimEnd('\')
     $root=[IO.Path]::GetPathRoot($path).TrimEnd('\')
     if ($path -eq $root -or $path -eq '') { throw '请选择独立文件夹，不能直接安装到磁盘根目录。' }
-    if ($path -match '(^|[\\/])(影之工坊数据|用户数据|创意工坊测试数据|备份|backups?|cloud-test)([\\/]|$)') { throw '请勿选择用户数据、备份或云端测试目录。' }
+    if ($path -match '(^|[\\/])cloud-test([\\/]|$)') { Stop-TestChannelInstall }
+    if ($path -match '(^|[\\/])(影之工坊数据|用户数据|创意工坊测试数据|备份|backups?)([\\/]|$)') { throw '请勿选择用户数据或备份目录。' }
     if ($env:windir -and ($path -eq $env:windir -or $path.StartsWith($env:windir+'\',[StringComparison]::OrdinalIgnoreCase))) { throw '不能安装到 Windows 系统目录。' }
     if ([IO.File]::Exists($path)) { throw '安装目录不能是一个文件。' }
     return $path
@@ -354,9 +360,11 @@ function Convert-InstallVersion([string]$Text) {
 }
 function Get-InstalledVersion([string]$Directory) {
     $exe=Join-Path $Directory $script:AtelierExe
-    if (-not [IO.File]::Exists($exe)) { return $null }
-    Assert-InstallPlainPath $exe
-    $version=Convert-InstallVersion ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion)
+    $version=$null
+    if ([IO.File]::Exists($exe)) {
+        Assert-InstallPlainPath $exe
+        $version=Convert-InstallVersion ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion)
+    }
     # The native launcher may not carry a Windows ProductVersion resource.
     foreach ($name in @('SOURCE-MANIFEST.json','.atelier-install.json')) {
         $path=Join-Path $Directory $name
@@ -364,7 +372,7 @@ function Get-InstalledVersion([string]$Directory) {
         Assert-InstallPlainPath $path
         try { $info=Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json }
         catch { throw ('无法读取安装版本信息，请检查 '+$path) }
-        if ($info.channel -and $info.channel -ne 'release') { throw '所选目录为测试版本，请将正式版安装到其他目录。' }
+        if ($info.channel -and $info.channel -ne 'release') { Stop-TestChannelInstall }
         $recorded=Convert-InstallVersion $info.version
         if ($recorded -and (-not $version -or $recorded -gt $version)) { $version=$recorded }
     }
@@ -379,6 +387,7 @@ function Invoke-AtelierInstall($Options,$State) {
         $mutex=[Threading.Mutex]::new($false,('Local\AtelierSetup-'+$key))
         try { $ownsMutex=$mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsMutex=$true }
         if (-not $ownsMutex) { throw '另一个安装器正在处理此目录，请等待它完成后重试。' }
+        if ($Options.Action -ne 'check') { $localVersion=Get-InstalledVersion $destination }
         if ($Options.Action -eq 'update' -and -not [IO.File]::Exists((Join-Path $destination $script:AtelierExe))) { throw '所选目录中没有影之工坊.exe，请选择原安装目录，或点击“一键安装”。' }
         Write-InstallStatus $State 2 '正在查询 GitHub 最新正式版…'
         $release=Get-LatestInstallRelease $Options $State
@@ -386,7 +395,6 @@ function Invoke-AtelierInstall($Options,$State) {
             $State.Result=@{Success=$true;Checked=$true;Tag=$release.Tag;Asset=$release.Asset.name};return
         }
         Write-InstallStatus $State 5 ('最新正式版：'+$release.Tag+' · '+$release.Asset.name)
-        $localVersion=Get-InstalledVersion $destination
         $remoteVersion=Convert-InstallVersion $release.Tag
         if ($remoteVersion -and $localVersion -and $remoteVersion -lt $localVersion) { throw ('GitHub 最新正式版 '+$release.Tag+' 旧于已安装的 '+$localVersion+'，已阻止降级。请等待作者发布新版或选择新的安装目录。') }
         Test-InstallCancel $State
@@ -406,7 +414,7 @@ function Invoke-AtelierInstall($Options,$State) {
         }
         Write-InstallStatus $State 66 '下载完成，正在校验与解压…'
         $null=[IO.Directory]::CreateDirectory($payload);$count=Expand-InstallArchive $archive $payload $State $release.Tag
-        $record=@{repository=$script:AtelierRepo;version=$release.Tag;asset=$release.Asset.name;sha256=$hash;installedAt=[DateTimeOffset]::Now.ToString('o')}
+        $record=@{repository=$script:AtelierRepo;channel='release';version=$release.Tag;asset=$release.Asset.name;sha256=$hash;installedAt=[DateTimeOffset]::Now.ToString('o')}
         [IO.File]::WriteAllText((Join-Path $payload '.atelier-install.json'),($record|ConvertTo-Json),[Text.Encoding]::UTF8)
         Write-InstallStatus $State 80 ('正在安装到 '+$destination+'，保留用户数据与备份…')
         Install-AtelierPayload $payload $destination $rollback $State
