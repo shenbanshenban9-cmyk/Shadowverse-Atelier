@@ -153,6 +153,8 @@ pub fn request(ctx: &AtelierContext, req: &Value) -> Result<Vec<u8>> {
 fn summary(id: &str, manifest: &Value, size: u64) -> Value {
     json!({"id":id,"count":manifest["count"],"size":size,
         "workshop":manifest["workshop"]==true,
+        "publishedPlatform":manifest["publishedPlatform"],"publishedServer":manifest["publishedServer"],
+        "targetServer":manifest["targetServer"],
         "labels":manifest["labels"].as_array().into_iter().flatten().take(50).collect::<Vec<_>>(),
         "warnings":manifest["warnings"].as_array().into_iter().flatten().take(50).collect::<Vec<_>>()})
 }

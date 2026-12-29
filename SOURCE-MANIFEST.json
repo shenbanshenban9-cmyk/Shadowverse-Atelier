@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "project": "Shadowverse-Atelier",
-  "version": "v1.3.3",
-  "scope": "Windows 1.3.3 client source, installer, tests and documentation",
+  "version": "v1.3.3.1",
+  "scope": "Windows 1.3.3.1 client source, installer, tests and documentation",
   "files": [
     {
       "path": ".editorconfig",
@@ -31,18 +31,18 @@
     },
     {
       "path": "BUILD-1.3.md",
-      "size": 4288,
-      "sha256": "40d9b99019f5a222c269868639ac4d0f2143d619df64a9fc73cd2bc7062df0f1"
+      "size": 4298,
+      "sha256": "97efb6cd5cdee15775309281001ebd4a6ac5b939c74a5d7e2eabdd0503f6fade"
     },
     {
       "path": "Cargo.lock",
-      "size": 162665,
-      "sha256": "211ec2c56c45eabdea03cd477b2ec2ef6093192e70403aba04d28e65237b829a"
+      "size": 162683,
+      "sha256": "16ff5400d73eabbaba72fc0a66693d5f4e4fbf5aebcd559cadc9f1b4d3d181f9"
     },
     {
       "path": "Cargo.toml",
-      "size": 386,
-      "sha256": "51bada994ee21480a39d76e43e7f3f7e2b8f98c4eb6e3547c497872ac682c193"
+      "size": 388,
+      "sha256": "2917d87311a24f6164af4caceefc038c68524944cb9d43b2a21be7450f01aeb3"
     },
     {
       "path": "README.md",
@@ -176,8 +176,8 @@
     },
     {
       "path": "crates/atelier-core/src/cards/voice.rs",
-      "size": 10104,
-      "sha256": "9b54c775277dd9c68fe999ba9dbfbd1bfa0d83697f71ab0f9e3932868524eb94"
+      "size": 10465,
+      "sha256": "0809fef6f6ca28f948b60051cb510f6fbfb096601ede109f8854f9ac96b39941"
     },
     {
       "path": "crates/atelier-core/src/context.rs",
@@ -316,8 +316,8 @@
     },
     {
       "path": "crates/atelier-core/src/packs.rs",
-      "size": 21795,
-      "sha256": "4d78c138c90bc5f2def5eaf47d881f3649458199f84c2e97f32c6263b772ed74"
+      "size": 22514,
+      "sha256": "ec6ca86798280d45bf2df679d851dbc417301fa7d056755805824e86ab401253"
     },
     {
       "path": "crates/atelier-core/src/packs/android.rs",
@@ -356,8 +356,8 @@
     },
     {
       "path": "crates/atelier-core/src/packs/workshop_download.rs",
-      "size": 42079,
-      "sha256": "9ff33107b0864b2a23417e7a6df4430331f707d19f8f0f7840223948a321d1fa"
+      "size": 42241,
+      "sha256": "1e196a3eed027921c682961fddd8063a8ee301ad91c0b66133ba44881b96c394"
     },
     {
       "path": "crates/atelier-core/src/packs/workshop_export.rs",
@@ -366,8 +366,8 @@
     },
     {
       "path": "crates/atelier-core/src/packs/workshop_inbox.rs",
-      "size": 7703,
-      "sha256": "c0ced1a0f22c410a4a6c878ff2e73e9ac3d846028de32e9af6bb01ff0e66680f"
+      "size": 7860,
+      "sha256": "3d233e845b0507e26c42589eb84bffdc0f9bea064379f2989392f3657b8db3dd"
     },
     {
       "path": "crates/atelier-core/src/packs/workshop_install.rs",
@@ -381,8 +381,8 @@
     },
     {
       "path": "crates/atelier-core/src/resource_watch.rs",
-      "size": 4661,
-      "sha256": "f17b2097abd89537f72ad56b3db70995570f74a61c8ca08b6324f2f133f9c192"
+      "size": 6055,
+      "sha256": "9b7c7d814ed87d8d76033b10edee49b5b02e2f4b4192b5486cd0fe6f3cbd55a0"
     },
     {
       "path": "crates/atelier-core/src/stages.rs",
@@ -786,8 +786,8 @@
     },
     {
       "path": "crates/atelier-web/src/commit.rs",
-      "size": 19987,
-      "sha256": "2cab9bf6be8dcb36eb22a8fcf3e86035310e8f5095095320ca4f3f3a6a86e1a8"
+      "size": 20135,
+      "sha256": "1d7159147876b74a85bc76f01e9e963bc5fd8f7c57e8add7fbbfc26a0dc9f6bc"
     },
     {
       "path": "crates/atelier-web/src/foil_preview.rs",
@@ -821,8 +821,8 @@
     },
     {
       "path": "crates/atelier-web/src/inbox.rs",
-      "size": 6638,
-      "sha256": "8739c8ff3816f07a8500844f1ec6d5ae5ff437a085c46ceaa2371eedb874aba3"
+      "size": 6792,
+      "sha256": "812fd6efaba96adff86e6b34609d61d2d26deaf3677221315023a14d338e4b57"
     },
     {
       "path": "crates/atelier-web/src/leader_view.rs",
@@ -871,23 +871,23 @@
     },
     {
       "path": "crates/atelier-web/src/workshop.rs",
-      "size": 80902,
-      "sha256": "d5e5146a4d917627c25fa0854ee7a061b78c8359deae990d93a8c35bdf192499"
+      "size": 83242,
+      "sha256": "a9cc5c89674b30afb00f877927871b475ca5aec7a79223b3bab00631aff784b5"
     },
     {
       "path": "crates/atelier-web/src/workshop_account.rs",
-      "size": 44455,
-      "sha256": "6a025d96ae47dfb4df4066588f6aea47352e31ab41718ca2f50b7bae7d62ba59"
+      "size": 44799,
+      "sha256": "ec76b4e3edf10fa334841eddd1d3f76c3d7fa9ca2ba40e5559e15bd3f10d3d14"
     },
     {
       "path": "crates/atelier-web/src/workshop_cache.rs",
-      "size": 8320,
-      "sha256": "924f3460141199d2a0e83dd42b2ed28a2364b393f80b1e0f47ae98d33495ced2"
+      "size": 8330,
+      "sha256": "ccb0b2f9bd1e5519fe34024ad47ad9a2d87aee5c341f26ea98f212221d4c4b38"
     },
     {
       "path": "crates/atelier-web/src/workshop_display.rs",
-      "size": 18685,
-      "sha256": "7834adabbe6dd9970435b56487e2218d4d698ea48246c1925c93cbd9fb62b91a"
+      "size": 18846,
+      "sha256": "8035e92c42a9ed067211789513b2e653b8b8f92f1ad21ef87123e464760aee87"
     },
     {
       "path": "crates/atelier-web/src/workshop_local.rs",
@@ -1176,8 +1176,8 @@
     },
     {
       "path": "desktop_app/index.html",
-      "size": 124994,
-      "sha256": "0d142e8532070eb50d873703b4af7c21cef3f3eb2b18c56b2189ea13d59a544c"
+      "size": 124996,
+      "sha256": "30111200f6b8eaabe31c7bc63027c1551e6a7119b6afd45e7fb56707b359cb30"
     },
     {
       "path": "desktop_app/leader_entry.png",
@@ -1226,8 +1226,8 @@
     },
     {
       "path": "desktop_app/mods.js",
-      "size": 89529,
-      "sha256": "86fe1a01f3bbc3948f93e9040bbc671bd9deab20e2895dc121533472f4533c17"
+      "size": 91868,
+      "sha256": "9d86c480739328779151527991d5a660079f1f03a12d355cca030b6c72f47fe3"
     },
     {
       "path": "desktop_app/motion.css",
@@ -1311,8 +1311,8 @@
     },
     {
       "path": "desktop_app/workshop.js",
-      "size": 216204,
-      "sha256": "e170405cf11e8a0afb6a99209242a6faedd098b8d0e1ece24811df25eae4631f"
+      "size": 218997,
+      "sha256": "be4ae9d1315b8039b5f288afa7d6e753db98122b1a68856384ab6656b5eb5185"
     },
     {
       "path": "desktop_app/workshop.py",
@@ -1705,6 +1705,11 @@
       "sha256": "606788bfb3c259a2f2563cf5e17e4973b7e99d6cc51c7d7d46c1795373ad240e"
     },
     {
+      "path": "maintenance/test-inbox-groups.cjs",
+      "size": 1136,
+      "sha256": "375f303121e5a352d2c130068d610839e60ba6a4af9114f2ff14e1b7f65a1e3f"
+    },
+    {
       "path": "maintenance/test-large-lists.cjs",
       "size": 6992,
       "sha256": "5ffaadb8e66212c027f4df8a4cb9ed0cacbd1ffc197c5874e7c3e7316c31b982"
@@ -1756,8 +1761,8 @@
     },
     {
       "path": "maintenance/test-workshop-account.cjs",
-      "size": 10109,
-      "sha256": "561e4925383f3a5d812f3da1d88850e5235ae93c749b9ddfe2ceb31bad916b12"
+      "size": 10281,
+      "sha256": "a8ca1b20773c01363d3047a6ac62ac1c264c3e5422838b65f3bba72804f1d72e"
     },
     {
       "path": "maintenance/test-workshop-entry.py",
@@ -1981,8 +1986,8 @@
     },
     {
       "path": "初次使用指南.md",
-      "size": 12719,
-      "sha256": "b6beed0990ac339147013baac719eedaff4b39b07c0a332838763b49d9278ff2"
+      "size": 13395,
+      "sha256": "19fcc7a1434568bd293242abf4381bda814d73a481b100c67f13b90c2eb098ac"
     },
     {
       "path": "影之工坊v1.1更新日志.md",

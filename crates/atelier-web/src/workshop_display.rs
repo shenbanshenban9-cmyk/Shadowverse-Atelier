@@ -277,7 +277,9 @@ pub(super) fn card_display(ctx: &AtelierContext, params: &Value) -> Result<Value
         };
         visuals.push(
             json!({"kind":kind, "art":art, "original":original, "current":current,
-            "variant":slot.variant, "modified":local&&modified(ctx,&slot.asset)}),
+            "variant":slot.variant, "modified":local&&modified(ctx,&slot.asset),
+            "hasBaseline":ctx.assets.get(&slot.asset).is_some_and(|a|
+                texture_io::original_path(ctx,&slot.asset).is_ok_and(|path|path!=a.path))}),
         );
     }
     if light {

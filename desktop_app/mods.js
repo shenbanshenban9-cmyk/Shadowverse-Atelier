@@ -722,6 +722,45 @@ const modShelf=(()=>{
   try{for(const row of transfers){const r=await api.mod_link('delete',[],row.id,'');if(r.error)throw Error(r.error)}return true}
   catch(e){alert(e.message);return false}finally{busy=false}
  }
+ function inboxGroups(rows){
+  const groups=[],sources=new Map();
+  for(const pack of rows){
+   const platform=['pc','android'].includes(pack.publishedPlatform)?pack.publishedPlatform:'';
+   const region=['global','cn'].includes(pack.publishedServer)?pack.publishedServer:'';
+   const key=JSON.stringify([platform,region,pack.targetServer||'']);
+   let row=pack.workshop&&sources.get(key);
+   if(!row){
+    const label=[platform==='pc'?'电脑':platform?'安卓':'',region==='global'?'国际服':region?'国服':''].join('');
+    row={...pack,label,items:[],packs:[],warnings:[],size:0,count:0};
+    groups.push(row);
+    if(pack.workshop)sources.set(key,row);
+   }
+   const index=row.packs.length;
+   row.packs.push(pack);
+   row.size+=pack.size;row.count+=pack.count;row.time=Math.max(row.time,pack.time);
+   row.warnings.push(...(pack.warnings||[]));
+   for(const x of pack.items){
+    const key=x.group+'-'+x.id;
+    row.items.push({...x,pack:index,pick:index+':'+key,key});
+   }
+  }
+  return groups;
+ }
+ function inboxJobs(row,picks,apply){
+  const jobs=[],seen=new Set();
+  for(const [index,pack] of row.packs.entries()){
+   const keys=row.items.filter(x=>x.pack===index&&picks.has(x.pick)).map(x=>x.key);
+   if(!keys.length&&(apply||row.packs.length>1))continue;
+   if(!apply&&row.packs.length>1&&keys.length!==pack.items.length)throw Error('删除会移除原下载包，请勾选该包的全部项目。');
+   if(apply)for(const k of keys){
+    if(seen.has(k))throw Error('同一卡牌选中了多个版本，请只保留一个。');
+    seen.add(k);
+   }
+   jobs.push({id:pack.id,keys});
+  }
+  if(!jobs.length)throw Error('请先勾选项目。');
+  return jobs;
+ }
  async function pendingMods(embedded=null){
   const root=embedded||main;
   if(!embedded){
@@ -741,9 +780,11 @@ const modShelf=(()=>{
    if(r.error)throw Error(r.error);
    host.replaceChildren();
    if(!r.rows.length)host.innerHTML='<div class="ms-empty"><h2>还没有收到模组</h2></div>';
-   for(const row of r.rows){
+   for(const row of inboxGroups(r.rows)){
+    const multi=row.packs.length>1;
     const block=document.createElement('div');block.className='ms-batch';host.append(block);
-    block.innerHTML='<div class="ms-batchhead"><div><strong>来自'+(row.workshop?'卡牌创意工坊':mobile?'电脑':'安卓')+' · '+Number(row.count)+' 项</strong><small>'+new Date(row.time).toLocaleString('zh-CN')+'　'+(row.size/1048576).toFixed(1)+' MB</small></div><button class="remove">删除整包</button><button class="toggle">全选</button><button class="ms-apply" disabled>导入所选</button></div><div class="ms-feedback"></div>';
+    block.innerHTML='<div class="ms-batchhead"><div><strong>来自'+(row.workshop?'卡牌创意工坊'+(row.label?' · '+row.label:''):mobile?'电脑':'安卓')+' · '+Number(row.count)+' 项</strong><small>'+new Date(row.time).toLocaleString('zh-CN')+'　'+(row.size/1048576).toFixed(1)+' MB</small></div><button class="remove">删除整包</button><button class="toggle">全选</button><button class="ms-apply" disabled>导入所选</button></div><div class="ms-feedback"></div>';
+    if(multi)block.querySelector('.remove').textContent='删除所选包';
     const feedback=block.querySelector('.ms-feedback');feedback.textContent=row.warnings.join('、');
     const picks=new Set(),apply=block.querySelector('.ms-apply'),toggle=block.querySelector('.toggle');
     const warnings=new Map(),skip=document.createElement('button');
@@ -758,7 +799,7 @@ const modShelf=(()=>{
      toggle.textContent=picks.size===row.items.length?'取消全选':'全选';
      block.querySelectorAll('article').forEach(card=>{const on=picks.has(card.dataset.owner);card.classList.toggle('picked',on);card.querySelector('.ms-check').setAttribute('aria-pressed',on)});
     };
-    toggle.onclick=()=>{if(busy)return;if(picks.size===row.items.length)picks.clear();else row.items.forEach(x=>picks.add(x.group+'-'+x.id));update()};
+    toggle.onclick=()=>{if(busy)return;if(picks.size===row.items.length)picks.clear();else row.items.forEach(x=>picks.add(x.pick));update()};
     const collection=document.createElement('div');collection.className='ms-collection';block.append(collection);
     for(const group of Object.keys(categories)){
      const items=row.items.filter(x=>x.group===group);if(!items.length)continue;
@@ -769,7 +810,7 @@ const modShelf=(()=>{
       if(x.cover||x.fallback){
        const img=new Image();img.loading='lazy';img.alt='';img.onerror=()=>{if(x.cover&&x.fallback){x.cover='';img.src=x.fallback}else img.remove()};img.src=x.cover||x.fallback;card.firstChild.prepend(img);
       }
-      card.dataset.owner=x.group+'-'+x.id;
+      card.dataset.owner=x.pick;
       const mark=document.createElement('button');mark.className='ms-check';mark.innerHTML=icon('tick');mark.setAttribute('aria-label','选择'+x.name);mark.setAttribute('aria-pressed','false');card.append(mark);
       card.onclick=()=>{if(busy)return;const k=card.dataset.owner;if(picks.has(k))picks.delete(k);else picks.add(k);update()};
       grid.append(card);
@@ -782,7 +823,7 @@ const modShelf=(()=>{
      if(current.connected===false)throw Error('请先在设置中读取游戏资源。');
      if(!mobile&&targetServer!==current.server)throw Error('当前区服已变化，请重新打开待导入。');
      const check=window.cardWorkshop.conflictIndex(current.items);
-     const indexed=new Map(row.items.map(item=>[item.group+'-'+item.id,item]));
+     const indexed=new Map(row.items.map(item=>[item.pick,item]));
      warnings.clear();
      const conflicts=[];let blocked=0;
      for(const card of block.querySelectorAll('article')){
@@ -807,14 +848,25 @@ const modShelf=(()=>{
      if(busy)return;
      busy=true;
      try{
+      const jobs=inboxJobs(row,picks,!!i);
       const detail=i?await checkSelected():'';
       if(!host.isConnected)return;
-      if(mobile)return Atelier.inboxAction(row.id,i?'apply':'delete',JSON.stringify([...picks]));
-      if(!await askMod(i?'导入所选模组？':'删除整包？',i?'目标为电脑端'+(targetServer==='global'?'国际服':'国服')+'。请先关闭游戏。将备份原资源并写入所选 '+picks.size+' 项模组。'+detail:'将删除这份待导入包，不影响游戏。',i?detail?'确认覆盖并导入':'备份并导入':'删除'))return;
+      if(mobile){
+       if(jobs.length===1)return Atelier.inboxAction(jobs[0].id,i?'apply':'delete',JSON.stringify(jobs[0].keys));
+       return Atelier.inboxBatch(JSON.stringify(jobs),i?'apply':'delete');
+      }
+      if(!await askMod(i?'导入所选模组？':'删除所选下载包？',i?'目标为电脑端'+(targetServer==='global'?'国际服':'国服')+'。请先关闭游戏。将备份原资源并写入所选 '+picks.size+' 项模组。'+detail:'将删除 '+jobs.length+' 份待导入包，不影响游戏。',i?detail?'确认覆盖并导入':'备份并导入':'删除'))return;
       feedback.textContent=i?'正在转换并备份，请稍候…':'正在删除…';
       btn.disabled=true;
-      const res=await api.mod_link(i?'apply':'delete',[...picks],row.id,'');
-      if('error' in res)throw Error(res.error||'操作失败，请检查游戏资源。');
+      let done=0;
+      for(const job of jobs){
+       const res=await api.mod_link(i?'apply':'delete',job.keys,job.id,'');
+       if('error' in res){
+        if(done){invalidate();await pendingMods(embedded);notice('已完成 '+done+' 个包，后续已停止 · '+res.error);return}
+        throw Error(res.error||'操作失败，请检查游戏资源。');
+       }
+       done++;
+      }
       if(i){clearHomeTileCache();if(!embedded)invalidate()}
       if(embedded)await window.cardWorkshop.refreshInbox(!!i);
       else await pendingMods();
@@ -907,6 +959,8 @@ const modShelf=(()=>{
      next.push(updates.get(row.key));updates.delete(row.key);
     }
    }
+   const inserted=sort==='recent'&&[...updates.values()].some(x=>x.group===pageKey&&canPick(x));
+   if(inserted)pageNo=0;
    next.push(...updates.values());
    setList(next);
    if(window.mobileMods){
@@ -918,7 +972,7 @@ const modShelf=(()=>{
    }
    selected=new Set([...selected].filter(k=>find(k)));
    $('.ms-dock').hidden=!list.length;$('input').disabled=!list.length;
-   draw();window.scrollTo(0,y);
+   draw();window.scrollTo(0,inserted?0:y);
    invalidateUpdates();checkShelfUpdates();
    return true;
   }catch(error){

@@ -650,7 +650,27 @@ window.cardWorkshop = (() => {
     document.body.append(dialog);
     dialog.showModal();
     active={back,refreshInbox};
+    let presenceTimer, sending=false, reported=false, leaving=false;
+    const visible=()=>!!account && dialog.open && !document.hidden && !leaving;
+    async function presence(){
+      clearTimeout(presenceTimer);
+      const on=visible();
+      if(sending||(!on&&!reported))return;
+      sending=true;
+      reported=on;
+      try{await nativeCall('account',{op:'presence',state:on?'1':'0'})}
+      catch{/* Offline clients age out. Never interrupt a workshop action. */}
+      finally{
+        sending=false;
+        if(visible()!==on)presence();
+        else if(on)presenceTimer=setTimeout(presence,25000);
+      }
+    }
+    document.addEventListener('visibilitychange',presence);
     dialog.onclose=()=>{
+      leaving=true;
+      document.removeEventListener('visibilitychange',presence);
+      presence();
       clearTimeout(operationsTimer);
       closeNotice();
       stopVoice?.();
@@ -875,6 +895,7 @@ window.cardWorkshop = (() => {
       const changed=force||account?.username!==next?.username||account?.nickname!==next?.nickname;
       account=next;
       if(changed){
+        presence();
         myProfile=null;
         followTask=null;
         identityVersion++;
@@ -2760,7 +2781,7 @@ window.cardWorkshop = (() => {
           if(!url){deck.innerHTML=emptyArt;return}
           deck.className='deck';
           deck.replaceChildren();
-          if(original)deck.append(printCard(meta,originalName,original,'original'));
+          if(original&&entry.hasBaseline!==false)deck.append(printCard(meta,originalName,original,'original'));
           else deck.classList.add('single');
           deck.append(printCard(meta,currentName,url,'current'));
           for(const face of deck.querySelectorAll('.print-face')){
@@ -3568,9 +3589,25 @@ window.cardWorkshop = (() => {
       const input=$('.picker input');
       input.value=keyword;
       $('.refresh').onclick=()=>choose(false,true);
+      if(window.mobileMods){
+        const repair=document.createElement('button');
+        repair.className='text';
+        repair.textContent='找回遗漏的改动';
+        repair.onclick=async()=>{
+          if(repair.disabled||!window.confirm('将对照工坊原始备份与游戏文件，补录能确认归属的卡面和语音。不会改写游戏。继续吗？'))return;
+          repair.disabled=true;repair.textContent='正在核对…';
+          try{
+            const {count}=await call('recoverInventory');
+            if(id!==token)return;
+            window.alert(count?'已补录 '+count+' 项资源，请核对再投稿。':'未找到可补录的资源。缺少原始备份时，请使用原素材重新保存。');
+            choose(false,true);
+          }catch(e){if(id===token){repair.disabled=false;repair.textContent='找回遗漏的改动';window.alert(problem(e))}}
+        };
+        $('.refresh').after(repair);
+      }
       $('.tools-toggle').disabled=input.disabled=$('.multi').disabled=true;
       try{
-        const [,rows]=await Promise.all([identify(),restore?local:getLocal(force)]);
+        const [,rows]=await Promise.all([identify(),restore?local:getLocal(true)]);
         if(id!==token)return;
         if(force){catalog=[];byId.clear()}
         local=rows;
@@ -3917,6 +3954,19 @@ window.cardWorkshop = (() => {
         try {
           let result;
           if(card){
+            const chosen=pack?card.cards:[card];
+            const fresh=new Map((await getLocal(true)).map(x=>[String(x.cardId),x]));
+            if(token!==id)return;
+            const previous=new Map((original?.cards||[original]).filter(Boolean).map(x=>[String(x.cardId),x]));
+            const removed=[];
+            for(const item of chosen){
+              const now=fresh.get(String(item.cardId));
+              if(!now||now.key!==item.key||now.tags.length!==item.tags.length||item.tags.some(t=>!now.tags.includes(t)))
+                throw Error('「'+item.cardName+'」的改动已变化，请重新选卡。');
+              const missing=previous.get(String(item.cardId))?.tags?.filter(t=>!now.tags.includes(t));
+              if(missing?.length)removed.push(item.cardName+'（'+missing.join('、')+'）');
+            }
+            if(removed.length&&!window.confirm('以下改动在本机没有检测到，新版将不包含这些内容。\n'+removed.join('\n')+'\n仍要提交吗？'))return;
             const {key,cardId,cardName,tags}=card;
             const preview=pack?draft.preview||'':await coverData(card.cover).catch(()=>'');
             const members=pack?{cards:card.cards.map(({key,cardId})=>({key:String(key),cardId:String(cardId)}))}:{};

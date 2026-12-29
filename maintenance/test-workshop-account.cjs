@@ -23,6 +23,7 @@ async function scenario(mobile){
     if(action==='account'){
       history.push({...p});
       switch(p.op){
+        case 'presence':check(['0','1'].includes(p.state),'invalid presence');return {};
         case 'captcha':return {captchaId:'b'.repeat(32),captchaImage:document.createElement('canvas').toDataURL()};
         case 'sendCode':return {sent:true,retryAfter:60};
         case 'register':account=me;return {account};
@@ -136,6 +137,7 @@ async function scenario(mobile){
   check(q('.account-entry').textContent.includes('新用户')&&!ui.textContent.includes(me.nickname)
     &&!ui.textContent.includes('原账号作品'),'stale identity');
   check(mobile||seenTile,'missing cached tile fixture');
+  check(history.some(p=>p.op==='presence'&&p.state==='1'),'missing online state');
   check(!unexpected.length,'unexpected: '+unexpected.join());
   cardWorkshop.back();
 }

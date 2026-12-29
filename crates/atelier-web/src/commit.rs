@@ -369,10 +369,12 @@ fn commit_inner(ctx: &mut AtelierContext, request: &Value) -> Result<Vec<u8>> {
                     req["name"].as_str().context("卡名无效")?
                 };
                 let title = cards::rename_card_and_commit(ctx, id, name, restore)?;
+                atelier_core::resource_watch::touch(ctx, [id.to_string()]);
                 return Ok(to_vec(&title)?);
             }
             let changes = card_request(ctx, i, req)?;
             cards::apply_card_edits(ctx, id, changes)?;
+            atelier_core::resource_watch::touch(ctx, [id.to_string()]);
             id.to_string()
         }
         "stage-apply" | "stage-restore" => {

@@ -274,6 +274,7 @@ fn payload(op: &str, params: &Value, device: &str) -> Result<Value> {
         "nickname" => &["nickname"],
         "profile" => &["authorId"],
         "follow" => &["authorId", "state"],
+        "presence" => &["state"],
         "relations" => &["kind", "page"],
         "saveProfile" => &["nickname", "signature", "avatar"],
         "status" | "claim" => return Ok(json!({"device":device})),
@@ -314,6 +315,11 @@ fn payload(op: &str, params: &Value, device: &str) -> Result<Value> {
             valid_hex(body["authorId"].as_str().unwrap_or_default(), 32)
                 && matches!(body["state"].as_str(), Some("0" | "1")),
             "关注请求无效"
+        );
+    } else if op == "presence" {
+        ensure!(
+            matches!(body["state"].as_str(), Some("0" | "1")),
+            "在线状态无效"
         );
     } else if op == "relations" {
         let page = body["page"].as_str().unwrap_or_default();
@@ -483,6 +489,10 @@ pub(super) fn request(profile: &Path, url: &str, params: &Value) -> Result<Value
     }
     if verifying {
         return verification_reply(op, &value);
+    }
+    if op == "presence" {
+        ensure!(value["ok"].as_bool() == Some(true), "在线状态响应无效");
+        return Ok(json!({"ok":true}));
     }
     if op == "relations" {
         return relations_reply(&body, &value);

@@ -199,11 +199,20 @@ fn owner_records(
     // One consistent baseline for all owners in this request. Never cache it
     // across requests, since a game update may change the master path.
     let mut baseline = None;
+    let tracked: BTreeSet<String> = if cross {
+        BTreeSet::new()
+    } else {
+        master_edits::read_state(ctx)?
+            .entries
+            .into_values()
+            .map(|edit| edit.owner)
+            .collect()
+    };
     for owner in owners {
         if cross && single.map(|i| i.to_string()).as_deref() != Some(&owner) {
             continue;
         }
-        if !cross && !roots.iter().any(|r| r.join(&owner).is_dir()) {
+        if !cross && !tracked.contains(&owner) && !roots.iter().any(|r| r.join(&owner).is_dir()) {
             continue;
         }
         for name in allowed(ctx, &owner)? {
@@ -237,7 +246,10 @@ fn owner_records(
                 } else if let Some(current) = baseline {
                     // An old master can identify a previously edited card, but
                     // must never be used as the new game's name/crop baseline.
-                    if backup.is_some() || legacy_master(ctx, &owner).is_some() {
+                    if backup.is_some()
+                        || tracked.contains(&owner)
+                        || legacy_master(ctx, &owner).is_some()
+                    {
                         backup = Some(current.clone());
                     }
                 }
@@ -588,9 +600,9 @@ fn installed_master_tags(
     }
     let mut groups = BTreeMap::<&Path, Vec<&str>>::new();
     for row in masters {
-        if !tags.contains_key(&row.owner) {
-            groups.entry(&row.backup).or_default().push(&row.owner);
-        }
+        // A journal recovered from an older version can contain only the name.
+        // Compare framing against the matching master even when a name is tracked.
+        groups.entry(&row.backup).or_default().push(&row.owner);
     }
     for (baseline, owners) in groups {
         let old = fs::read(baseline)?;
@@ -619,6 +631,7 @@ fn installed_records(
 ) -> Result<std::collections::BTreeMap<String, (u64, BTreeSet<&'static str>)>> {
     use std::collections::BTreeMap;
     let mut out = BTreeMap::new();
+    let times = crate::resource_watch::clocks(ctx);
     let mut master_tags = installed_master_tags(ctx, &rows)?;
     let mut observed = BTreeMap::new();
     for row in rows {
@@ -640,10 +653,15 @@ fn installed_records(
             observed.insert(row.name.clone(), Some(row.owner.clone()));
         }
         if !labels.is_empty() {
-            let t = fs::metadata(path)?
-                .modified()?
-                .duration_since(std::time::UNIX_EPOCH)?
-                .as_secs();
+            let disk = if row.name == MASTER {
+                0
+            } else {
+                fs::metadata(path)?
+                    .modified()?
+                    .duration_since(std::time::UNIX_EPOCH)?
+                    .as_millis() as u64
+            };
+            let t = disk.max(times.get(&row.owner).copied().unwrap_or_default());
             let (stamp, tags) = out.entry(row.owner).or_insert((0, BTreeSet::new()));
             *stamp = t.max(*stamp);
             tags.extend(labels);

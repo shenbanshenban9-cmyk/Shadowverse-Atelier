@@ -687,6 +687,10 @@ pub(super) fn convert_selected(
         }
         .with_context(|| format!("转换卡牌 {owner} 失败"))?;
         ensure!(out.rows.len() > start, "卡牌 {owner} 没有可转换的改动");
+        for row in &mut out.rows[start..] {
+            row["publishedPlatform"] = json!(platform);
+            row["publishedServer"] = json!(server);
+        }
         if let Some(selection) = selection {
             selection.annotate(owner, &mut out.rows[start..])?;
         }

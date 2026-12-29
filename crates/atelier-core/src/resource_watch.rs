@@ -71,11 +71,55 @@ pub(crate) fn record(ctx: &AtelierContext, updates: BTreeMap<String, Option<Stri
     }
 }
 
+// A shared master file's timestamp changes for every card name or crop edit.
+// Record recency only for owners included in a successful game transaction.
+fn clock_path(ctx: &AtelierContext) -> PathBuf {
+    ctx.cache_dir.join("mod-edited-ms.json")
+}
+pub(crate) fn clocks(ctx: &AtelierContext) -> BTreeMap<String, u64> {
+    let path = clock_path(ctx);
+    if ctx.persistent.is_none()
+        || reject_links(&path).is_err()
+        || !path
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= 4 << 20)
+    {
+        return BTreeMap::new();
+    }
+    fs::read(path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default()
+}
+pub fn touch(ctx: &AtelierContext, owners: impl IntoIterator<Item = String>) {
+    let path = clock_path(ctx);
+    if ctx.persistent.is_none() || reject_links(&path).is_err() {
+        return;
+    }
+    let mut times = clocks(ctx);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    for owner in owners {
+        times.insert(owner, now);
+    }
+    if let Ok(data) = serde_json::to_vec(&times) {
+        let _ = atomic_write(&path, &data);
+    }
+}
+
 // Called only after publication. A restored file has no new backup request.
 pub(crate) fn published(ctx: &AtelierContext, paths: BTreeSet<PathBuf>, backups: &[PathBuf]) {
     if ctx.persistent.is_none() || paths.is_empty() {
         return;
     }
+    touch(
+        ctx,
+        backups
+            .iter()
+            .filter_map(|p| Some(p.parent()?.file_name()?.to_str()?.to_owned())),
+    );
     let owners: BTreeMap<_, _> = backups
         .iter()
         .filter_map(|p| Some((p.file_name()?, p.parent()?.file_name()?.to_str()?)))

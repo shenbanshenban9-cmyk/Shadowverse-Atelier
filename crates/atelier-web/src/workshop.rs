@@ -674,6 +674,62 @@ fn query(params: &Value) -> Result<String> {
 
 // Ordinary exports also contain manual installation copies under dat/. Those can
 // include an entire game database. Only publish the precise manifest payloads.
+fn check_publication(metadata: &Value, items: &[Value]) -> Result<()> {
+    let cards = metadata["cards"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_else(|| std::slice::from_ref(metadata));
+    for card in cards {
+        for tag in card["tags"].as_array().context("缺少改动清单")? {
+            let part = tag.as_str().context("无效改动项")?;
+            if !matches!(part, "语音" | "卡面" | "战场取景") {
+                continue;
+            }
+            ensure!(
+                items.iter().any(|row| {
+                    if row["owner"] != card["cardId"] {
+                        return false;
+                    }
+                    let kind = row["kind"].as_str().unwrap_or_default();
+                    let name = row["name"].as_str().unwrap_or_default();
+                    match part {
+                        "语音" => kind == "voice",
+                        "战场取景" => kind == "field",
+                        _ => {
+                            matches!(kind, "portable-bundle" | "image" | "resource")
+                                && !name.contains("Header/")
+                                && !name.contains("IconCrest/")
+                                && !name.contains("Emblem/")
+                        }
+                    }
+                }),
+                "卡牌 {} 的{}未能打包，请重新保存后再投稿",
+                card["cardId"],
+                part
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn bundle_parts_are_verified_per_member() {
+    let meta =
+        json!({"cards":[{"cardId":"1","tags":["语音","卡面"]},{"cardId":"2","tags":["战场取景"]}]});
+    let mut rows = vec![
+        json!({"owner":"1","kind":"portable-bundle"}),
+        json!({"owner":"1","kind":"voice"}),
+        json!({"owner":"2","kind":"field"}),
+    ];
+    check_publication(&meta, &rows).unwrap();
+    for i in 0..3 {
+        let owner = rows[i]["owner"].take();
+        rows[i]["owner"] = json!(if i == 2 { "1" } else { "2" });
+        assert!(check_publication(&meta, &rows).is_err());
+        rows[i]["owner"] = owner;
+    }
+}
+
 fn selected_zip(
     source: &Path,
     output: &Path,
@@ -742,7 +798,7 @@ fn member_suffix(params: &Value, has_query: bool) -> Result<String> {
     Ok(format!("{}member={n}", if has_query { '&' } else { '?' }))
 }
 
-fn card_keys<'a>(params: &'a Value, upload: bool) -> Result<Vec<&'a str>> {
+fn card_keys(params: &Value, upload: bool) -> Result<Vec<&str>> {
     let key = if upload { "cards" } else { "cardIds" };
     let mut ordered = Vec::new();
     let mut unique = BTreeSet::new();
@@ -845,6 +901,10 @@ fn package(
         Some(&full),
     )?;
     selected_zip(&full, &zip, &keys, Some(ctx))?;
+    let mut archive = ZipArchive::new(File::open(&zip)?)?;
+    let items: Vec<Value> =
+        serde_json::from_reader(archive.by_name("manifest")?.take((4 << 20) + 1))?;
+    check_publication(&metadata, &items)?;
     fs::remove_file(full)?;
     Ok((metadata, zip))
 }

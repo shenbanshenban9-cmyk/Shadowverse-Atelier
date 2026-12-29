@@ -74,7 +74,18 @@ pub(super) fn slots(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<SlotDe
 // Only map packs explicitly bound to this card's styles. Never use an
 // alternate donor fallback as an editable destination.
 pub fn voice_banks(ctx: &AtelierContext, card: &CardEntry) -> BTreeMap<u32, String> {
-    let mut banks = BTreeMap::from([(0, pack(&name(card)))]);
+    let resolve = |voice: &str| {
+        let path = pack(voice);
+        if !downloaded(ctx, &path) && !voice.is_empty() && voice.bytes().all(|b| b.is_ascii_digit())
+        {
+            let prefixed = pack(&format!("dx_{voice}"));
+            if downloaded(ctx, &prefixed) {
+                return prefixed;
+            }
+        }
+        path
+    };
+    let mut banks = BTreeMap::from([(0, resolve(&name(card)))]);
     for face in super::variant_faces(ctx, card)
         .into_iter()
         .filter(|f| f.state == 0 && f.variant > 0)
@@ -89,7 +100,7 @@ pub fn voice_banks(ctx: &AtelierContext, card: &CardEntry) -> BTreeMap<u32, Stri
         if row.voice.is_empty() {
             continue;
         }
-        let path = pack(&row.voice);
+        let path = resolve(&row.voice);
         if downloaded(ctx, &path) {
             banks.insert(face.variant, path);
         }

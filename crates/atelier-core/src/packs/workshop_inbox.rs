@@ -87,7 +87,9 @@ pub fn workshop_inbox_view(ctx: &AtelierContext, zip: &mut Archive) -> Result<Va
         }
         items.push(item);
     }
-    Ok(json!({"schema":1,"count":owners.len(),"workshop":true,"items":items,"labels":owners}))
+    Ok(json!({"schema":1,"count":owners.len(),"workshop":true,
+        "publishedPlatform":source[0]["publishedPlatform"],"publishedServer":source[0]["publishedServer"],
+        "targetServer":source[0]["sourceServer"],"items":items,"labels":owners}))
 }
 
 pub fn queue_workshop(
