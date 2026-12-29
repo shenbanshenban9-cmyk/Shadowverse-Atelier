@@ -187,6 +187,35 @@ foreach ($action in @('install','update')) {
 $state=New-InstallState
 $null=Expand-InstallArchive (Join-Path $pwd 'ok.zip') (Join-Path $pwd 'ok') $state $tag
 if ((Get-InstalledVersion (Join-Path $pwd 'ok')).ToString(3) -ne '1.7.9') { throw 'No manifest version' }
+$desk=(New-Item -ItemType Directory -Path (Join-Path $pwd 'desktop')).FullName
+# WScript.Shell inspects the icon target. Use a real inert PE, not the partial
+# header used in the ZIP extraction tests. The executable is never launched.
+$app=(New-Item -ItemType Directory -Path (Join-Path $pwd 'shortcut app')).FullName
+Copy-Item -LiteralPath (Join-Path $pwd 'ok\SOURCE-MANIFEST.json') -Destination $app
+Add-Type -TypeDefinition 'class LinkTest { public static void Main() {} }' -OutputAssembly (Join-Path $app '影之工坊.exe') -OutputType ConsoleApplication
+$entry=Join-Path $desk '影之工坊 1.7.9.lnk'
+New-InstallShortcut $app $desk
+$shell=New-Object -ComObject WScript.Shell
+if ($shell.CreateShortcut($entry).TargetPath -ne (Join-Path $app '影之工坊.exe')) { throw 'Wrong shortcut target' }
+$before=Get-InstallFileHash $entry
+Rename-Item -LiteralPath $entry -NewName '影之工坊.lnk'
+New-InstallShortcut $app $desk
+New-InstallShortcut $app $desk
+if ((Get-InstallFileHash $entry) -ne $before -or @(Get-ChildItem -LiteralPath $desk).Count -ne 1) { throw 'Not idempotent' }
+Rename-Item -LiteralPath $entry -NewName '我的工坊.lnk'
+foreach ($version in '1.0.1','1.0.2','1.0.3') {
+    $file=Join-Path $desk ('影之工坊 '+$version+'.lnk')
+    $link=$shell.CreateShortcut($file)
+    $link.TargetPath=Join-Path $app '影之工坊.exe'
+    if ($version -eq '1.0.1') { $link.Arguments='--custom' }
+    if ($version -eq '1.0.2') { $link.TargetPath=Join-Path $pwd 'other.exe' }
+    $link.Save()
+    if ($version -eq '1.0.3') { [IO.File]::SetAttributes($file,[IO.FileAttributes]::Hidden) }
+}
+New-InstallShortcut $app $desk -ExistingOnly
+if (Test-Path -LiteralPath $entry) { throw 'Custom, hidden or unrelated shortcuts must stay unchanged' }
+New-InstallShortcut $app $desk
+if (@(Get-ChildItem -LiteralPath $desk -Force).Count -ne 5) { throw 'An unrelated shortcut was overwritten' }
 Reject { Expand-InstallArchive (Join-Path $pwd 'bad.zip') (Join-Path $pwd 'bad') $state $tag }
 Reject { Expand-InstallArchive (Join-Path $pwd 'unsafe.zip') (Join-Path $pwd 'unsafe') $state $tag }
 if (Test-Path -LiteralPath (Join-Path $pwd 'unsafe\影之工坊数据')) { throw 'Unexpected user data' }

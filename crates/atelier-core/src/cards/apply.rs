@@ -1,4 +1,4 @@
-use super::{downloaded, lookup, slot_index, variant_resource, voice, SlotKind, CREST, EMBLEM};
+use super::{downloaded, lookup, slot_index, variant_resource, voice, SlotKind};
 use crate::{
     card_layers,
     context::MASTER,
@@ -14,7 +14,6 @@ use atelier_master::{
     catalog::{load_catalog, CardEntry},
     rename,
 };
-use atelier_tex::{read_png, resize_lanczos3, write_png};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -94,27 +93,6 @@ impl Batch<'_> {
     }
     fn image(&mut self, name: &str, edit: ImageEdit) -> Result<()> {
         let ctx = self.ctx;
-        if let Some(art) = name.strip_prefix(CREST) {
-            let target = format!("{EMBLEM}{art}");
-            if downloaded(ctx, &target) {
-                let image = read_png(&edit.png)?;
-                let template = texture_io::original_rgba(ctx, &target)?;
-                let resized = if image == texture_io::original_rgba(ctx, name)? {
-                    template
-                } else {
-                    resize_lanczos3(&image, template.width(), template.height())?
-                };
-                self.stage(&target, |raw| {
-                    texture_io::encode_texture_asset(
-                        ctx,
-                        &target,
-                        raw,
-                        &[(leaf(&target).into(), write_png(&resized)?)],
-                        None,
-                    )
-                })?;
-            }
-        }
         for low in card_layers::low_materials(&ctx.assets, &ctx.deps, name) {
             if downloaded(ctx, &low) {
                 self.stage(&low, |raw| {
@@ -188,6 +166,7 @@ pub fn apply_card_edits(
     let (mut tx, report, updated) =
         stage_card_edits(ctx, card_id, request, Transaction::new(scratch.path()))?;
     crate::packs::library::capture_before(ctx, &mut tx, &card_id.to_string(), false)?;
+    crate::packs::voice_inventory::record(ctx, &mut tx, &card_id.to_string(), &report.assets)?;
     tx.commit_game(ctx, |_| {})?;
     if let Some(cards) = updated {
         ctx.cards = cards;
@@ -244,7 +223,9 @@ pub(crate) fn stage_card_edits(
             .extend(crate::foil::sync_card_faces(ctx, &mut batch.tx, card)?);
     }
     if !request.voices.is_empty() {
-        let name = voice::pack(&voice::name(card));
+        let name = voice::voice_banks(ctx, card)
+            .remove(&0)
+            .context("当前卡牌没有基础语音包")?;
         batch.stage(&name, |raw| Ok(pck::replace_media(raw, &request.voices)?))?;
     }
     if !request.style_voices.is_empty() {

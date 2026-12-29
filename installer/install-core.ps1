@@ -346,11 +346,36 @@ function Install-AtelierPayload([string]$Source,[string]$Destination,[string]$Ro
         throw $failure
     }
 }
-function New-InstallShortcut([string]$Directory,[string]$Desktop=([Environment]::GetFolderPath('DesktopDirectory'))) {
+function New-InstallShortcut([string]$Directory,[string]$Desktop=([Environment]::GetFolderPath('DesktopDirectory')),[switch]$ExistingOnly) {
+    # Use the installed release, never the version of the downloader or the old host.
+    $exe=Join-Path $Directory $script:AtelierExe
+    $version=Get-InstalledVersion $Directory
+    if (-not $version -or -not [IO.File]::Exists($exe)) { throw '未找到已安装的影之工坊版本。' }
+    $label=if ($version.Revision -gt 0) { $version.ToString(4) } else { $version.ToString(3) }
+    $name='影之工坊 '+$label+'.lnk'
+    $path=Join-Path $Desktop $name
     $shell=New-Object -ComObject WScript.Shell
-    $link=$shell.CreateShortcut((Join-Path $Desktop '影之工坊.lnk'))
-    $link.TargetPath=Join-Path $Directory $script:AtelierExe
-    $link.WorkingDirectory=$Directory;$link.IconLocation=$link.TargetPath+',0';$link.Description='影之工坊';$link.Save()
+    $previous=$null
+    # Only migrate visible default names for this installation. Preserve custom
+    # names, other installs, special launch arguments, hidden files and links.
+    foreach ($item in Get-ChildItem -LiteralPath $Desktop -File -Filter '影之工坊*.lnk') {
+        if ($item.Name -notmatch '^影之工坊(?: +v?[0-9]+(?:\.[0-9]+){1,3})?\.lnk$' -or
+            ($item.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Hidden))) { continue }
+        try { $link=$shell.CreateShortcut($item.FullName) } catch { continue }
+        if ($link.TargetPath -ne $exe -or $link.Arguments) { continue }
+        if ($item.Name -eq $name) { return }
+        if (-not $previous) { $previous=$item }
+    }
+    if ($ExistingOnly -and -not $previous) { return }
+    if (Test-Path -LiteralPath $path) { throw ('桌面已有同名文件，已保留原入口。'+$name) }
+    if ($previous) {
+        # Rename the .lnk itself so its icon, hotkey and working directory survive.
+        Rename-Item -LiteralPath $previous.FullName -NewName $name -ErrorAction Stop
+        return
+    }
+    $link=$shell.CreateShortcut($path)
+    $link.TargetPath=$exe
+    $link.WorkingDirectory=$Directory;$link.IconLocation=$exe+',0';$link.Description='影之工坊';$link.Save()
 }
 function Convert-InstallVersion([string]$Text) {
     $match=[regex]::Match($Text,'\d+\.\d+(?:\.\d+)?(?:\.\d+)?')

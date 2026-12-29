@@ -36,6 +36,7 @@ pub use voice::{
 
 const HEADER: &str = "Card/Header/log_";
 const CREST: &str = "Card/IconCrest/CRT_";
+// Older local backups may still contain player avatars.
 const EMBLEM: &str = "UI/Emblem/utx_tex_em_";
 
 #[derive(Debug, Clone, Serialize)]
@@ -243,6 +244,7 @@ pub enum SlotKind {
     Layer(LayerRole),
     Header,
     Crest,
+    Faith,
     Voice,
 }
 #[derive(Debug, Serialize)]
@@ -324,40 +326,71 @@ pub fn visual_slots(ctx: &AtelierContext, card: &CardEntry) -> Result<Vec<SlotDe
             format!("{HEADER}{}", face.art),
         )?;
     }
-    let mut seen = BTreeSet::new();
-    for (id, art) in &card.links {
-        if !seen.insert(art) {
-            continue;
-        }
-        let fallback = VariantFace::new(art.clone(), 0, 0, None);
-        let face = faces
-            .iter()
-            .find(|f| f.state == 0 && f.art == *art)
-            .unwrap_or(&fallback);
-        let title = if ctx.cache_dir.join(format!("信仰图标/{id}.png")).is_file() {
+    for (face, kind, title) in card_symbols(ctx, card, &faces) {
+        let label = if kind == SlotKind::Faith {
             "信仰"
         } else {
             "纹章"
         };
         add(
-            face,
-            SlotKind::Crest,
-            format!("{title} {id}"),
-            format!("{CREST}{art}"),
+            &face,
+            kind,
+            format!("{title} · {label}"),
+            format!("{CREST}{}", face.art),
         )?;
-    }
-    for face in faces.iter().filter(|f| f.state == 0 && f.variant > 0) {
-        if seen.insert(&face.art) {
-            add(
-                face,
-                SlotKind::Crest,
-                format!("异画 {} · 纹章", face.variant),
-                format!("{CREST}{}", face.art),
-            )?;
-        }
     }
     Ok(slots)
 }
+
+// Both battle symbols are CRT textures. UI/Emblem contains profile pictures,
+// even for many cards with no battle symbol at all.
+fn card_symbols(
+    ctx: &AtelierContext,
+    card: &CardEntry,
+    faces: &[VariantFace],
+) -> Vec<(VariantFace, SlotKind, String)> {
+    let mut kinds = BTreeMap::new();
+    for row in &ctx.cards {
+        let kind = match row.typ {
+            5 | 6 => SlotKind::Crest,
+            7 => SlotKind::Faith,
+            _ => continue,
+        };
+        if !row.art.is_empty()
+            && (row.art == card.art || card.links.iter().any(|(id, _)| *id == row.id))
+        {
+            kinds.insert(row.art.as_str(), (row.id, kind));
+        }
+    }
+    let mut result = Vec::new();
+    let mut seen = BTreeSet::new();
+    for face in faces.iter().filter(|f| f.state == 0) {
+        if let Some(&(_, kind)) = kinds
+            .get(face.art.as_str())
+            .or_else(|| kinds.get(card.art.as_str()))
+        {
+            if seen.insert(face.art.clone()) {
+                let title = if face.variant == 0 {
+                    "原画".into()
+                } else {
+                    format!("异画 {}", face.variant)
+                };
+                result.push((face.clone(), kind, title));
+            }
+        }
+    }
+    for (art, (id, kind)) in kinds {
+        if seen.insert(art.to_owned()) {
+            result.push((
+                VariantFace::new(art.to_owned(), 0, 0, None),
+                kind,
+                format!("关联卡 {id}"),
+            ));
+        }
+    }
+    result
+}
+
 fn selected(ctx: &AtelierContext, card_id: i64, art: &str, hover: bool) -> Result<String> {
     let card = lookup(ctx, card_id)?;
     ensure!(

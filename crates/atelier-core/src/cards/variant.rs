@@ -45,16 +45,21 @@ pub fn complete_variant_groups(slots: &[SlotDescriptor]) -> Vec<VariantGroup> {
                     });
                 }
             }
-            let crest = |face: usize| {
-                slots.iter().position(|s| {
-                    s.kind == SlotKind::Crest
-                        && s.variant == slots[face].variant
-                        && s.art == slots[face].art
-                })
-            };
-            if let (Some(source), Some(target)) = (crest(images[0].source), crest(images[0].target))
-            {
-                images.push(VariantImage { source, target });
+            for state in 0..=u8::from(evolved) {
+                for kind in [SlotKind::Crest, SlotKind::Faith] {
+                    let symbol = |variant| {
+                        let face = &slots[find(variant, state, SlotKind::Face)?];
+                        slots.iter().position(|s| {
+                            s.kind == kind
+                                && s.variant == variant
+                                && s.state == state
+                                && s.art == face.art
+                        })
+                    };
+                    if let (Some(source), Some(target)) = (symbol(group), symbol(0)) {
+                        images.push(VariantImage { source, target });
+                    }
+                }
             }
             Some(VariantGroup { group, images })
         })
@@ -136,19 +141,20 @@ fn variant_slots_require_pairs_and_match_crests_by_art() {
         }
     }
     assert_eq!(complete_variant_groups(&slots[..6]).len(), 2);
+    let icon = |variant, kind| SlotDescriptor {
+        variant,
+        state: 0,
+        kind,
+        art: format!("{variant}0"),
+        label: String::new(),
+        asset: String::new(),
+        size: None,
+        has_foil: false,
+        media_key: None,
+        clip: None,
+    };
     for variant in [0, 2] {
-        slots.push(SlotDescriptor {
-            variant,
-            state: 0,
-            kind: SlotKind::Crest,
-            art: format!("{variant}0"),
-            label: String::new(),
-            asset: String::new(),
-            size: None,
-            has_foil: false,
-            media_key: None,
-            clip: None,
-        });
+        slots.push(icon(variant, SlotKind::Crest));
     }
     let groups = complete_variant_groups(&slots);
     assert_eq!(groups.len(), 1);
@@ -159,6 +165,19 @@ fn variant_slots_require_pairs_and_match_crests_by_art() {
         VariantImage {
             source: 11,
             target: 10
+        }
+    );
+    // A faith icon must never pair with a crest, even on the same illustration.
+    for i in [10, 11] {
+        slots.push(icon(slots[i].variant, SlotKind::Faith));
+        let plan = complete_variant_groups(&slots);
+        assert_eq!(plan[0].images.len(), if i == 10 { 5 } else { 6 });
+    }
+    assert_eq!(
+        complete_variant_groups(&slots)[0].images[5],
+        VariantImage {
+            source: 13,
+            target: 12
         }
     );
     slots.remove(9);

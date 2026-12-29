@@ -740,6 +740,43 @@ fn selected_zip(
     let manifest = src.by_name("manifest")?;
     ensure!(manifest.size() <= 4 << 20, "模组清单过大");
     let mut items: Vec<Value> = serde_json::from_reader(manifest.take((4 << 20) + 1))?;
+    // Keep old profile-picture edits recoverable locally, but never submit them as faith.
+    let mut source_indices = Vec::new();
+    let mut allowed = std::collections::BTreeMap::new();
+    if let Some(ctx) = ctx {
+        for card in ctx
+            .cards
+            .iter()
+            .filter(|c| keys.contains(&c.id.to_string()))
+        {
+            let paths = atelier_core::cards::visual_slots(ctx, card)?
+                .into_iter()
+                .filter(|s| {
+                    matches!(
+                        s.kind,
+                        atelier_core::cards::SlotKind::Faith | atelier_core::cards::SlotKind::Crest
+                    )
+                })
+                .map(|s| s.asset)
+                .collect::<BTreeSet<_>>();
+            allowed.insert(card.id.to_string(), paths);
+        }
+    }
+    let mut pos = 0;
+    items.retain(|row| {
+        let name = row["name"].as_str().unwrap_or_default();
+        let keep = !name.starts_with("UI/Emblem/")
+            && (!name.starts_with("Card/IconCrest/")
+                || ctx.is_none()
+                || allowed
+                    .get(row["owner"].as_str().unwrap_or_default())
+                    .is_some_and(|paths| paths.contains(name)));
+        if keep {
+            source_indices.push(pos);
+        }
+        pos += 1;
+        keep
+    });
     ensure!(!items.is_empty(), "没有可发布的更改");
     let actual = items
         .iter()
@@ -752,7 +789,8 @@ fn selected_zip(
         .compression_method(zip::CompressionMethod::Deflated);
     for (i, item) in items.iter_mut().enumerate() {
         ensure!(item["owner"].is_string(), "无效卡牌编号");
-        zip.raw_copy_file(src.by_name(&i.to_string())?)?;
+        let original = source_indices[i];
+        zip.raw_copy_file_rename(src.by_name(&original.to_string())?, i.to_string())?;
         if let Some(ctx) = ctx {
             item["sourcePlatform"] = json!("pc");
             item["sourceServer"] = json!(ctx.server);
@@ -763,8 +801,10 @@ fn selected_zip(
             }
         }
         if let Some(image) = item["image"].as_str() {
-            ensure!(image == format!("images/{i}.png"), "预览图路径无效");
-            zip.raw_copy_file(src.by_name(image)?)?;
+            ensure!(image == format!("images/{original}.png"), "预览图路径无效");
+            let dest = format!("images/{i}.png");
+            zip.raw_copy_file_rename(src.by_name(image)?, &dest)?;
+            item["image"] = json!(dest);
         }
     }
     let bytes = serde_json::to_vec(&items)?;
@@ -798,7 +838,7 @@ fn member_suffix(params: &Value, has_query: bool) -> Result<String> {
     Ok(format!("{}member={n}", if has_query { '&' } else { '?' }))
 }
 
-fn card_keys(params: &Value, upload: bool) -> Result<Vec<&str>> {
+fn card_keys<'a>(params: &'a Value, upload: bool) -> Result<Vec<&'a str>> {
     let key = if upload { "cards" } else { "cardIds" };
     let mut ordered = Vec::new();
     let mut unique = BTreeSet::new();
@@ -905,6 +945,33 @@ fn package(
     let items: Vec<Value> =
         serde_json::from_reader(archive.by_name("manifest")?.take((4 << 20) + 1))?;
     check_publication(&metadata, &items)?;
+    for owner in &keys {
+        let expected = packs::voice_inventory::expected(ctx, owner)?;
+        let mut actual = BTreeSet::new();
+        for (index, row) in items
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r["owner"] == *owner && r["kind"] == "voice")
+        {
+            let (bank, media): (u32, Option<u32>) = serde_json::from_value(row["media"].clone())?;
+            let name = row["name"].as_str().context("语音资源名缺失")?;
+            ensure!(
+                actual.insert((
+                    name.to_owned(),
+                    atelier_audio::pck::MediaKey { bank, media }
+                )),
+                "卡牌 {owner} 的语音重复"
+            );
+            ensure!(
+                archive.by_name(&index.to_string())?.size() >= 12,
+                "语音内容缺失"
+            );
+        }
+        ensure!(
+            expected == actual,
+            "卡牌 {owner} 的语音清单不完整，请刷新后重试"
+        );
+    }
     fs::remove_file(full)?;
     Ok((metadata, zip))
 }
@@ -2107,4 +2174,23 @@ mod tests {
         assert_eq!(error.to_string(), "测试拒绝");
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires an isolated directory of three-card desktop ZIP fixtures"]
+fn selected_integration_fixture() -> Result<()> {
+    let dir = PathBuf::from(
+        std::env::var_os("ATELIER_TEST_FIXTURES").context("missing fixture directory")?,
+    );
+    let keys = BTreeSet::from(["90001120".into(), "90001130".into(), "90001140".into()]);
+    for n in [0, 5, 15] {
+        selected_zip(
+            &dir.join(format!("snow-{n}.zip")),
+            &dir.join(format!("publish-{n}.zip")),
+            &keys,
+            None,
+        )?;
+    }
+    Ok(())
 }

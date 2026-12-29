@@ -599,6 +599,9 @@ body.home button.ws-launch{
 :host .banners button span{text-align:left;padding:5px 10px;color:#516688;font-weight:600;background:#f6f9ff;font-size:13px}
 :host .symbols button{width:clamp(66px,6vw,90px);aspect-ratio:1;border-radius:12px;padding:4px}
 :host .symbols button img{height:100%}
+:host .symbols button:has(span){display:flex;flex-direction:column-reverse;align-items:center;gap:5px;width:clamp(96px,11vw,138px);height:auto;aspect-ratio:auto}
+:host .symbols button span{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+:host .symbols button span+img{width:64px;height:64px;object-fit:contain}
 :host .battle-views{width:100%;min-width:0}
 :host .battle-views h3{display:flex;align-items:center;justify-content:space-between}
 :host .battle-views select,:host .samples select{font:inherit;font-size:14px;min-width:0;max-width:70%;padding:7px 10px;color:#354769;border:1px solid var(--edge);background:white;border-radius:8px}
@@ -1191,5 +1194,6 @@ body.home button.ws-launch{
 }
 
 .showcase .comparison-stage>.art-switch{position:absolute;top:12px;left:12px;z-index:5;max-width:55%;padding:6px 8px;background:#fff;color:#24385a;border:1px solid #b9cae3;border-radius:9px;font-size:14px}
-.showcase .banners h3,.samples h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.showcase .banners h3 select,.samples h3 select{width:auto;max-width:55%;color:#24385a;background:white;border-radius:8px;padding:5px}
+.showcase .symbols{flex:0 1 224px;max-width:100%}
+.showcase .banners h3,.showcase .symbols h3,.samples h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.showcase .banners h3 select,.showcase .symbols h3 select,.samples h3 select{width:auto;max-width:55%;color:#24385a;background:white;border-radius:8px;padding:5px}

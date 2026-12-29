@@ -85,7 +85,7 @@ pub fn slots(ctx: &AtelierContext, i: usize) -> Result<Vec<u8>> {
                     item[k] = r[k].take();
                 }
             }
-            if item["kind"] != "crest" {
+            if item["kind"] != "crest" && item["kind"] != "faith" {
                 item["blackFrame"] = json!(black.contains(&s.art));
                 item["foil"] = json!(s.has_foil);
             }

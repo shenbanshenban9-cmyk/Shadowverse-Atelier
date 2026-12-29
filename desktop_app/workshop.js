@@ -64,7 +64,6 @@ window.cardWorkshop = (() => {
   }
 
   const labels = {before:'进化前', after:'进化后', header:'进化前', headerAfter:'进化后', emblem:'纹章', faith:'信仰'};
-  const extraPattern=/^(headerAfter|header|emblem|faith)([2-4]?)$/;
   function modTitle(card,originalName){
     const name=String(card.cardName||'').trim();
     const old=String(card.alias||originalName||'').trim();
@@ -2536,28 +2535,91 @@ window.cardWorkshop = (() => {
         row.key=k;row.changed=true;
       }
       const changed=local?refs.filter(r=>r.values?.length===12&&r.defaults?.length===12&&r.values.some((x,i)=>Math.abs(x-r.defaults[i])>1e-6)):(item.fieldViews||[]);
-      const focus=changed.map(r=>r.art?refs.find(f=>String(f.before)===String(r.art))?.group:r.group).find(n=>n!=null)??rows.find(v=>v.changed)?.group??0;
+      const focus=changed.map(r=>r.art?refs.find(f=>String(f.before)===String(r.art))?.group:r.group).find(n=>n!=null)??rows.find(v=>v.changed)?.group;
       return {rows,focus};
     }
-    function voicePlayer(panel,item,tracks,local){
-      if(!panel||!Array.isArray(tracks)||!tracks.length)return;
+    // Server "emblem" denotes the CRT path, not the mechanic. Resolve its
+    // art against the local master. Old "faith" keys are profile avatars.
+    function symbolRows(visuals,variants,item,local){
+      const rows=visuals.filter(v=>v.kind==='emblem'||v.kind==='faith')
+        .map(v=>({...v,group:v.variant||0,changed:local&&!!v.modified,url:local&&v.modified?v.current:v.original}));
+      for(const key of variants){
+        if(!/^emblem[2-4]?$/.test(key))continue;
+        const art=item.variantArt?.[key];
+        const row=art!=null?rows.find(v=>String(v.art)===String(art)):
+          rows.length===1&&variants.filter(k=>/^emblem[2-4]?$/.test(k)).length===1?rows[0]:null;
+        if(row){row.key=key;row.changed=true}
+      }
+      const changed=new Set(rows.filter(r=>r.changed).map(r=>r.kind));
+      return rows.filter(r=>changed.has(r.kind)&&(r.url||r.key));
+    }
+    // A clip index is an address in the post, not an art number. Older posts
+    // contain only media IDs. Match those to a single local bank, using the
+    // PC bank ID as well when present. Never infer an edition from list order.
+    function voiceEditions(tracks,sources){
+      if(!Array.isArray(tracks))return [];
+      const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<=0xffffffff;
+      const ids=values=>Array.isArray(values)?[...new Set(values.filter(valid))].sort((a,b)=>a-b):[];
+      const byMedia=new Map(),byPair=new Map();
+      function remember(map,key,source){
+        if(!map.has(key))map.set(key,source);
+        else if(map.get(key)!==source)map.set(key,null);
+      }
+      for(const bank of Array.isArray(sources)?sources:[]){
+        const groups=ids(bank?.groups);
+        if(!groups.length||!Array.isArray(bank.keys))continue;
+        for(const key of bank.keys){
+          if(!Array.isArray(key)||key.length!==2||!key.every(valid))continue;
+          remember(byMedia,String(key[1]),groups);
+          remember(byPair,key.join('/'),groups);
+        }
+      }
+      return tracks.filter(t=>Number.isInteger(t?.index)&&t.index>=0&&t.index<1000).map(t=>{
+        let groups=ids(t.groups);
+        if(!groups.length&&valid(t.variant))groups=[t.variant];
+        if(!groups.length)groups=(t.bank==null?byMedia.get(String(t.media)):byPair.get(t.bank+'/'+t.media))||[];
+        return {...t,groups,edition:groups.join(',')||'unknown'};
+      });
+    }
+    function voicePlayer(panel,item,tracks,local,focus){
+      if(!panel)return;
+      if(!Array.isArray(tracks)||!tracks.length){
+        if(local){
+          const note=document.createElement('p');
+          note.className='samples';
+          note.textContent='语音预览 · 未检测到可投稿的语音。如有替换，请先核对语音和原始备份。';
+          panel.insertBefore(note,panel.querySelector(':scope > .feedback,:scope > .actions'));
+          stopVoice=pauseOnly=>{if(!pauseOnly){note.remove();stopVoice=null}};
+        }
+        return;
+      }
       const group=document.createElement('section');
       group.className='samples';
-      group.innerHTML='<h3>语音试听</h3><div><select aria-label="选择投稿语音"></select><button type="button" aria-pressed="false">播放</button></div><p role="status"></p>';
+      group.innerHTML='<h3>语音试听 · '+tracks.length+' 段</h3><div><select aria-label="选择投稿语音"></select><button type="button" aria-pressed="false">播放</button></div><p role="status"></p>';
       const menu=group.querySelector('select'),button=group.querySelector('button'),message=group.lastChild;
-      const choices=tracks.filter(t=>Number.isInteger(t.variant)).map(t=>t.variant);
-      const grouped=choices.length===tracks.length;
+      const choices=new Map(tracks.map(t=>[t.edition,t.groups]));
+      const first=tracks.find(t=>t.edition===String(focus))||tracks.find(t=>t.groups.includes(focus))||tracks[0];
       function fill(selected){
-       menu.replaceChildren();
-       for(const track of tracks){
-        if(grouped&&track.variant!==selected)continue;
-        if(!Number.isInteger(track.index)||track.index<0||track.index>=1000)continue;
-        const label='语音 '+String(menu.length+1).padStart(2,'0');
-        menu.add(new Option(label+(track.media?' · '+track.media:''),String(track.index)));
+        menu.replaceChildren();
+        for(const track of tracks){
+          if(track.edition!==selected)continue;
+          const label='语音 '+String(menu.length+1).padStart(2,'0');
+          menu.add(new Option(label+(track.media?' · '+track.media:''),String(track.index)));
+        }
       }
+      if(choices.size>1||!choices.has('0')){
+        const picker=document.createElement('select');
+        picker.className='art-switch';
+        picker.setAttribute('aria-label','试听画版');
+        for(const [key,groups] of [...choices].sort((a,b)=>(a[1][0]??Infinity)-(b[1][0]??Infinity))){
+          const title=!groups.length?'画版未识别':(groups.length>1?'共用 · ':'')+groups.map(artName).join(' / ');
+          picker.add(new Option(title,key));
+        }
+        picker.value=first.edition;
+        picker.onchange=()=>{stop();fill(picker.value)};
+        group.firstChild.append(picker);
       }
-      if(grouped)artMenu(group.firstChild,'试听画版',choices,choices[0],v=>{stop();fill(v)});
-      fill(choices[0]);
+      fill(first.edition);
       if(!menu.length)return;
       const footer=panel.querySelector('.feedback,.actions');
       panel.insertBefore(group,footer?.parentElement===panel?footer:null);
@@ -2722,12 +2784,13 @@ window.cardWorkshop = (() => {
       host.replaceChildren(viewRoot);
       const alive=()=>viewRoot.isConnected;
       const cardId=String(item.cardId);
-      let meta=await call('display',{cardId,local}).catch(()=>null);
+      const voiceIndex=!local&&Array.isArray(item.voices)&&item.voices.length>0;
+      let meta=await call('display',{cardId,local,voiceIndex}).catch(()=>null);
       if(!alive())return;
       if(!meta||String(meta.cardId)!==cardId)meta={};
       const visuals=Array.isArray(meta.visuals)?meta.visuals:[];
       const variants=local?[]:(item.variants||[]);
-      voicePlayer(host.closest('.split').querySelector('.panel'),item,local?meta.voices:item.voices,local);
+      const tracks=voiceEditions(local?meta.voices:item.voices,meta.voiceIndex);
       const currentName=String(item.cardName||meta.name||'');
       let originalName=(local&&item.alias)||meta.originalName;
       if(!originalName&&visuals.length){
@@ -2738,7 +2801,13 @@ window.cardWorkshop = (() => {
       }
       originalName=String(originalName||meta.name||currentName);
       onOriginalName?.(originalName);
-      const {rows:artRows,focus}=previewGroups(visuals,variants,item,meta,local);
+      const extras=symbolRows(visuals,variants,item,local);
+      const {rows:artRows,focus:artFocus}=previewGroups(visuals,variants,item,meta,local);
+      // Keep explicit visual changes ahead of audio. A shared or unidentified
+      // bank cannot by itself establish that an alternate painting was edited.
+      const voiceFocus=tracks.find(t=>t.groups.length===1)?.groups[0];
+      const focus=artFocus??extras.find(v=>v.changed)?.group??voiceFocus??0;
+      voicePlayer(host.closest('.split').querySelector('.panel'),item,tracks,local,focus);
       const faces=artRows.filter(v=>v.kind==='before'||v.kind==='after');
       const hasCover=item.preview&&!faces.some(v=>v.key)&&(item.hasCover||!variants.length);
       if((hasCover||local&&item.cover)&&!faces.some(v=>!v.group&&v.kind==='before'))faces.push({group:0,kind:'before'});
@@ -2769,7 +2838,7 @@ window.cardWorkshop = (() => {
         }
         if(chips.length)chips[0].parentNode.dataset.active=kind;
         const entry=faces.find(v=>v.group===active&&v.kind===kind);
-        const original=entry?.original;
+        const original=entry?.hasBaseline===false?'':entry?.original;
         const remote=entry?.key||!active&&kind==='before'&&hasCover;
         const marker=kind==='after'?'进化后':'进化前';
         if(!deck.querySelector('.print-card'))deck.innerHTML=waiting('正在载入'+marker+'卡面');
@@ -2781,7 +2850,7 @@ window.cardWorkshop = (() => {
           if(!url){deck.innerHTML=emptyArt;return}
           deck.className='deck';
           deck.replaceChildren();
-          if(original&&entry.hasBaseline!==false)deck.append(printCard(meta,originalName,original,'original'));
+          if(original)deck.append(printCard(meta,originalName,original,'original'));
           else deck.classList.add('single');
           deck.append(printCard(meta,currentName,url,'current'));
           for(const face of deck.querySelectorAll('.print-face')){
@@ -2790,6 +2859,7 @@ window.cardWorkshop = (() => {
             motion(face,[{opacity:.48,transform:'translate('+x+'px,12px) rotate('+tilt+'deg) scale(.96)'},
               {opacity:1,transform:'none'}],n===1?440:310,current?38:0);
           }
+          if(!original)deck.insertAdjacentHTML('beforeend','<span class="mod-tag">现卡 · 暂无可核验的原图</span>');
           if(original)deck.insertAdjacentHTML('beforeend',(picker?'':'<span class="base-tag">原卡</span>')+'<span class="mod-tag">现卡</span>');
         }catch{
           if(!alive()||n!==sequence)return;
@@ -2806,18 +2876,6 @@ window.cardWorkshop = (() => {
       },'原卡 · ');
       if(selected)draw(selected);
       else stage.hidden=true;
-      const extras=[];
-      for(const key of variants){
-        const match=extraPattern.exec(key);
-        if(match&&!match[1].startsWith('header'))extras.push({kind:match[1],art:item.variantArt?.[key],key});
-      }
-      for(const v of visuals){
-        if(v.kind.startsWith('header')||!extraPattern.test(v.kind)||v.variant&&!v.modified)continue;
-        if((v.kind==='emblem'||v.kind==='faith')&&(!local||!v.modified))continue;
-        if(extras.some(e=>e.kind===v.kind&&(!e.art||e.art===v.art)))continue;
-        const url=local?v.current:v.original;
-        if(url)extras.push({kind:v.kind,art:v.art,url});
-      }
       const holder=viewRoot.querySelector('.supplements');
       for(const v of artRows)if(v.kind.startsWith('header'))extras.push({...v,url:local?v.current:v.original});
       showFields(holder,item,meta,local,visuals,variants,focus,artRows);
@@ -2830,17 +2888,26 @@ window.cardWorkshop = (() => {
         const block=group.lastChild;
         holder.append(group);
         const initial=rows.find(r=>r.changed)?.group??rows.find(r=>r.group===focus)?.group??rows[0].group;
-        if(types.length>1)artMenu(group.firstChild,'横幅画版',rows.map(r=>r.group),initial,banners);
+        artMenu(group.firstChild,title+'画版',rows.map(r=>r.group),initial,banners);
         banners(initial);
         function banners(variant){
          block.replaceChildren();
          for(const row of rows){
-          if(types.length>1&&row.group!==variant)continue;
-          const label=types.length>1?labels[row.kind]+'横幅':title;
+          if(row.group!==variant)continue;
+          const linked=types.length===1&&row.art&&!faces.some(f=>String(f.art)===String(row.art))&&!row.group&&faces.length;
+          const edition=types.length>1?'':(linked?'关联图标 '+row.art:artName(row.group))+(row.changed?'':' · 未改动');
+          const label=types.length>1?labels[row.kind]+'横幅':edition?edition+' · '+title:title;
           const btn=document.createElement('button');
           btn.type='button';
           btn.setAttribute('aria-label','放大查看'+label);
-          btn.innerHTML=(types.length>1?'<span>'+labels[row.kind]+'</span>':'')+'<img alt="'+label+'">';
+          if(types.length>1||edition){
+            const caption=document.createElement('span');
+            caption.textContent=types.length>1?labels[row.kind]:edition;
+            btn.append(caption);
+          }
+          const picture=document.createElement('img');
+          picture.alt=label;
+          btn.append(picture);
           const img=btn.querySelector('img');
           block.append(btn);
           btn.onclick=()=>{if(img.naturalWidth)zoomVisual(img,label)};
@@ -2849,7 +2916,7 @@ window.cardWorkshop = (() => {
             btn.disabled=true;btn.textContent=label+'暂不可用';
           };
           img.onerror=fail;
-          if(row.key)preview(item,row.key).then(url=>{if(alive())img.src=url}).catch(()=>{
+          if(row.key)preview(item,row.key).then(url=>{if(alive()&&btn.isConnected)img.src=url}).catch(()=>{
             if(!alive())return;
             btn.textContent=label+'加载失败，重试';
             btn.onclick=()=>showcase(host,item,local,onOriginalName);

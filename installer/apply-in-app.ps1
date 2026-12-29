@@ -105,6 +105,10 @@ try {
         $state.KeepRecovery=$false
         throw '新版启动失败，已恢复更新前的程序。'
     }
+    # Only after the new program starts. A locked desktop must never cause
+    # rollback or launch the client a second time.
+    try { New-InstallShortcut $destination -ExistingOnly }
+    catch { Write-Warning ('程序已更新，桌面快捷方式名称未能同步。'+$_.Exception.Message) }
 } catch {
     $failure=$_.Exception.Message
     if (-not $ready) {

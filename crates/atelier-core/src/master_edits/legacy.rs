@@ -4,7 +4,7 @@ use crate::{bundles::put_asset, texture_io, transaction::fingerprint};
 use atelier_master::battle_field::{self, FieldEdit, Target};
 use atelier_tex::{write_png, RgbaImage, TextureFormat};
 
-type Encode<'a> = dyn Fn(TextureFormat, &RgbaImage) -> Result<Vec<u8>> + 'a;
+pub(super) type Encode<'a> = dyn Fn(TextureFormat, &RgbaImage) -> Result<Vec<u8>> + 'a;
 type Patches = Vec<(String, Vec<u8>)>;
 
 fn donor_match(

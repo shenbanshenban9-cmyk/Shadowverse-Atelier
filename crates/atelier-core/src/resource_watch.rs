@@ -29,6 +29,13 @@ fn read(ctx: &AtelierContext) -> Entries {
         .unwrap_or_default()
 }
 
+pub(crate) fn watched_audio(ctx: &AtelierContext, owner: &str) -> BTreeSet<String> {
+    read(ctx)
+        .into_iter()
+        .filter_map(|(name, (id, _, _))| (id == owner && name.ends_with(".pck")).then_some(name))
+        .collect()
+}
+
 fn supported(owner: &str) -> bool {
     owner
         .strip_prefix("战场-")

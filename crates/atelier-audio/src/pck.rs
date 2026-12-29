@@ -146,6 +146,15 @@ fn media_rows(data: &[u8]) -> Result<Vec<(usize, MediaKey, &[u8])>> {
     Ok(rows)
 }
 
+/// Read only the identifiers needed to link a workshop preview to a local bank.
+/// Do not make a second copy of the audio payloads for this lookup.
+pub fn media_keys(data: &[u8]) -> Result<Vec<MediaKey>> {
+    Ok(media_rows(data)?
+        .into_iter()
+        .map(|(_, key, _)| key)
+        .collect())
+}
+
 pub fn media_slots(data: &[u8]) -> Result<BTreeMap<MediaKey, Vec<u8>>> {
     Ok(media_rows(data)?
         .into_iter()

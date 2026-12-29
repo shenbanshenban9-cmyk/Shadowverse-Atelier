@@ -15,7 +15,7 @@ CHANNELS = ('release', 'cloud-test', 'test')
 FRONTEND = [
     'index.html', 'leaders.js', 'mods.css', 'mods.js', 'workshop.js', 'workshop.css',
     'motion.js', 'motion.css', 'card_hover.js', 'server_profiles.js', 'background.js',
-    'stage-preview.js', 'stage-preview.css', 'home_background.js', 'field.js', 'voice.js',
+    'stage-preview.js', 'stage-preview.css', 'home_background.js', 'field-guide.js', 'field.js', 'voice.js',
     'foil.js', 'foil-studio.js', 'foil-studio.css', 'wallpaper.js', 'wallpaper.css',
     'candidate.bin', 'home_entry.webp', 'leader_entry.png', 'icon.ico',
 ]

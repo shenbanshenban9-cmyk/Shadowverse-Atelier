@@ -8,7 +8,10 @@ use atelier_tex::{
 use atelier_unity::{
     write_tree, BundleArchive, BundleCompression, ClassId, SerializedFile, TreeValue,
 };
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub(crate) const TEXTURES: &str = "Assets/_Wizard2Resources/Card/Textures/";
 pub(crate) const MATERIALS: &str = "Card/Materials/";
@@ -20,6 +23,39 @@ pub(crate) fn asset<'a>(ctx: &'a AtelierContext, name: &str) -> Result<&'a Asset
         .get(name)
         .with_context(|| format!("缺少资源 {name}"))
 }
+/// The matching game index is authoritative only for content-addressed pictures.
+/// Sound banks and master tables use different identifiers.
+pub fn verified_picture(path: &Path, expected: &str) -> bool {
+    expected.len() == 26
+        && expected
+            .bytes()
+            .all(|c| c.is_ascii_uppercase() || (b'2'..=b'7').contains(&c))
+        && crate::backup::reject_links(path).is_ok()
+        && crate::home::recovery::matches_file(path, expected).unwrap_or(false)
+}
+
+pub fn card_baseline(ctx: &AtelierContext, name: &str) -> bool {
+    let Some(a) = ctx.assets.get(name) else {
+        return false;
+    };
+    let Some(file) = a.path.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    let Ok(path) = original_path(ctx, name) else {
+        return false;
+    };
+    if file.len() != 26 {
+        return path != a.path && path.is_file();
+    }
+    if !verified_picture(&path, file) {
+        return false;
+    }
+    if let Some(base) = name.strip_suffix("_back") {
+        return card_baseline(ctx, &format!("{base}_front"));
+    }
+    true
+}
+
 pub fn original_path(ctx: &AtelierContext, name: &str) -> Result<PathBuf> {
     if name == MASTER {
         if let Some(path) = master_edits::baseline_path(ctx)? {
@@ -31,7 +67,24 @@ pub fn original_path(ctx: &AtelierContext, name: &str) -> Result<PathBuf> {
         .file_name()
         .and_then(|s| s.to_str())
         .context("资源文件名无效")?;
-    Ok(prior_backup(&ctx.backup_roots(), file).unwrap_or_else(|| path.clone()))
+    let saved = prior_backup(&ctx.backup_roots(), file);
+    if (name.starts_with(TEXTURES) || name.starts_with("Card/Header/")) && file.len() == 26 {
+        if let Some(first) = &saved {
+            if !verified_picture(first, file) {
+                if verified_picture(path, file) {
+                    return Ok(path.clone());
+                }
+                if let Some(other) =
+                    crate::backup::matching_backup(&ctx.backup_roots(), file, |p| {
+                        p != first && verified_picture(p, file)
+                    })
+                {
+                    return Ok(other);
+                }
+            }
+        }
+    }
+    Ok(saved.unwrap_or_else(|| path.clone()))
 }
 pub(crate) fn crypt(ctx: &AtelierContext, name: &str, raw: &[u8]) -> Result<Vec<u8>> {
     Ok(crypto::decrypt_bytes(
@@ -500,9 +553,24 @@ pub(crate) fn import_texture_image(
     )
 }
 
-// Card faces use the entire UV rectangle. The editor displays this rectangle
-// at 53:64 while Unity stores it in a square. Do not crop or add side bars.
-fn card_face_layout(name: &str, source: (u32, u32), target: (u32, u32), portable: bool) -> bool {
+// An exported full image already covers the whole UV rectangle. A square
+// texture can hold a portrait, and neither resolution nor aspect is fixed
+// across games and earlier MODs. A named layer, atlas or mask is different.
+fn portable_full_image(name: &str) -> bool {
+    [
+        TEXTURES,
+        "Card/Header/log_",
+        "Card/IconCrest/CRT_",
+        "UI/Emblem/utx_tex_em_",
+    ]
+    .iter()
+    .find_map(|prefix| name.strip_prefix(prefix))
+    .or_else(|| name.strip_prefix(MATERIALS)?.strip_suffix("_M"))
+    .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+}
+
+// Hand-cropped replacements must still match the editor's declared output.
+fn card_face_layout(name: &str, source: (u32, u32), target: (u32, u32)) -> bool {
     let id = name.strip_prefix(TEXTURES).or_else(|| {
         name.strip_prefix(MATERIALS)
             .and_then(|s| s.strip_suffix("_M"))
@@ -512,16 +580,7 @@ fn card_face_layout(name: &str, source: (u32, u32), target: (u32, u32), portable
     }
     let display = |size| matches!(size, (424, 512) | (848, 1024) | (1696, 2048));
     let storage = |(w, h)| w == h && matches!(h, 512 | 1024 | 2048);
-    // A MOD made over an older 3:4 replacement can retain the replacement's
-    // native dimensions. Only the portable face PNG describes the whole UV
-    // rectangle. Manual crops, layered textures and materials stay strict.
-    let legacy = portable
-        && name.starts_with(TEXTURES)
-        && source.0 >= 384
-        && u64::from(source.0) * 4 == u64::from(source.1) * 3;
-    (display(source) && storage(target))
-        || (storage(source) && display(target))
-        || (legacy && (display(target) || storage(target)))
+    (display(source) && storage(target)) || (storage(source) && display(target))
 }
 
 fn fit_texture(
@@ -538,7 +597,8 @@ fn fit_texture(
     let x = u64::from(w) * u64::from(height);
     let y = u64::from(h) * u64::from(width);
     ensure!(
-        card_face_layout(name, (w, h), (width, height), portable)
+        (portable && portable_full_image(name))
+            || card_face_layout(name, (w, h), (width, height))
             || (portable && x.abs_diff(y).saturating_mul(100) <= x.max(y)),
         "裁切尺寸不匹配（{name}）：图片 {w}×{h}，游戏贴图 {width}×{height}。请按目标比例重新裁切。"
     );
@@ -652,13 +712,13 @@ mod face_layout_tests {
         ] {
             for size in [512, 1024, 2048] {
                 for src in [(424, 512), (848, 1024), (1696, 2048)] {
-                    assert!(card_face_layout(&name, src, (size, size), false));
+                    assert!(card_face_layout(&name, src, (size, size)));
                 }
             }
-            assert!(fit_texture(RgbaImage::new(700, 1024), (1024, 1024), true, &name).is_err());
+            assert!(fit_texture(RgbaImage::new(700, 1024), (1024, 1024), false, &name).is_err());
         }
         for name in [
-            "Card/Header/log_109311100",
+            "Card/Header/log_109311100_layer",
             "UI/Emblem/109311100",
             "Card/IconCrest/109311100",
             "Card/Materials/109311100_mask",
@@ -674,21 +734,56 @@ mod face_layout_tests {
     }
 
     #[test]
-    fn legacy_portrait_import_only_applies_to_portable_full_faces() {
-        let name = format!("{TEXTURES}104741200");
-        let source = (1773, 2364);
-        for target in [(1024, 1024), (848, 1024)] {
-            assert!(card_face_layout(&name, source, target, true));
-            assert!(!card_face_layout(&name, source, target, false));
-            for other in [
-                format!("{MATERIALS}104741210_M"),
-                format!("{name}_front"),
-                "Card/Header/log_104741200".into(),
-            ] {
-                assert!(!card_face_layout(&other, source, target, true));
+    fn downloaded_faces_resize_to_the_actual_target_without_trimming() {
+        for (id, w, h) in [("900611100", 570, 689), ("103741200", 762, 923)] {
+            let name = format!("{TEXTURES}{id}");
+            let img = RgbaImage::from_fn(w, h, |x, y| {
+                image::Rgba([
+                    (255 * x / (w - 1)) as u8,
+                    (255 * y / (h - 1)) as u8,
+                    60,
+                    255,
+                ])
+            });
+            assert!(fit_texture(img.clone(), (1024, 1024), false, &name).is_err());
+            let out = fit_texture(img, (1024, 1024), true, &name).unwrap();
+            assert_eq!(out.dimensions(), (1024, 1024));
+            for (x, y) in [(0, 0), (1023, 0), (0, 1023), (1023, 1023), (512, 512)] {
+                let p = out[(x, y)].0;
+                assert!(p[0].abs_diff((255 * x / 1023) as u8) <= 1);
+                assert!(p[1].abs_diff((255 * y / 1023) as u8) <= 1);
             }
         }
-        assert!(!card_face_layout(&name, source, (512, 128), true));
-        assert!(!card_face_layout(&name, (3, 4), (1024, 1024), true));
+    }
+
+    #[test]
+    fn only_portable_images_with_whole_resource_ids_can_change_aspect() {
+        for name in [
+            format!("{TEXTURES}104741200"),
+            format!("{MATERIALS}104741210_M"),
+            "Card/Header/log_104741200".into(),
+            "Card/IconCrest/CRT_104741200".into(),
+            "UI/Emblem/utx_tex_em_104741200".into(),
+        ] {
+            for target in [(131, 197), (177, 177), (256, 64)] {
+                let image = RgbaImage::new(153, 204);
+                assert!(fit_texture(image.clone(), target, false, &name).is_err());
+                assert_eq!(
+                    fit_texture(image, target, true, &name)
+                        .unwrap()
+                        .dimensions(),
+                    target
+                );
+            }
+        }
+        for name in [
+            format!("{TEXTURES}104741200_front"),
+            format!("{MATERIALS}104741210_mask"),
+            "Card/Header/log_104741200_mask".into(),
+            "Card/IconCrest/CRT_".into(),
+            "Scenes/BGb00001_Reduction".into(),
+        ] {
+            assert!(fit_texture(RgbaImage::new(153, 204), (256, 64), true, &name).is_err());
+        }
     }
 }

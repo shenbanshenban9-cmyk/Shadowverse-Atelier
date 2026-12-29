@@ -37,6 +37,36 @@ fn number(v: &Value) -> Result<u32> {
         .context("模组编号无效")
 }
 
+// Android exports a flat media id, including for clips embedded in a bank.
+fn android_slot<'a>(keys: impl Iterator<Item = &'a MediaKey>, id: u32) -> Result<MediaKey> {
+    let mut matching = keys.filter(|key| key.media.unwrap_or(key.bank) == id);
+    let key = matching.next().context("目标区服缺少该卡语音槽位")?;
+    ensure!(
+        matching.next().is_none(),
+        "目标语音编号对应多个音轨，已取消转换"
+    );
+    Ok(*key)
+}
+
+#[cfg(test)]
+#[test]
+fn android_audio_distinguishes_nested_and_loose_media() {
+    let keys = [
+        MediaKey {
+            bank: 7,
+            media: Some(3),
+        },
+        MediaKey {
+            bank: 4,
+            media: None,
+        },
+    ];
+    assert_eq!(android_slot(keys.iter(), 3).unwrap(), keys[0]);
+    assert_eq!(android_slot(keys.iter(), 4).unwrap(), keys[1]);
+    assert!(android_slot(keys.iter(), 7).is_err());
+    assert!(android_slot(keys.iter().chain(keys.iter()), 3).is_err());
+}
+
 // Android serializes each modified artwork. A single Windows field edit can
 // cover several of those rows, including foil and special printings. Mirror
 // battle_field::resolve using the destination master, never an ID offset.
@@ -305,26 +335,20 @@ impl Writer<'_> {
         let target = format!("sound/Windows/{token}");
         ensure!(self.voices.contains(&target), "语音包与目标卡牌不符");
         self.validate(&target)?;
-        let key = if platform == "android" {
-            MediaKey {
-                bank: number(media)?,
-                media: None,
-            }
-        } else {
-            let (bank, media) = serde_json::from_value(media.clone())?;
-            MediaKey { bank, media }
-        };
         if self.slots.as_ref().is_none_or(|(pack, _)| pack != &target) {
             self.slots = Some((
                 target.clone(),
                 pck::media_slots(&fs::read(original_path(self.ctx, &target)?)?)?,
             ));
         }
-        let old = self
-            .slots
-            .as_ref()
-            .and_then(|(_, s)| s.get(&key))
-            .context("目标区服缺少该卡语音槽位")?;
+        let slots = &self.slots.as_ref().context("缺少目标语音包")?.1;
+        let key = if platform == "android" {
+            android_slot(slots.keys(), number(media)?)?
+        } else {
+            let (bank, media) = serde_json::from_value(media.clone())?;
+            MediaKey { bank, media }
+        };
+        let old = slots.get(&key).context("目标区服缺少该卡语音槽位")?;
         pck::validate_wem(clip)?;
         self.append(
             &target,
@@ -714,6 +738,84 @@ mod tests {
 
     const SAMPLE: &[u8] =
         include_bytes!("../../../../shared/fixtures/generated/master_memory.bytes");
+
+    // Exercise the same archive, lookup, texture encoder and decoder used by workshop
+    // downloads. The reader never imports the output into the game directory.
+    #[test]
+    #[ignore = "read-only local game assets required"]
+    fn portable_portrait_archive_roundtrip() -> Result<()> {
+        let scratch = crate::test_tempdir()?;
+        let game = std::path::PathBuf::from(std::env::var("ATELIER_SNOW_GAME")?);
+        let key = fs::read(std::env::var("ATELIER_FOIL_KEY")?)?;
+        let ctx = AtelierContext::open(scratch.path().join("data"), key)?.reader(&game)?;
+        let cases = [
+            ("90061110", "900611100", 570, 689),
+            ("10374120", "103741200", 762, 923),
+        ];
+        for count in [1, 2] {
+            let inputs = &cases[..count];
+            let src = scratch.path().join("source.zip");
+            let dest = scratch.path().join("converted.zip");
+            let mut z = ZipWriter::new(File::create(&src)?);
+            let mut rows = vec![];
+            let mut ids = vec![];
+            for (i, &(owner, art, w, h)) in inputs.iter().enumerate() {
+                ids.push(owner);
+                let image = atelier_tex::RgbaImage::from_fn(w, h, |x, y| {
+                    image::Rgba([
+                        (x * 240 / (w - 1)) as u8,
+                        (y * 240 / (h - 1)) as u8,
+                        60 + 100 * i as u8,
+                        255,
+                    ])
+                });
+                let key = format!("images/{i}.png");
+                rows.push(
+                    json!({"owner":owner, "sourcePlatform":"pc", "sourceServer":"global",
+                    "name":format!("{TEXTURES}{art}"), "image":key, "kind":"resource"}),
+                );
+                z.start_file(i.to_string(), SimpleFileOptions::default())?;
+                z.write_all(b"portable artwork has precedence")?;
+                z.start_file(key, SimpleFileOptions::default())?;
+                z.write_all(&atelier_tex::write_png(&image)?)?;
+            }
+            z.start_file("manifest", SimpleFileOptions::default())?;
+            z.write_all(&serde_json::to_vec(&rows)?)?;
+            z.finish()?;
+            convert_workshop_cards(&ctx, &src, &mut File::create(&dest)?, &ids, "pc", "global")?;
+            let mut output = ZipArchive::new(File::open(dest)?)?;
+            let doc: Vec<Value> = serde_json::from_slice(&read(&mut output, "manifest", 65536)?)?;
+            assert_eq!(doc.len(), count);
+            for (i, row) in doc.iter().enumerate() {
+                assert_eq!(row["owner"], ids[i]);
+                let name = string(&row["name"])?;
+                let bytes = read(&mut output, &i.to_string(), 128 << 20)?;
+                let bundle = texture_io::unpack(&ctx, name, &bytes)?;
+                let actual = texture_io::texture(&ctx, name, &bundle, false)?.rgba()?;
+                let (w, h) = texture_io::original_rgba(&ctx, name)?.dimensions();
+                eprintln!("{}: {}x{} -> {w}x{h}", ids[i], inputs[i].2, inputs[i].3);
+                assert_eq!(actual.dimensions(), (w, h));
+                for (x, y) in [
+                    (0, 0),
+                    (w - 1, 0),
+                    (0, h - 1),
+                    (w - 1, h - 1),
+                    (w / 2, h / 2),
+                ] {
+                    let expected = [
+                        (x * 240 / (w - 1)) as u8,
+                        (y * 240 / (h - 1)) as u8,
+                        60 + 100 * i as u8,
+                        255,
+                    ];
+                    for (a, b) in actual[(x, y)].0.into_iter().zip(expected) {
+                        assert!(a.abs_diff(b) < 16, "{name} at {x},{y}: {a} vs {b}");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn selection_is_explicit_and_invalid_parts_never_expand_to_the_entire_package() {

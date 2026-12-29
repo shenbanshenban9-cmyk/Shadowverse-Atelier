@@ -229,6 +229,24 @@ fn write_inner(
             }
             continue;
         }
+        if !cross
+            && paused.is_none()
+            && row.name.ends_with(".pck")
+            && row.owner.parse::<i64>().is_ok()
+        {
+            let clips = voice_inventory::changes(ctx, &row.owner, &row.name)?;
+            if !clips.is_empty() {
+                manual.insert(target);
+            }
+            for (key, (base, clip)) in clips {
+                archive.append(
+                    row,
+                    json!({"kind":"voice","media":[key.bank,key.media],"base":base}),
+                    &clip,
+                )?;
+            }
+            continue;
+        }
         let old = fs::read(&row.backup)?;
         let current = match source {
             Some(tx) => tx.current(target)?,

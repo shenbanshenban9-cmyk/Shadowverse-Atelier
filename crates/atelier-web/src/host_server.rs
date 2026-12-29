@@ -509,6 +509,7 @@ impl Server {
             "wallpaper.js",
             "wallpaper.css",
             "voice.js",
+            "field-guide.js",
             "field.js",
             "card_hover.js",
             "server_profiles.js",

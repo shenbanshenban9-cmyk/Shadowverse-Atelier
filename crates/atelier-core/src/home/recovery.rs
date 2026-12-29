@@ -78,7 +78,7 @@ fn filename(file: &Path) -> Result<&str> {
 
 // The client's 26-character name is the Base32 content ID of the stored
 // illustration. This is a file identity check, not a signature check.
-pub(super) fn matches_file(file: &Path, expected: &str) -> Result<bool> {
+pub(crate) fn matches_file(file: &Path, expected: &str) -> Result<bool> {
     if expected.len() != 26 || !file.is_file() {
         return Ok(false);
     }

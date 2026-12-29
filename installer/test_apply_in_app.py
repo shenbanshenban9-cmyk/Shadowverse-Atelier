@@ -57,10 +57,16 @@ class UpdateHelperTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.app = self.root/'test space 工坊'
         self.app.mkdir()
+        self.desktop = self.root/'desktop'
+        self.desktop.mkdir()
         self.stage = self.root/'AtelierUpdate-RtH5DfQh3uM18A'
         self.stage.mkdir()
         for name in ('install-core.ps1', 'apply-in-app.ps1'):
             code = (SOURCE/name).read_text('utf-8-sig').replace('__ATELIER_INSTALLER_VERSION__', '1.3.1')
+            if name == 'install-core.ps1':
+                lookup = "[Environment]::GetFolderPath('DesktopDirectory')"
+                self.assertIn(lookup, code)
+                code = code.replace(lookup, "[IO.Path]::Combine([IO.Path]::GetTempPath(),'desktop')")
             # Keep tests headless even if the worker reports an unexpected error.
             if name == 'apply-in-app.ps1':
                 code = code.replace('Show-AtelierUpdateError $failure',
@@ -133,9 +139,37 @@ class UpdateHelperTests(unittest.TestCase):
             self.assertEqual((self.app/EXE).read_bytes(), self.old)
             self.assertFalse((self.app/'.atelier-install.json').exists())
 
+    def old_link(self):
+        old = self.desktop/'影之工坊 1.2.1.lnk'
+        cmd = ("$ErrorActionPreference='Stop';$shell=New-Object -ComObject WScript.Shell;"
+               "$link=$shell.CreateShortcut($env:LINK_FILE);$link.TargetPath=$env:APP_FILE;"
+               "$link.IconLocation=$env:APP_FILE+',0';$link.WorkingDirectory=$env:APP_DIR;$link.Save()")
+        subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', cmd],
+                       env=dict(os.environ, LINK_FILE=str(old), APP_FILE=str(self.app/EXE), APP_DIR=str(self.app)),
+                       cwd=self.root, creationflags=subprocess.CREATE_NO_WINDOW, check=True, timeout=15)
+        return old
+
+    def test_shortcut_collision_does_not_rollback_update(self):
+        old = self.old_link()
+        occupied = self.desktop/'影之工坊 1.3.1.lnk'
+        occupied.write_bytes(b'keep')
+        self.launch(self.package())
+        self.assertTrue(old.exists())
+        self.assertEqual(occupied.read_bytes(), b'keep')
+        self.assertEqual((self.app/EXE).read_bytes(), self.old+b'new')
+
+    def test_migrate_shortcut(self):
+        old = self.old_link()
+        original = old.read_bytes()
+        self.launch(self.package())
+        new = self.desktop/'影之工坊 1.3.1.lnk'
+        self.assertEqual(list(self.desktop.iterdir()), [new])
+        self.assertEqual(new.read_bytes(), original)
+
     def test_upgrade(self):
         digest = self.package()
         self.launch(digest)
+        self.assertEqual(list(self.desktop.iterdir()), [])
         self.assertEqual((self.app/EXE).read_bytes(), self.old+b'new')
         self.assertFalse(self.stage.exists())
         record = json.loads((self.app/'.atelier-install.json').read_text('utf-8-sig'))
@@ -153,8 +187,13 @@ class UpdateHelperTests(unittest.TestCase):
         self.launch('0'*64, ready=False, success=False)
 
     def test_four_part_upgrade(self):
+        old = self.old_link()
+        original = old.read_bytes()
         (self.app/'SOURCE-MANIFEST.json').write_text('{"version":"1.3.3"}', 'utf8')
         self.launch(self.package(version='1.3.3.1'), version='1.3.3.1')
+        new = self.desktop/'影之工坊 1.3.3.1.lnk'
+        self.assertEqual(list(self.desktop.iterdir()), [new])
+        self.assertEqual(new.read_bytes(), original)
 
     def test_wrong_version(self):
         self.launch(self.package(version='1.3.0'), ready=False, success=False)
@@ -177,7 +216,11 @@ class UpdateHelperTests(unittest.TestCase):
         self.assertEqual(lock.read_bytes(), b'original')
 
     def test_cannot_launch_new_version_restores_original(self):
+        old = self.old_link()
+        original = old.read_bytes()
         self.launch(self.package(binary=b'MZ invalid EXE'), success=False)
+        self.assertEqual(list(self.desktop.iterdir()), [old])
+        self.assertEqual(old.read_bytes(), original)
         self.assertFalse((self.app/'atelier-web.exe').exists())
 
 

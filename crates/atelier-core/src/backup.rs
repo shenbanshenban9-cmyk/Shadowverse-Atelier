@@ -215,6 +215,14 @@ pub(crate) fn owner_backup(
 }
 
 pub fn prior_backup(roots: &[PathBuf], filename: &str) -> Option<PathBuf> {
+    matching_backup(roots, filename, |_| true)
+}
+
+pub(crate) fn matching_backup(
+    roots: &[PathBuf],
+    filename: &str,
+    matches: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
     if filename.contains(['/', '\\', ':']) || filename.to_ascii_lowercase().ends_with(".tmp") {
         return None;
     }
@@ -237,6 +245,7 @@ pub fn prior_backup(roots: &[PathBuf], filename: &str) -> Option<PathBuf> {
             }
             Some((meta.modified().ok()?, file))
         })
+        .filter(|(_, path)| matches(path))
         .min_by_key(|(time, _)| *time)
         .map(|(_, path)| path)
 }

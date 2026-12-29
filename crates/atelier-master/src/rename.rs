@@ -1,5 +1,10 @@
 //! 卡名与召唤物名的作用域由引用关系和指定标签限定。
-use crate::{master_memory::MasterMemory, schema::*, Error, Result};
+use crate::{
+    catalog::{load_catalog, CardEntry},
+    master_memory::MasterMemory,
+    schema::*,
+    Error, Result,
+};
 use regex::{Captures, Regex};
 use rmpv::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -65,6 +70,43 @@ pub fn card_name(data: &[u8], cid: i64) -> Result<String> {
         .unwrap_or_else(|| cid.to_string()))
 }
 
+/// The 81002 copy and the 90000 token may have distinct CN_ labels. Do not
+/// derive this relation from a displayed name, a mutable skill description or
+/// catalog_ids (which also contains crests, icons and ordinary reprints).
+pub fn token_name_peers(cards: &[CardEntry]) -> HashMap<i64, i64> {
+    let mut by_art = HashMap::<&str, Vec<&CardEntry>>::new();
+    for card in cards {
+        if matches!(card.pack_id, 81002 | 90000)
+            && (1..=4).contains(&card.typ)
+            && !card.art.is_empty()
+        {
+            by_art.entry(&card.art).or_default().push(card);
+        }
+    }
+    let mut pairs = HashMap::new();
+    for rows in by_art.values() {
+        let &[a, b] = rows.as_slice() else { continue };
+        let (token, copy) = if a.pack_id == 90000 { (a, b) } else { (b, a) };
+        if token.pack_id == 90000
+            && copy.pack_id == 81002
+            && token.art == format!("{}0", token.id)
+            && !token.evo.is_empty()
+            && token.evo != "0"
+            && token.evo == copy.evo
+            && token.voice == copy.voice
+            && token.typ == copy.typ
+            && token.cost == copy.cost
+            && token.job == copy.job
+            && token.rar == copy.rar
+            && token.catalog_stats == copy.catalog_stats
+        {
+            pairs.insert(copy.id, token.id);
+            pairs.insert(token.id, copy.id);
+        }
+    }
+    pairs
+}
+
 pub fn rename_card(
     data: &[u8],
     cid: i64,
@@ -100,10 +142,14 @@ fn rename_in_order<'a>(
         .into_iter()
         .map(|t| (t.id, t))
         .collect();
-    let cards: HashMap<_, _> = CardMaster::read(&master)?
-        .into_iter()
-        .map(|c| (c.id, c.text))
+    let card_rows = CardMaster::read(&master)?;
+    let cards: HashMap<_, _> = card_rows.iter().map(|c| (c.id, c.text)).collect();
+    let token_heads: HashMap<_, _> = card_rows
+        .iter()
+        .filter(|c| matches!(c.pack, 81002 | 90000) && cards.get(&c.base) == Some(&c.text))
+        .map(|c| (c.id, c.base))
         .collect();
+    let mut peers = None;
     // Label keys never change. The first occurrence is renamed, the last one
     // supplies a linked card's name, and all matching descriptions are edited.
     let mut positions = HashMap::<String, Vec<usize>>::new();
@@ -116,17 +162,33 @@ fn rename_in_order<'a>(
     let mut changed = false;
     for (cid, title, original_title) in changes {
         let title = validate(title)?;
-        let text_id = cards.get(&cid).unwrap_or(&cid);
-        let index = texts
-            .get(text_id)
-            .and_then(|t| positions.get(&t.name))
-            .or_else(|| positions.get(&format!("CN_{cid}")))
-            .ok_or(Error::Rename("找不到游戏中的卡名记录"))?[0];
-        let old = rows[index].text.clone();
-        let aliases: BTreeSet<_> = [Some(old.as_str()), original_title]
-            .into_iter()
-            .flatten()
+        // A previous version can already have changed one side. A save of
+        // that very same title must still reach the other label and its links.
+        let mut targets = BTreeSet::from([cid]);
+        if let Some(&head) = token_heads.get(&cid) {
+            if peers.is_none() {
+                peers = Some(token_name_peers(&load_catalog(data)?));
+            }
+            if let Some(&other) = peers.as_ref().and_then(|p| p.get(&head)) {
+                targets.extend([head, other]);
+            }
+        }
+        let mut indices = BTreeSet::new();
+        for id in &targets {
+            let text_id = cards.get(id).unwrap_or(id);
+            let index = texts
+                .get(text_id)
+                .and_then(|t| positions.get(&t.name))
+                .or_else(|| positions.get(&format!("CN_{id}")))
+                .ok_or(Error::Rename("找不到游戏中的卡名记录"))?[0];
+            indices.insert(index);
+        }
+        let aliases: BTreeSet<String> = indices
+            .iter()
+            .map(|&i| rows[i].text.as_str())
+            .chain(original_title)
             .filter(|&n| !n.is_empty() && n != title)
+            .map(str::to_owned)
             .collect();
         if aliases.is_empty() {
             continue;
@@ -149,18 +211,19 @@ fn rename_in_order<'a>(
         let mut owners = BTreeMap::new();
         let mut references = HashMap::new();
         for (base, linked) in bases.iter().flatten() {
-            if !linked.contains(&cid) {
+            if linked.is_disjoint(&targets) {
                 continue;
             }
             let other: BTreeSet<_> = linked
                 .iter()
-                .filter(|&&id| id != cid)
+                .filter(|id| !targets.contains(id))
                 .filter_map(text_for)
                 .filter_map(|t| positions.get(&t.name)?.last())
                 .map(|&i| rows[i].text.as_str())
                 .collect();
             let unique: Vec<_> = aliases
-                .difference(&other)
+                .iter()
+                .filter(|name| !other.contains(name.as_str()))
                 .map(|name| regex::escape(name))
                 .collect();
             if unique.is_empty() {
@@ -197,7 +260,9 @@ fn rename_in_order<'a>(
                     .into_owned();
             }
         }
-        rows[index].text = title.to_owned();
+        for index in indices {
+            rows[index].text = title.to_owned();
+        }
         changed = true;
     }
     if changed {
@@ -251,6 +316,50 @@ mod tests {
     use super::*;
     use crate::MASTER;
     const CARD: i64 = 10734120;
+
+    #[test]
+    fn token_pairs_ignore_user_titles_but_require_unique_identical_resources() {
+        let mut token = load_catalog(MASTER).unwrap().remove(0);
+        token.pack_id = 90000;
+        token.art = format!("{}0", token.id);
+        token.evo = format!("{}1", token.id);
+        let mut copy = token.clone();
+        copy.pack_id = 81002;
+        copy.id = 86204130;
+        copy.name = "previously renamed".into();
+        copy.catalog_rules.clear();
+        let pairs = token_name_peers(&[token.clone(), copy.clone()]);
+        assert_eq!(pairs[&token.id], copy.id);
+        assert_eq!(pairs[&copy.id], token.id);
+        let mut extra = copy.clone();
+        extra.id += 1;
+        assert!(token_name_peers(&[token.clone(), copy.clone(), extra]).is_empty());
+        for mut other in [copy.clone(), token.clone()] {
+            other.pack_id = 10001;
+            assert!(token_name_peers(&[token.clone(), other]).is_empty());
+        }
+        let invalid = [
+            CardEntry {
+                typ: 5,
+                ..copy.clone()
+            },
+            CardEntry {
+                cost: copy.cost + 1,
+                ..copy.clone()
+            },
+            CardEntry {
+                voice: "other".into(),
+                ..copy.clone()
+            },
+            CardEntry {
+                evo: "".into(),
+                ..copy
+            },
+        ];
+        for other in invalid {
+            assert!(token_name_peers(&[token.clone(), other]).is_empty());
+        }
+    }
 
     fn sequential(data: &[u8], changes: &[(i64, String)]) -> Result<Vec<u8>> {
         changes

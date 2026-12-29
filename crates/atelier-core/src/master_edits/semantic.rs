@@ -432,11 +432,25 @@ pub(super) fn replay(
     let binding = Binding::resolve(ctx, entry)?;
     let actual = binding.value(patched, entry)?;
     let guard = (!force).then_some(&*entry);
+    let mut repair_peer = false;
+    if let Binding::Card(id) = binding {
+        if let Some(&peer) = rename::token_name_peers(&ctx.cards).get(&id) {
+            let other = rename::card_name(patched, peer)?;
+            ensure!(
+                force || entry.before == other || entry.after == other,
+                "关联衍生卡的名称已被其他修改占用，请先核对"
+            );
+            repair_peer = entry.after != other;
+            if actual == entry.before && entry.after == other {
+                *official = binding.apply(official, &entry.before, None)?;
+            }
+        }
+    }
     if actual == entry.after {
         // Remove existing overlays from the new baseline. Upgrade pre-sharedFields journals.
         let clean = binding.apply(official, &entry.before, None)?;
         let mut repaired = false;
-        if matches!(binding, Binding::Field(Target::Card(_))) {
+        if repair_peer || matches!(binding, Binding::Field(Target::Card(_))) {
             let data = binding.apply(patched, &entry.after, guard)?;
             repaired = data != *patched;
             *patched = data;
