@@ -12,7 +12,7 @@ const SAMPLE: &[u8] = include_bytes!("../../../../shared/fixtures/generated/mast
 
 #[test]
 fn title_import_keeps_each_backup_and_roundtrips_the_selected_cards() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
+    let tmp = crate::test_tempdir()?;
     let init = |dir: &Path| -> Result<AtelierContext> {
         let mut ctx = profile(dir)?;
         let path = dir.join("game/dat/MA/MASTER");
@@ -86,7 +86,7 @@ fn put_json(path: &Path, member: &str, value: &Value) -> Result<()> {
 
 #[test]
 fn malformed_history_member_does_not_hide_healthy_versions() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
+    let tmp = crate::test_tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let key = "10734120";
     let dir = ctx.data_dir.join("mod-versions").join(key);
@@ -104,7 +104,7 @@ fn malformed_history_member_does_not_hide_healthy_versions() -> Result<()> {
 
 #[test]
 fn uninstalling_art_keeps_official_changes_after_master_hash_rotation() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
+    let tmp = crate::test_tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let key = "10734120";
     let backups = ctx.settings.path.join(key);
@@ -153,7 +153,7 @@ fn uninstalling_art_keeps_official_changes_after_master_hash_rotation() -> Resul
 
 #[test]
 fn stale_paused_card_can_be_archived_without_restoring_old_game_files() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
+    let tmp = crate::test_tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let card = load_catalog(SAMPLE)?.remove(0);
     let key = card.id.to_string();
@@ -238,7 +238,7 @@ fn stale_paused_card_can_be_archived_without_restoring_old_game_files() -> Resul
 
 #[test]
 fn conflict_check_ignores_broken_audio_for_unselected_cards() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
+    let tmp = crate::test_tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let mut first = load_catalog(SAMPLE)?.remove(0);
     first.catalog_ids = vec![first.id];
@@ -282,7 +282,7 @@ fn conflict_check_ignores_broken_audio_for_unselected_cards() -> Result<()> {
 #[ignore = "synthetic large profile, run separately for timing"]
 fn large_profile_conflicts_disabled_and_archives() -> Result<()> {
     const COUNT: usize = 512;
-    let tmp = tempfile::tempdir()?;
+    let tmp = crate::test_tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let template = load_catalog(SAMPLE)?.remove(0);
     let mut manifest = Vec::new();
@@ -368,7 +368,7 @@ fn large_profile_conflicts_disabled_and_archives() -> Result<()> {
 #[test]
 #[ignore = "64 MiB game resource and its backup, run in a separate process for peak memory"]
 fn equal_size_large_files_last_byte_differs() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
+    let tmp = crate::test_tempdir()?;
     let mut ctx = profile(tmp.path())?;
     let card = load_catalog(SAMPLE)?.remove(0);
     let owner = card.id.to_string();

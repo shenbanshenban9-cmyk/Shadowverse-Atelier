@@ -538,7 +538,7 @@ mod tests {
 
     #[test]
     fn disconnected_stats_include_local_storage() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let mut ctx = AtelierContext::open(tmp.path().join("data"), vec![])?;
         ctx.persistent = None;
         ctx.settings.path = tmp.path().join("backup");
@@ -558,7 +558,7 @@ mod tests {
     #[test]
     fn archived_rows_survive_deactivation_and_invalid_versions_never_replace_game_files(
     ) -> Result<()> {
-        let tmp = tempfile::tempdir()?;
+        let tmp = crate::test_tempdir()?;
         let mut ctx = AtelierContext::open(tmp.path().join("data"), vec![])?;
         fs::create_dir_all(&ctx.data_dir)?;
         ctx.settings.path = tmp.path().join("backup");

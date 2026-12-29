@@ -341,13 +341,13 @@
     },
     {
       "path": "crates/atelier-core/src/packs/library.rs",
-      "size": 23787,
-      "sha256": "7c67550918c99bce98fa8ce539aad5b9111806dc5db7bd0539a822b3bd7196d4"
+      "size": 23791,
+      "sha256": "05612eb257d0d804b73ac7038e47c1357427bfc8bcde6f2c1abad83447f9bcca"
     },
     {
       "path": "crates/atelier-core/src/packs/stress.rs",
-      "size": 16074,
-      "sha256": "be5261cf3bd470f4e78a084b7707c38337c094ee6e17324af9b04b9d13f4815c"
+      "size": 16088,
+      "sha256": "98b4dce637a58c96cb69b68d735f48332d882fb9b26b864e8f85766549db4383"
     },
     {
       "path": "crates/atelier-core/src/packs/suspended.rs",
